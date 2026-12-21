@@ -262,6 +262,16 @@ export class DebugPanel {
     const wire = this._check(view, 'Wireframe', false,
       'Draw the airway as a mesh, so you can see the scope through the wall.');
     wire.addEventListener('change', () => this.emit('wireframe', wire.checked));
+    const drops = this._check(view, 'Lens drops and smears', cfg.look ? cfg.look.lensDrops : true,
+      'Water and mucus left on the lens when the tip touches the wall, out of focus as on a real scope; more in the upper airway.');
+    drops.addEventListener('change', () => this.emit('lens-drops', drops.checked));
+    const look = this._check(view, 'Wet look in the upper airway', cfg.look ? cfg.look.upperLook : true,
+      'The mouth start\'s mucosa: texture, vessels and wet glints. Untick to compare with the plain look.');
+    look.addEventListener('change', () => this.emit('upper-look', look.checked));
+    const splash = el('button', 'btn small ghost', 'Splash the lens (test)');
+    splash.title = 'Leave a handful of drops and a smear on the lens now, to see how they look.';
+    splash.addEventListener('click', () => this.emit('lens-splash'));
+    view.append(splash);
     for (const [k, label] of [['labels', 'Orifice labels (L)'], ['clock', 'Clock ring (C)'], ['overview', 'Outside view (O)'], ['tracker', 'Segment tracker (T)'], ['where', 'Tip position (P)']]) {
       const c = this._check(view, label, cfg.ui[k]);
       c.addEventListener('change', () => this.emit('aid', { name: k, on: c.checked }));

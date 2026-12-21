@@ -1,7 +1,9 @@
 // The bronchoscope image: a camera at the lens looking along the tip axis, rendered square at the lens's full
 // field angle into a linear HDR target, then one post pass that maps it to an equidistant fisheye circle
 // (radius proportional to view angle, as a real wide-angle bronchoscope lens), applies exposure, tone mapping,
-// red-out with blur, vignette and the circular mask. Nothing is mirrored: the picture follows the scope.
+// red-out with blur, a soft glare round blown highlights, drops and smears on the lens (lens-fx.js: out of
+// focus, each a blurred, flipped image of what lies behind it with a milky, brighter rim where the scope's own
+// light catches it), vignette and the circular mask. Nothing is mirrored: the picture follows the scope.
 // The name-as-you-go marker (a ring in the opening's mouth and an arrow down the bronchus) is drawn in the same
 // scene, so the airway walls hide whatever part of it lies behind them.
 
@@ -23,7 +25,19 @@ uniform float uTanHalf;
 uniform float uExposure;
 uniform float uRed;
 uniform float uTime;
+uniform vec4 uDrops[12];
+uniform int uDropN;
+uniform float uSmear;
+uniform vec2 uSmearDir;
+uniform float uGlare;
 varying vec2 vUv;
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -46,6 +60,50 @@ void main() {
   if (rho > 1.0) { gl_FragColor = vec4(0.02, 0.02, 0.025, 1.0); return; }
   vec2 uv = fisheyeUV(px);
   vec3 c = texture2D(tScene, uv).rgb;
+  vec2 q = px / uRadius;
+  // mucus smear: part of the view behind a film, blurred, flattened and milky, with a ragged edge
+  if (uSmear > 0.01) {
+    float side = dot(q, uSmearDir) + 0.3 * (n2(q * 3.5 + 7.0) - 0.5) + 0.12 * (n2(q * 9.0) - 0.5);
+    float m = smoothstep(-0.35, 0.15, side) * uSmear;
+    if (m > 0.0) {
+      float b = 0.022;
+      vec3 acc = texture2D(tScene, uv).rgb;
+      acc += texture2D(tScene, uv + vec2(b, 0.0)).rgb + texture2D(tScene, uv - vec2(b, 0.0)).rgb;
+      acc += texture2D(tScene, uv + vec2(0.0, b)).rgb + texture2D(tScene, uv - vec2(0.0, b)).rgb;
+      acc += texture2D(tScene, uv + vec2(b, b) * 0.7).rgb + texture2D(tScene, uv - vec2(b, b) * 0.7).rgb;
+      acc /= 7.0;
+      c = mix(c, acc, 0.9 * m);
+    }
+  }
+  // drops: each a small lens, flipping and shrinking what lies behind it, out of focus
+  float dropGlow = 0.0;
+  for (int i = 0; i < 12; i++) {
+    if (i >= uDropN) break;
+    vec4 D = uDrops[i];
+    vec2 dq = q - D.xy;
+    float dist = length(dq) / D.z;
+    if (dist > 1.2) continue;
+    float body = 1.0 - smoothstep(0.6, 1.0, dist);
+    float rim = smoothstep(0.45, 0.88, dist) * (1.0 - smoothstep(0.88, 1.15, dist));
+    vec2 quv = fisheyeUV((D.xy - dq * 0.55) * uRadius);
+    float b = 0.02 + 0.05 * D.z;
+    vec3 behind = 2.0 * texture2D(tScene, quv).rgb;
+    behind += texture2D(tScene, quv + vec2(b, 0.0)).rgb + texture2D(tScene, quv - vec2(b, 0.0)).rgb;
+    behind += texture2D(tScene, quv + vec2(0.0, b)).rgb + texture2D(tScene, quv - vec2(0.0, b)).rgb;
+    behind /= 6.0;
+    c = mix(c, behind * 1.1, body * D.w);
+    dropGlow += D.w * (0.42 * body + 0.3 * rim);
+  }
+  // glare: a soft halo round blown highlights, as the lens and sensor give
+  if (uGlare > 0.0) {
+    float gb = 0.006;
+    vec3 g = texture2D(tScene, uv + vec2(gb, 0.0)).rgb + texture2D(tScene, uv - vec2(gb, 0.0)).rgb;
+    g += texture2D(tScene, uv + vec2(0.0, gb)).rgb + texture2D(tScene, uv - vec2(0.0, gb)).rgb;
+    g += texture2D(tScene, uv + vec2(gb, gb) * 2.2).rgb + texture2D(tScene, uv - vec2(gb, gb) * 2.2).rgb;
+    g += texture2D(tScene, uv + vec2(gb, -gb) * 2.2).rgb + texture2D(tScene, uv - vec2(gb, -gb) * 2.2).rgb;
+    g *= uExposure / 8.0;
+    c += uGlare * 0.35 * max(g - vec3(1.2), vec3(0.0)) / max(uExposure, 1e-3);
+  }
   if (uRed > 0.02) {
     float b = uRed * 0.012;
     vec3 acc = c;
@@ -61,6 +119,14 @@ void main() {
   float glow = 0.85 + 0.15 * (1.0 - rho);
   c = mix(c, pink * glow, smoothstep(0.0, 0.65, uRed) * 0.75);
   c = mix(c, red * glow, smoothstep(0.55, 1.0, uRed));
+  // drops catch the scope's own light: milky discs with a brighter rim, plainest on a dark background
+  c = min(c + vec3(0.9, 0.9, 0.93) * dropGlow * 0.55 * (1.0 - smoothstep(0.55, 1.0, uRed)), vec3(1.0));
+  // the smear's milky veil, lit by the scope's light
+  if (uSmear > 0.01) {
+    float side = dot(q, uSmearDir) + 0.3 * (n2(q * 3.5 + 7.0) - 0.5) + 0.12 * (n2(q * 9.0) - 0.5);
+    float m = smoothstep(-0.35, 0.15, side) * uSmear;
+    c = mix(c, c * 0.55 + vec3(0.78, 0.68, 0.64) * 0.5, 0.75 * m);
+  }
   // lens vignette
   c *= mix(1.0, 0.45, smoothstep(0.55, 1.0, rho));
   c = toSRGB(c) * edge + vec3(0.02, 0.02, 0.025) * (1.0 - edge);
@@ -87,6 +153,8 @@ export class EndoscopeView {
         tScene: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCenter: { value: new THREE.Vector2() },
         uRadius: { value: 100 }, uHalfFov: { value: this.halfFov }, uTanHalf: { value: Math.tan(this.halfFov) },
         uExposure: { value: 1 }, uRed: { value: 0 }, uTime: { value: 0 },
+        uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
+        uSmear: { value: 0 }, uSmearDir: { value: new THREE.Vector2(1, 0) }, uGlare: { value: 1 },
       },
       depthTest: false, depthWrite: false,
     });
@@ -163,6 +231,27 @@ export class EndoscopeView {
   }
 
   setWireframe(on) { this.material.wireframe = !!on; }
+
+  /** Drops and smear on the lens from a LensFX (lens-fx.js), or null for a clean lens. */
+  setLens(fx) {
+    const u = this.postMat.uniforms;
+    const drops = fx ? fx.drops : [];
+    const n = Math.min(drops.length, u.uDrops.value.length);
+    for (let i = 0; i < n; i++) u.uDrops.value[i].set(drops[i].x, drops[i].y, drops[i].r, drops[i].a);
+    u.uDropN.value = n;
+    u.uSmear.value = fx ? fx.smear : 0;
+    if (fx) u.uSmearDir.value.set(fx.smearDir[0], fx.smearDir[1]);
+  }
+
+  /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
+  setLarynxFrame(G, A) {
+    const u = this.material.uniforms;
+    if (G) u.uGlottis.value.set(G[0], G[1], G[2]);
+    if (A) u.uLarynxUp.value.set(A[0], A[1], A[2]);
+  }
+
+  /** The wet look of the mouth start's upper airway (1) or the plain one (0), to compare. */
+  setUpperLook(on) { this.material.uniforms.uUpperLook.value = on ? 1 : 0; }
 
   /** Lens pose: position, forward (d3) and up (d2) in the LPS mm frame. */
   setPose(pos, fwd, up) {

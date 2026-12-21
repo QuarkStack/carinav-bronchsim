@@ -28,6 +28,7 @@ import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.j
 import { N_PER_NEWTON } from './scope/rod-units.js';
 import { ControlsDialog } from './ui/controls-dialog.js';
 import { PadMenu } from './ui/pad-menu.js';
+import { LensFX } from './render/lens-fx.js';
 import { newSeedString, makeRng } from './rng.js';
 
 const STEP = 1 / 120;
@@ -80,6 +81,16 @@ try {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 scopeView = new EndoscopeView(renderer);
 overview = new OverviewView(renderer);
+// water and mucus on the lens (visual only; lens-fx.js), seeded per run so a replay leaves the same drops
+const lensFx = new LensFX(1);
+app.lensFx = lensFx;
+app.lensDrops = true;
+/** A 32-bit number from a run's seed string (FNV-1a), for the lens drops' generator. */
+function seedNumber(seed) {
+  let h = 0x811c9dc5;
+  for (const ch of String(seed ?? '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h || 1;
+}
 
 // ---------------------------------------------------------------- HUD, debug panel, inputs
 const hud = new Hud($('hud'));
@@ -310,6 +321,7 @@ async function rebuildAnatomy(variants, withUpper = app.startWhere === 'mouth') 
   app.builtUpper = !!(withUpper && app.data.upper);
   app.upper = app.builtUpper ? new UpperAirway(app.airway, app.data.upper) : null;
   app.sdf = new AirwaySDF(app.airway, { upper: app.upper });
+  if (app.upper) scopeView.setLarynxFrame(app.upper.G, app.upper.A);
   overview.setAirway(app.airway);
   const t0 = performance.now();
   const mesh = await buildMesh(table, app.variants, app.builtUpper ? app.data.upper : null);
@@ -380,6 +392,7 @@ function newRun() {
   scopeView.setFov(v(preset.fov_deg) || 120);
   app.dof = v(preset.depth_of_field_mm) || [3, 100];
   app.red = 0;
+  lensFx.reset(seedNumber(app.seed));
   $('replay-bar').hidden = true;
   rebuildDebug();
 }
@@ -418,6 +431,7 @@ function rebuildDebug() {
     markers: settings.markers,
     physics: { ...presetPhysics(scopes, app.presetId), ...(app.overrides.physics || {}) }, physicsDefaults: presetPhysics(scopes, app.presetId),
     ui: app.ui,
+    look: { lensDrops: app.lensDrops, upperLook: scopeView.material.uniforms.uUpperLook.value > 0 },
   });
 }
 
@@ -671,6 +685,7 @@ function startReplay(buffer) {
     closeNamer();
     scopeView.setFov(v(app.drill.preset.fov_deg) || 120);
     app.dof = v(app.drill.preset.depth_of_field_mm) || [3, 100];
+    lensFx.reset(seedNumber(h.seed));
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
     app.uiMode = null;
@@ -1158,6 +1173,9 @@ function wireDebug() {
     setTimeout(() => download(`dualsense-capture-${stamp()}.json`, JSON.stringify(ds.takeCapture()), 'application/json'), 1000);
   });
   debug.on('wireframe', (on) => scopeView.setWireframe(on));
+  debug.on('lens-drops', (on) => { app.lensDrops = on; if (!on) lensFx.clear(); });
+  debug.on('lens-splash', () => lensFx.splash(1, true));
+  debug.on('upper-look', (on) => scopeView.setUpperLook(on));
   debug.on('aid', ({ name, on }) => setAid(name, on));
   debug.on('variants', async (ids) => {
     app.anatomy = { mode: ids.length ? 'custom' : 'reference', used: false };
@@ -1302,6 +1320,9 @@ function draw(dt) {
   const redTarget = 1 - smooth(1.0, Math.max(1.5, app.dof[0]), d.lensMm);
   app.red += (redTarget - app.red) * Math.min(1, dt / 0.05);
   scopeView.red = app.red;
+  // water and mucus on the lens after the tip touches the wall, wetter in the upper airway (visual only)
+  if (app.lensDrops) lensFx.update(dt, app.red, d.upperSteps && d.upperSteps.region ? 1 : 0.5);
+  scopeView.setLens(app.lensDrops ? lensFx : null);
   scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
   if (app.ui.overview) {

@@ -195,6 +195,19 @@ results also give the time to the larynx, through the cords and to the carina. R
 In this version the cords stay open (10 mm at the back of the glottis), and there is no cough, no gag, no
 secretions and no local anaesthetic yet: those come in the next steps.
 
+The upper airway has its own look (0.9.1), tuned by eye against published laryngoscopy and bronchoscopy photos
+(nothing taken from them; every texture is computed in the shader): cream-pink mucosa, pinker in the pharynx and
+creamier in the larynx, with blotchy redness and fine branching capillaries, ivory cords with a smooth, pearly
+highlight, a pale epiglottis, and a wet film whose beads and ripples break the light into small sharp glints, with
+a soft glare round blown highlights. The trachea and bronchi keep their earlier look for now.
+
+Water and mucus on the lens: when the tip presses the wall and lifts off, it carries some of the film away as a few
+out-of-focus drops (blurred, flipped discs with a milky rim lit by the scope's own light), more and larger in the
+upper airway, and after a long, deep press there a milky smear over part of the view. Drops thin out over 4 to 12 s
+and the smear in about 3.5 s. Spray (step 1c) and secretions (part 2) will add to them. They are visual only and
+never touch the scoring; a replay leaves the same drops. The debug panel's View section turns them off, splashes the
+lens to show them, and turns the upper airway's wet look off to compare.
+
 The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
 ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
 off, with the keys or the buttons under Training aids on the side panel.
@@ -378,7 +391,8 @@ controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSen
 (mouse wheel smoothing, view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft and
 bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
 damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
-header, and marked when changed part-way through a run), view options, anatomy variants, and replays: download
+header, and marked when changed part-way through a run), view options (wireframe, lens drops and smears, a test
+splash, the upper airway's wet look), anatomy variants, and replays: download
 the last run, watch a replay file, or re-run one headlessly and compare the result.
 
 **Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
@@ -512,6 +526,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 19. Segment stats: a finished target run adds tries, reaches, best and last time per segment under the key Bubblesheet reads; runs that never started or are not target drills change nothing, and junk reads as empty.
 20. Learning points: every airway down to the segments has its points, and a subsegment or deeper airway shows its segment's points with the letters explained.
 21. Upper airway and mouth start: 120 mm from the incisors to the cords, all of it open and joined to the trachea; the glottis is a gap widest at the back and the pockets are blind; regions come in order; without it the tree is unchanged; a steady drive passes steps 1 to 3 with every scope, pushing straight on goes down the oesophageal inlet (a wrong turn), and a replay re-runs to the same state.
+22. Lens drops: drops only once the lens lifts off the wall, more and larger where the wall is wetter, fading within about 12 s, a smear after a long deep press in the upper airway that clears in a few seconds, at most 12 drops, and the same seed leaves the same drops.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

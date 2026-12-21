@@ -1,7 +1,10 @@
 // Mucosa shader: pink wet mucosa lit by a point light at the lens with falloff 1/(d^2 + d0^2), soft wrap
 // diffuse, a tight wet highlight, horseshoe cartilage rings (none on the posterior membrane), longitudinal
-// folds on the membrane and faint vessels. Output is linear HDR; exposure, tone mapping and the lens effects
-// are applied in the post pass.
+// folds on the membrane and faint vessels. The upper airway of the mouth start has its own look (22/12/2026,
+// tuned by eye against published laryngoscopy photos, nothing taken from them): cream-pink mucosa with blotchy
+// redness and fine branching capillaries, pearly cords, a pale epiglottis, and a wet film whose small beads and
+// ripples break the light into sharp glints. Output is linear HDR; exposure, tone mapping, glare and the lens
+// effects are applied in the post pass.
 
 import * as THREE from '../../vendor/three.module.js';
 
@@ -33,6 +36,9 @@ uniform float uGain;
 uniform float uD0;
 uniform float uWrap;
 uniform float uRingPitch;
+uniform float uUpperLook;
+uniform vec3 uGlottis;
+uniform vec3 uLarynxUp;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vAxial;
@@ -88,7 +94,35 @@ void main() {
   // fine vessels: thin contour lines of a noise field, faint
   float vn = fbm(vWorld * 0.7);
   float vess = (1.0 - smoothstep(0.0, 0.025, abs(vn - 0.58))) * smoothstep(0.35, 0.6, fbm(vWorld * 0.23 + 4.1));
-  float height = 0.35 * ring + 0.12 * folds + 0.05 * fbm(vWorld * 3.0);
+  float height = 0.35 * ring + 0.12 * folds + 0.05 * fbm(vWorld * 3.0) * (1.0 - 0.8 * cordT * uUpperLook);
+
+  // upper airway look (mouth start): domain-warped noise contours at two scales for the capillaries (faded out
+  // where they would be thinner than a pixel), blotches of redness and paler cream, and a wet film: fine
+  // pebbling, slow ripples and beads of mucus that catch the light (beads fade out when smaller than a few pixels)
+  float uw = upperT * uUpperLook;
+  float uves = 0.0, blot = 0.0, pale = 0.0, wetMap = 0.0;
+  if (uw > 0.0) {
+    vec3 warp = vec3(vnoise(vWorld * 0.31 + 11.0), vnoise(vWorld * 0.31 + 23.0), vnoise(vWorld * 0.31 + 37.0));
+    vec3 wq = vWorld + 2.2 * warp;
+    float v1 = fbm(wq * 0.5);
+    float w1 = max(0.02, 1.2 * fwidth(v1));
+    float l1 = (1.0 - smoothstep(0.0, w1, abs(v1 - 0.5))) * min(1.0, 0.032 / w1);
+    float v2 = vnoise(wq * 1.7 + 5.0);
+    float w2 = max(0.028, 1.2 * fwidth(v2));
+    float l2 = (1.0 - smoothstep(0.0, w2, abs(v2 - 0.5))) * min(1.0, 0.045 / w2);
+    float gate = smoothstep(0.45, 0.72, fbm(vWorld * 0.17 + 2.3));
+    uves = max(l1 * (0.25 + 0.75 * gate), 0.45 * l2 * gate * gate);
+    blot = smoothstep(0.48, 0.78, fbm(vWorld * 0.21 + 13.0));
+    pale = smoothstep(0.5, 0.82, fbm(vWorld * 0.29 + 21.0));
+    wetMap = 0.45 + 0.55 * smoothstep(0.3, 0.72, fbm(vWorld * 0.38 + 17.0));
+    vec3 bc = floor(vWorld / 0.8);
+    vec3 bo = vec3(hash13(bc + 1.3), hash13(bc + 2.7), hash13(bc + 4.1));
+    float bd = length(vWorld / 0.8 - bc - 0.2 - 0.6 * bo);
+    float mmPerPx = length(fwidth(vWorld));
+    float bead = step(0.45, hash13(bc)) * (1.0 - smoothstep(0.0, 0.32, bd)) * (1.0 - smoothstep(0.05, 0.12, mmPerPx));
+    // the cords are smooth: little relief there
+    height += uw * (1.0 - 0.8 * cordT) * (0.03 * vnoise(vWorld * 3.2) + 0.14 * fbm(vWorld * 0.5 + 3.7) + 0.07 * bead * wetMap);
+  }
   n = perturb(vWorld, n, height);
 
   vec3 mucosa = vec3(0.86, 0.47, 0.44);
@@ -100,11 +134,31 @@ void main() {
   albedo = mix(albedo, albedo * vec3(1.04, 0.92, 0.92), upperT * (1.0 - cordT - epiT));
   albedo = mix(albedo, vec3(0.93, 0.86, 0.80), 0.85 * cordT);
   albedo = mix(albedo, vec3(0.92, 0.66, 0.58), 0.6 * epiT);
+  if (uw > 0.0) {
+    // creamier in the larynx, pinker above it in the pharynx and mouth (height above the glottis, mm)
+    float aUp = dot(vWorld - uGlottis, uLarynxUp);
+    vec3 up = mix(vec3(0.78, 0.50, 0.34), vec3(0.80, 0.43, 0.35), smoothstep(26.0, 44.0, aUp));
+    up = mix(up, vec3(0.72, 0.29, 0.23), 0.55 * blot);
+    up = mix(up, vec3(0.86, 0.68, 0.48), 0.45 * pale);
+    up *= 0.93 + 0.14 * fbm(vWorld * 0.9 + 31.0);
+    up = mix(up, vec3(0.55, 0.10, 0.09), 0.55 * uves * (1.0 - 0.85 * cordT) * (1.0 - 0.3 * epiT));
+    up = mix(up, vec3(0.80, 0.74, 0.60), 0.9 * cordT);
+    up = mix(up, vec3(0.88, 0.71, 0.52), 0.55 * epiT);
+    albedo = mix(albedo, up, uw);
+  }
 
   float ndl = dot(n, l);
   float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0);
   // light at the eye: the half vector is the light direction
-  float spec = pow(max(ndl, 0.0), 80.0) * 0.55 + pow(max(ndl, 0.0), 12.0) * 0.06;
+  float cl = max(ndl, 0.0);
+  float spec = pow(cl, 80.0) * 0.55 + pow(cl, 12.0) * 0.06;
+  // wet film (upper airway): a sharp highlight that clips to white and a softer sheen, both stronger where the
+  // film is thicker; the smooth cords take a broader, pearly highlight
+  if (uw > 0.0) {
+    float wetSpec = (pow(cl, 380.0) * 3.0 + pow(cl, 48.0) * 0.32) * wetMap + pow(cl, 10.0) * 0.04;
+    float cordSpec = pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12;
+    spec = mix(spec, mix(wetSpec, cordSpec, cordT), uw);
+  }
   float fall = uGain / (d2 + uD0 * uD0);
   vec3 col = (albedo * diff + vec3(1.0, 0.93, 0.9) * spec) * fall;
   gl_FragColor = vec4(col, 1.0);
@@ -120,6 +174,9 @@ export function makeAirwayMaterial() {
       uD0: { value: 2.0 },
       uWrap: { value: 0.35 },
       uRingPitch: { value: 5.5 },
+      uUpperLook: { value: 1 },
+      uGlottis: { value: new THREE.Vector3() },
+      uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
     },
     side: THREE.DoubleSide,
   });
