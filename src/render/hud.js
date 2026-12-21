@@ -6,6 +6,7 @@
 // of them off. CSP-safe: no inline styles, values are set through the CSSOM or SVG attributes.
 
 import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
+import { UPPER_REGIONS } from '../anatomy/upper.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -302,7 +303,8 @@ export class Hud {
       t.classList.toggle('entered', st.entered);
       t.classList.toggle('current', this.whereOn && sc.current === s);
     }
-    this.whereEl.textContent = this.whereOn && ro.live.branch ? `Tip in ${LABEL_NAMES[ro.live.branch] || ro.live.branch}` : '';
+    const where = ro.live.region ? UPPER_REGIONS[ro.live.region] : ro.live.branch ? LABEL_NAMES[ro.live.branch] || ro.live.branch : null;
+    this.whereEl.textContent = this.whereOn && where ? `Tip in ${ro.live.region ? where.charAt(0).toLowerCase() + where.slice(1) : where}` : '';
     this.contactsEl.textContent = String(ro.contacts);
     this.excessEl.textContent = String(ro.excess);
     this.redEl.textContent = `${ro.redOutS.toFixed(1)} s`;

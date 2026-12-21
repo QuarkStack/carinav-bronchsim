@@ -21,11 +21,13 @@ const RELEASE_LEVER_DEG_S = 300;
 // after a quick lever move it comes back over about this long (s), by which time the tip has settled as before
 const RELEASE_RECOVER_S = 0.15;
 
-export function scopeNodeArcs(workingLength = 600) {
+export function scopeNodeArcs(workingLength = 600, fineTo = 300) {
+  // fineTo: where the 5 mm spacing ends (300 mm; further for the mouth start, so the shaft follows the bend
+  // behind the tongue)
   const s = [];
   for (let x = 0; x < 50; x += 2) s.push(x);
-  for (let x = 50; x < 300; x += 5) s.push(x);
-  for (let x = 300; x <= workingLength; x += 25) s.push(x);
+  for (let x = 50; x < fineTo; x += 5) s.push(x);
+  for (let x = fineTo; x <= workingLength; x += 25) s.push(x);
   return s.reverse(); // index 0 = handle end, last = tip
 }
 
@@ -37,7 +39,9 @@ export class ScopeRod {
    * @param sdf     AirwaySDF
    * @param preset  scope preset from scopes.json
    * @param handling, physics  sections of scopes.json
-   * @param opts    { approach: 'head' | 'front' }
+   * @param opts    { approach: 'head' | 'front', entry?: { point, dir, up }, fineToMm?, insertionMax?, startInsertion? }
+   *                 entry, the guide line for the mouth start (upper.js): through the bite block along the mouth,
+   *                 up = the head-end view's 12 o'clock there; the others override handling for that start
    */
   constructor(airway, sdf, preset, handling, physics, opts = {}) {
     this.airway = airway; this.sdf = sdf; this.preset = preset;
@@ -53,18 +57,25 @@ export class ScopeRod {
     this.gravity = physics.gravity_mm_s2 ?? [0, 9810, 0];
 
     // guide (entry) frame
-    const tr = airway.byId[airway.root];
-    this.gd = norm(tr.dir); // into the patient
-    const above = val(handling.entry_above_carina_mm) ?? 75;
-    this.entry = [-this.gd[0] * above, -this.gd[1] * above, -this.gd[2] * above];
-    const upWorld = this.approach === 'front' ? [0, 1, 0] : [0, -1, 0]; // anterior up for the head-end view
+    let upWorld;
+    if (opts.entry) {
+      this.gd = norm(opts.entry.dir);
+      this.entry = opts.entry.point.slice();
+      upWorld = this.approach === 'front' ? opts.entry.up.map((c) => -c) : opts.entry.up.slice();
+    } else {
+      const tr = airway.byId[airway.root];
+      this.gd = norm(tr.dir); // into the patient
+      const above = val(handling.entry_above_carina_mm) ?? 75;
+      this.entry = [-this.gd[0] * above, -this.gd[1] * above, -this.gd[2] * above];
+      upWorld = this.approach === 'front' ? [0, 1, 0] : [0, -1, 0]; // anterior up for the head-end view
+    }
     let d2 = sub(upWorld, this.gd.map((x) => x * dot(upWorld, this.gd)));
     d2 = norm(d2);
     const d1 = cross(d2, this.gd);
     this.qBase = qFromFrame(d1, d2, this.gd);
 
     // nodes
-    const s = scopeNodeArcs(this.workLen);
+    const s = scopeNodeArcs(this.workLen, opts.fineToMm ?? 300);
     const n = (this.n = s.length);
     this.s = Float64Array.from(s);
     this.x = new Float64Array(n * 3); this.xPrev = new Float64Array(n * 3); this.v = new Float64Array(n * 3);
@@ -110,8 +121,8 @@ export class ScopeRod {
     this.setTuning(physics);
 
     // drive state
-    this.insertion = val(handling.start_insertion_mm) ?? 10;
-    this.insertionMax = val(handling.insertion_max_mm) ?? 300;
+    this.insertion = opts.startInsertion ?? val(handling.start_insertion_mm) ?? 10;
+    this.insertionMax = opts.insertionMax ?? val(handling.insertion_max_mm) ?? 300;
     this.roll = 0;           // handle roll (rad) from the approach's neutral
     this.rollHard = (val(handling.handle_roll_hard_limit_deg) ?? 240) * DEG;
     this.rollRate = (val(handling.hand_roll_rate_max_deg_s) ?? 540) * DEG;

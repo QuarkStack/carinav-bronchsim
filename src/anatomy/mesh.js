@@ -120,6 +120,10 @@ export function buildAirwayMesh(sdf, opts = {}) {
   const normal = new Float32Array(nv * 3);
   const aBranch = new Float32Array(nv), aAxial = new Float32Array(nv), aPost = new Float32Array(nv), aCart = new Float32Array(nv);
   const aAng = new Float32Array(nv); // angle around the branch axis from its posterior direction (rad)
+  // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, up to 2 the white of a vocal fold, 3 epiglottis
+  // (mouth start only)
+  const aTis = new Float32Array(nv);
+  const upper = sdf.upper || null;
   // arc length from the top of the trachea to the start of each branch
   const arc0 = new Map();
   for (const b of airway.branches) arc0.set(b.id, b.parent ? arc0.get(b.parent) + airway.byId[b.parent].length : 0);
@@ -132,6 +136,19 @@ export function buildAirwayMesh(sdf, opts = {}) {
     let nx = -(gx1 - gx0), ny = -(gy1 - gy0), nz = -(gz1 - gz0);
     const l = Math.hypot(nx, ny, nz) || 1;
     normal[v * 3] = nx / l; normal[v * 3 + 1] = ny / l; normal[v * 3 + 2] = nz / l;
+    if (upper && upper.inBounds(p)) {
+      const pu = upper.phi(p, null), piece = upper.lastPiece;
+      if (pu < sdf._phiTree(p) + 0.5) {
+        // under the cricoid the larynx tube and the trachea share a wall: fade into the trachea's look there
+        const w = piece === 'larynx' ? upper.styleWeight(p) : 1;
+        if (w >= 1) {
+          aTis[v] = piece === 'vocal fold' ? 1 + upper.cordWhite(p) : piece === 'epiglottis' ? 3 : 1;
+          aBranch[v] = -1;
+          continue;
+        }
+        aTis[v] = w;
+      }
+    }
     const loc = sdf.locate(p);
     if (loc) {
       const b = loc.branch;
@@ -154,7 +171,7 @@ export function buildAirwayMesh(sdf, opts = {}) {
   }
   const index = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
   return {
-    position, normal, index, aBranch, aAxial, aPost, aCart, aAng,
+    position, normal, index, aBranch, aAxial, aPost, aCart, aAng, aTis,
     stats: { blocks: blocks.length, vertices: nv, triangles: idx.length / 3, missingQuads: missing, ms: Date.now() - t0, cell: h },
   };
 }

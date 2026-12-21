@@ -6,6 +6,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { airwayFromTable, applicableVariants, drawAnatomy, SLOTS, RIGHT_SLOTS, LEFT_SLOTS, TABLE_FILE } from './anatomy/tree.js';
 import { AirwaySDF } from './anatomy/sdf.js';
+import { UpperAirway, UPPER_FILE } from './anatomy/upper.js';
 import { readPresetText, PRESET_STORE_KEY } from './anatomy/preset-file.js';
 import { buildAirwayMesh } from './anatomy/mesh.js';
 import { EndoscopeView } from './render/endoscope-view.js';
@@ -238,10 +239,10 @@ async function getJSON(path) {
 }
 
 let meshWorker = null, meshSeq = 0;
-function buildMesh(table, variants) {
+function buildMesh(table, variants, upperData = null) {
   const local = () => {
     const airway = airwayFromTable(table, variants);
-    return buildAirwayMesh(new AirwaySDF(airway), { cell: 0.5 });
+    return buildAirwayMesh(new AirwaySDF(airway, { upper: upperData ? new UpperAirway(airway, upperData) : null }), { cell: 0.5 });
   };
   return new Promise((resolve) => {
     if (meshWorker === false) { resolve(local()); return; }
@@ -262,7 +263,7 @@ function buildMesh(table, variants) {
       meshWorker = false;
       resolve(local());
     }, { once: true });
-    meshWorker.postMessage({ id, table, variants, cell: 0.5 });
+    meshWorker.postMessage({ id, table, variants, cell: 0.5, upper: upperData });
   });
 }
 
@@ -294,18 +295,24 @@ function describePrivate(info) {
   return `Private ${info.preset === 'ct-study' ? 'CT airway' : 'preset'} (file ${info.fingerprint}${info.patterns.length ? `: ${info.patterns.join('; ')}` : ''})`;
 }
 
-async function rebuildAnatomy(variants) {
+/**
+ * Build the airway, its distance field and mesh. withUpper adds the mouth, pharynx and larynx (the mouth start);
+ * without it the field is the bronchial tree alone, as every trachea start and its replays expect.
+ */
+async function rebuildAnatomy(variants, withUpper = app.startWhere === 'mouth') {
   const table = activeTable();
   if (table !== app.data.table) variants = [];
   app.meshReady = false;
-  setLoading('Building the airway');
+  setLoading(withUpper ? 'Building the airway, mouth to the lungs' : 'Building the airway');
   app.variants = variants.slice();
   app.builtTable = table;
   app.airway = airwayFromTable(table, app.variants);
-  app.sdf = new AirwaySDF(app.airway);
+  app.builtUpper = !!(withUpper && app.data.upper);
+  app.upper = app.builtUpper ? new UpperAirway(app.airway, app.data.upper) : null;
+  app.sdf = new AirwaySDF(app.airway, { upper: app.upper });
   overview.setAirway(app.airway);
   const t0 = performance.now();
-  const mesh = await buildMesh(table, app.variants);
+  const mesh = await buildMesh(table, app.variants, app.builtUpper ? app.data.upper : null);
   scopeView.setMesh(mesh);
   app.meshStats = { ...mesh.stats, browserMs: Math.round(performance.now() - t0) };
   app.meshReady = true;
@@ -333,6 +340,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(lostStart ? { lostStart } : {}),
+    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}),
   });
   if (app.startWhere === 'lost') {
     // lost-scope start: a random airway this scope can be placed in; if the placement fails, another (at most 3)
@@ -580,7 +588,8 @@ function targetSection(s) {
 function checklistSection(s) {
   const c = s.checklist;
   const sec = el('section', 'sum-check');
-  sec.append(el('h3', null, `Checklist steps 4 to 10: ${c.passed ? 'all passed' : `${c.stepsPassed} of ${c.stepsAvailable} passed`}`));
+  sec.append(el('h3', null, `Checklist steps ${c.fromMouth ? 1 : 4} to 10: ${c.passed ? 'all passed' : `${c.stepsPassed} of ${c.stepsAvailable} passed`}`));
+  if (c.fromMouth && s.upper) sec.append(el('p', 'sum-order', upperLine(s.upper)));
   const side = (x) => (x === 'L' ? 'left' : 'right');
   const firstSeg = (s.order || [])[0];
   const began = firstSeg ? (RIGHT_SLOTS.includes(firstSeg) ? 'R' : 'L') : null;
@@ -595,6 +604,7 @@ function checklistSection(s) {
   const list = el('ol', 'sum-check-list');
   for (const st of c.steps) {
     if (!st.available) continue;
+    if (st.upper) { list.append(upperStepItem(st)); continue; }
     const li = el('li', st.pass ? 'pass' : 'fail');
     li.value = st.n;
     li.append(el('div', 'sum-check-title', `${st.pass ? '✓' : '✗'} ${st.title}`));
@@ -604,7 +614,43 @@ function checklistSection(s) {
     list.append(li);
   }
   sec.append(list);
-  sec.append(el('p', 'sum-note', 'Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. Steps 1 to 3, from the nose to the carina, come before the start pose. A step needs every item, and the first answer for each opening is the one that counts.'));
+  sec.append(el('p', 'sum-note', c.fromMouth
+    ? `Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. ${UPPER_NOTE} A step needs every item, and the first answer for each opening is the one that counts.`
+    : 'Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. Steps 1 to 3, from the nose to the carina, come before the start pose. A step needs every item, and the first answer for each opening is the one that counts.'));
+  return sec;
+}
+
+const UPPER_NOTE = 'Steps 1 to 3 start at the mouth here (the published checklist starts at the nose), and a cord touch is any press of the tip on a vocal fold.';
+
+/** One of checklist steps 1 to 3 (mouth start) as a list item. */
+function upperStepItem(st) {
+  const li = el('li', st.pass ? 'pass' : 'fail');
+  li.value = st.n;
+  li.append(el('div', 'sum-check-title', `${st.pass ? '✓' : '✗'} ${st.title}`));
+  const items = el('div', 'sum-check-items');
+  for (const it of st.items) items.append(el('span', `chk ${it.pass ? 'ok' : 'no'}`, it.status));
+  li.append(items);
+  return li;
+}
+
+/** Times and events of steps 1 to 3, one line. */
+function upperLine(u) {
+  const t = (x) => (x == null ? 'not reached' : `${x.toFixed(1)} s`);
+  const where = { 'piriform-L': 'left piriform fossa', 'piriform-R': 'right piriform fossa', oesophagus: 'oesophageal inlet' };
+  const wrong = u.wrong.length ? u.wrong.map((w) => `${where[w.where] || w.where} at ${w.atS.toFixed(1)} s`).join(', ') : 'none';
+  return `Larynx ${t(u.toLarynxS)}, through the cords ${t(u.toCordsS)}, carina ${t(u.toCarinaS)}. Cord touches: ${u.cordTouches}. Wrong turns: ${wrong}.`;
+}
+
+/** Checklist steps 1 to 3 for a mouth start in the drills without the naming checklist. */
+function upperSection(s) {
+  const u = s.upper, sec = el('section', 'sum-check');
+  const n = u.steps.filter((st) => st.pass).length;
+  sec.append(el('h3', null, `Checklist steps 1 to 3, mouth to carina: ${u.passed ? 'all passed' : `${n} of 3 passed`}`));
+  sec.append(el('p', 'sum-order', upperLine(u)));
+  const list = el('ol', 'sum-check-list');
+  for (const st of u.steps) list.append(upperStepItem(st));
+  sec.append(list);
+  sec.append(el('p', 'sum-note', `Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. ${UPPER_NOTE}`));
   return sec;
 }
 
@@ -618,6 +664,7 @@ function startReplay(buffer) {
       airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: h.preset, overrides: h.overrides || {},
       approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
       drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
+      start: h.start,
     });
     app.shownTarget = undefined;
     hud.setTarget(null);
@@ -641,13 +688,15 @@ function startReplay(buffer) {
     return;
   }
   const wasPrivate = app.anatomy.mode === 'private';
-  const same = !!tag === wasPrivate && JSON.stringify(h.variants || []) === JSON.stringify(app.variants);
+  const mouth = h.start === 'mouth';
+  if (mouth && !app.data.upper) { toast('This replay starts at the mouth, and the upper airway file did not load: reload the page and try again.'); return; }
+  const same = !!tag === wasPrivate && JSON.stringify(h.variants || []) === JSON.stringify(app.variants) && mouth === !!app.builtUpper;
   if (tag) app.anatomy = { mode: 'private', used: true };
   else if (!same) app.anatomy = { mode: (h.variants || []).length ? 'custom' : 'reference', used: true };
   const thisAnatomy = activeTable().version;
   if (h.versions && h.versions.scopes && h.versions.scopes !== app.data.scopes.version) toast(`Replay made with scopes ${h.versions.scopes}; this build has ${app.data.scopes.version}, so it may differ`);
   else if (h.versions && h.versions.anatomy && h.versions.anatomy !== thisAnatomy) toast(`Replay made with anatomy ${h.versions.anatomy}; this build has ${thisAnatomy}, so it may differ`);
-  if (same) go(); else rebuildAnatomy(h.variants || []).then(go);
+  if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
 
 function setReplaySpeed(s) {
@@ -678,6 +727,8 @@ function buildStart() {
   sideSel.value = app.sideFirst;
   if (tgtSel.options.length === 4) for (const s of SLOTS) tgtSel.append(new Option(`${s} only`, s));
   tgtSel.value = app.targetChoice;
+  const mouthOpt = $('start-where').querySelector('option[value="mouth"]');
+  if (mouthOpt) mouthOpt.disabled = !app.data.upper;
   $('start-where').value = app.startWhere || 'trachea';
   const fromNote = $('start-from');
   if (fromNote && app.from === 'bubblesheet' && SLOTS.includes(app.targetChoice) && !app.fromShown) {
@@ -750,7 +801,7 @@ function buildStart() {
     const s = r.summary || {};
     const chk = s.checklist ? `name as you go · steps ${s.checklist.stepsPassed}/${s.checklist.stepsAvailable} · `
       : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : '';
-    const lostTag = s.lostStart ? 'lost start · ' : '';
+    const lostTag = s.lostStart ? 'lost start · ' : s.upper ? `from the mouth · steps 1-3 ${s.upper.steps.filter((st) => st.pass).length}/3 · ` : '';
     li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · ${fmtTime(s.procedureS || 0)}`));
     const w = el('button', 'btn small ghost', 'Watch');
     w.addEventListener('click', async () => {
@@ -783,7 +834,8 @@ async function startFromMenu() {
     const drillType = dv === 'name-as-you-go' || dv === 'target' ? dv : 'segment-reach';
     const sideFirst = $('start-side').value === 'L' ? 'L' : 'R';
     const targetChoice = $('start-targets').value || 'random3';
-    const startWhere = $('start-where').value === 'lost' ? 'lost' : 'trachea';
+    const sw = $('start-where').value;
+    const startWhere = sw === 'lost' || (sw === 'mouth' && app.data.upper) ? sw : 'trachea';
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
     let changed = preset !== app.presetId || approach !== app.approach || runMode !== app.runMode || drillType !== app.drillType || sideFirst !== app.sideFirst
       || targetChoice !== app.targetChoice || startWhere !== app.startWhere || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
@@ -797,7 +849,8 @@ async function startFromMenu() {
       changed = true;
     }
     app.anatomy = { mode, used: mode === 'random' };
-    if (activeTable() !== app.builtTable || JSON.stringify(variants) !== JSON.stringify(app.variants)) { showOverlay(null); await rebuildAnatomy(variants); changed = true; }
+    const wantUpper = startWhere === 'mouth';
+    if (activeTable() !== app.builtTable || JSON.stringify(variants) !== JSON.stringify(app.variants) || wantUpper !== app.builtUpper) { showOverlay(null); await rebuildAnatomy(variants, wantUpper); changed = true; }
     if (changed && startWhere === 'lost') { toast('Placing the scope somewhere in the airways…'); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30))); }
     if (changed) newRun();
     else if (app.runMode === 'training' || app.drillType === 'name-as-you-go') setAllAids(false); // aids peeked at before the start go back
@@ -878,6 +931,7 @@ function showSummary(s, opts) {
       : app.anatomy.mode === 'private' ? describePrivate(app.privatePreset && app.privatePreset.info)
       : `${app.anatomy.mode === 'random' ? `Random (seed ${app.seed}): ` : app.anatomy.mode === 'custom' ? 'Chosen: ' : ''}${describeAnatomy(app.variants)}`)],
   ];
+  if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
   const t = el('table', 'sum-table');
@@ -1115,7 +1169,8 @@ function wireDebug() {
     if (!app.last) { debug.verifyOut.textContent = 'Finish a run first.'; return; }
     const t0 = performance.now();
     const { drill } = rerunReplay(app.last.buffer, {
-      buildAirway: (vars) => (JSON.stringify(vars) === JSON.stringify(app.variants) ? { airway: app.airway, sdf: app.sdf } : (() => { const a = airwayFromTable(activeTable(), vars); return { airway: a, sdf: new AirwaySDF(a) }; })()),
+      buildAirway: (vars, o = {}) => (JSON.stringify(vars) === JSON.stringify(app.variants) && !!o.upper === !!app.builtUpper ? { airway: app.airway, sdf: app.sdf }
+        : (() => { const a = airwayFromTable(activeTable(), vars); return { airway: a, sdf: new AirwaySDF(a, { upper: o.upper && app.data.upper ? new UpperAirway(a, app.data.upper) : null }) }; })()),
       scopes: app.data.scopes, scoring: app.data.scoring,
     });
     const h = drill.rod.stateHash();
@@ -1408,7 +1463,9 @@ async function main() {
   const [table, scopes, scoring] = await Promise.all([
     getJSON(TABLE_FILE), getJSON('data/scopes.json'), getJSON('data/scoring.json'),
   ]);
-  app.data = { table, scopes, scoring };
+  app.data = { table, scopes, scoring, upper: null };
+  // the upper airway (mouth start) is optional: without it the start menu offers the trachea and lost starts only
+  try { app.data.upper = await getJSON(UPPER_FILE); } catch (err) { console.warn('upper airway not loaded:', err.message); }
   getJSON('data/learning-points.json').then((lp) => { app.learning = lp; hud._learnId = undefined; }).catch(() => { /* optional */ });
   const params = new URLSearchParams(location.search);
   let prefs = {};
@@ -1431,7 +1488,8 @@ async function main() {
   const tq = params.get('targets');
   app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';
   app.from = params.get('from') === 'bubblesheet' ? 'bubblesheet' : null;
-  app.startWhere = (params.get('start') || prefs.startWhere) === 'lost' ? 'lost' : 'trachea';
+  const swPref = params.get('start') || prefs.startWhere;
+  app.startWhere = swPref === 'lost' || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
   app.sideFirst = (params.get('side') || prefs.sideFirst) === 'L' ? 'L' : 'R';
   try {
     const t = JSON.parse(localStorage.getItem(TUNING_KEY) || 'null');
@@ -1450,7 +1508,7 @@ async function main() {
   wireDebug();
   refreshDevices();
   ds.reconnectKnown().then((ok) => { if (ok) { pad.suppressed = true; refreshDevices(); } }).catch(() => {});
-  await rebuildAnatomy(app.anatomy.mode === 'random' ? drawAnatomy(table, app.seed).variants : []);
+  await rebuildAnatomy(app.anatomy.mode === 'random' ? drawAnatomy(table, app.seed).variants : [], app.startWhere === 'mouth');
   newRun();
   buildStart();
   showOverlay(params.has('autostart') ? null : 'start');

@@ -1,0 +1,699 @@
+// Upper airway for the mouth start (milestone 4 step 1b): a low-detail analytic model from the bite block to the
+// top of the trachea, sized from published adult measurements (data/anatomy/upper-airway.v0.1.json, which cites
+// them and marks the estimates). It is built in a laryngeal frame tied to the trachea of the airway it joins:
+//   origin G = centre of the glottis, the subglottis length above the top of the trachea
+//   a = up the larynx (opposite the trachea's direction), p = posterior (perpendicular to a, in the sagittal
+//   plane), x = patient left (p x a).
+// Lumen pieces (unioned): the oral and pharyngeal tube (bite block, mouth, the bend behind the tongue base, the
+// oropharynx and hypopharynx, ending blind as the closed oesophageal inlet), the laryngeal tube (vestibule,
+// glottis, subglottis, into the trachea), two piriform pockets and the valleculae. Tissue pieces (cut out): the
+// epiglottis, the aryepiglottic folds, the median glossoepiglottic fold, the wall between the larynx and the
+// post-cricoid hypopharynx, and the two vocal folds (a triangular glottic gap, widest at the back).
+// phi(p) is negative inside, like the bronchial field, and leaves an approximate unit gradient (the leading
+// piece's) for the contact fast path. Deterministic: only + - * / and sqrt, and dmath for trig at build time.
+
+import { dsin, dcos } from '../dmath.js';
+import { dot, cross, norm, sub, smoothstep } from '../math.js';
+
+const DEG = Math.PI / 180;
+
+/** The upper airway data file (sizes, sources and model settings), relative to sim/. */
+export const UPPER_FILE = 'data/anatomy/upper-airway.v0.1.json';
+
+/** Ellipse (ellipsoid where z, the overshoot past a tube's end, is not 0) distance, negative inside (Quilez's
+ *  approximation: exact for circles, close near the wall). g gets the local unit gradient. */
+function ellDist(x, y, z, ax, ay, az, g) {
+  const k0 = Math.sqrt((x / ax) * (x / ax) + (y / ay) * (y / ay) + (z / az) * (z / az));
+  const gx = x / (ax * ax), gy = y / (ay * ay), gz = z / (az * az);
+  const k1 = Math.sqrt(gx * gx + gy * gy + gz * gz);
+  if (k1 < 1e-12) { g[0] = 0; g[1] = 1; g[2] = 0; return -Math.min(ax, ay); }
+  g[0] = gx / k1; g[1] = gy / k1; g[2] = gz / k1;
+  return k0 * (k0 - 1) / k1;
+}
+
+/** Rounded box distance at local (x, y, z) with half sizes (bx, by, bz) and corner radius r. g: local gradient. */
+function boxDist(x, y, z, bx, by, bz, r, g) {
+  const qx = Math.abs(x) - (bx - r), qy = Math.abs(y) - (by - r), qz = Math.abs(z) - (bz - r);
+  const mx = qx > 0 ? qx : 0, my = qy > 0 ? qy : 0, mz = qz > 0 ? qz : 0;
+  const out = Math.sqrt(mx * mx + my * my + mz * mz);
+  if (out > 1e-9) { g[0] = (mx / out) * (x < 0 ? -1 : 1); g[1] = (my / out) * (y < 0 ? -1 : 1); g[2] = (mz / out) * (z < 0 ? -1 : 1); return out - r; }
+  // inside: the face nearest
+  if (qx >= qy && qx >= qz) { g[0] = x < 0 ? -1 : 1; g[1] = 0; g[2] = 0; return qx - r; }
+  if (qy >= qz) { g[0] = 0; g[1] = y < 0 ? -1 : 1; g[2] = 0; return qy - r; }
+  g[0] = 0; g[1] = 0; g[2] = z < 0 ? -1 : 1; return qz - r;
+}
+
+/**
+ * A tube swept along a smooth curve: a uniform cubic B-spline on closely spaced points, with an elliptical
+ * cross-section (lateral half-width ax along the frame's x axis, the other half-width ay at right angles to it and
+ * to the tube) that changes along its length; both ends closed by half-ellipsoids. pts: world points; sizes:
+ * [ax, ay] per point. The nearest point on the curve is found on the polyline, then refined with a few Newton
+ * steps on the spline, so the wall has no crease at the points (a crease shades as a ring).
+ */
+class SweptTube {
+  /** sizeFn(s, out), optional: the section at arc length s + s0 along the tube, used in place of the per-point sizes
+   *  (a size that changes fast, sampled per point, puts a kink in the wall at each point). */
+  constructor(pts, sizes, lateral, name, sizeFn = null, s0 = 0) {
+    this.name = name;
+    this.sizeFn = sizeFn; this.s0 = s0; this._sz = [0, 0];
+    this.n = pts.length;
+    this.P = pts; this.S = sizes;
+    this.T = []; this.len = []; this.s = [0];
+    for (let i = 0; i < this.n - 1; i++) {
+      const d = sub(pts[i + 1], pts[i]);
+      const l = Math.sqrt(dot(d, d));
+      this.T.push(d.map((c) => c / l)); this.len.push(l);
+      this.s.push(this.s[i] + l);
+    }
+    this.total = this.s[this.n - 1];
+    this.lateral = lateral;
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < this.n; i++) {
+      const r = Math.max(sizes[i][0], sizes[i][1]) + 2;
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pts[i][k] - r); hi[k] = Math.max(hi[k], pts[i][k] + r); }
+    }
+    this.lo = lo; this.hi = hi;
+    this._g = [0, 0, 0]; this._c = [0, 0, 0]; this._d1 = [0, 0, 0]; this._d2 = [0, 0, 0];
+    this.lastS = 0; // arc length of the nearest point after dist()
+    // the points with a mirrored point past each end (so the spline runs straight on at the ends), flat
+    const n = this.n, PP = new Float64Array((n + 2) * 3);
+    for (let j = -1; j <= n; j++) for (let k = 0; k < 3; k++) {
+      PP[(j + 1) * 3 + k] = j < 0 ? 2 * pts[0][k] - pts[1][k] : j > n - 1 ? 2 * pts[n - 1][k] - pts[n - 2][k] : pts[j][k];
+    }
+    this.PP = PP;
+    // segments in blocks of 8 with a bounding sphere each, to skip far ones in the nearest-segment search
+    this.blocks = [];
+    for (let i0 = 0; i0 < n - 1; i0 += 8) {
+      const i1 = Math.min(n - 1, i0 + 8), c = [0, 0, 0];
+      for (let j = i0; j <= i1; j++) for (let k = 0; k < 3; k++) c[k] += pts[j][k] / (i1 - i0 + 1);
+      let r = 0;
+      for (let j = i0; j <= i1; j++) r = Math.max(r, Math.hypot(pts[j][0] - c[0], pts[j][1] - c[1], pts[j][2] - c[2]));
+      this.blocks.push({ i0, i1, c, r });
+    }
+    this._last = 0; // the nearest segment last time: tried first, so most blocks are skipped
+  }
+
+  /** Squared distance from q to segment i, and its clamped parameter in _bt. */
+  _seg(q, i) {
+    const P = this.P[i], T = this.T[i];
+    const px = q[0] - P[0], py = q[1] - P[1], pz = q[2] - P[2];
+    let t = px * T[0] + py * T[1] + pz * T[2];
+    t = t < 0 ? 0 : t > this.len[i] ? this.len[i] : t;
+    this._bt = t;
+    const dx = px - T[0] * t, dy = py - T[1] * t, dz = pz - T[2] * t;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  /**
+   * Spline position, first and second derivative at parameter t (0..n-1) into _c, _d1, _d2: a uniform cubic
+   * B-spline on the points, which has no jump in curvature at a point (a jump there, with a section that changes
+   * size, still bends the wall) and lies within hundredths of a millimetre of points this close together.
+   */
+  _eval(t) {
+    let i = Math.floor(t);
+    if (i > this.n - 2) i = this.n - 2;
+    if (i < 0) i = 0;
+    const u = t - i, u2 = u * u, u3 = u2 * u, v = 1 - u;
+    const b0 = v * v * v / 6, b1 = (3 * u3 - 6 * u2 + 4) / 6, b2 = (-3 * u3 + 3 * u2 + 3 * u + 1) / 6, b3 = u3 / 6;
+    const e0 = -v * v / 2, e1 = (3 * u2 - 4 * u) / 2, e2 = (-3 * u2 + 2 * u + 1) / 2, e3 = u2 / 2;
+    const f0 = v, f1 = 3 * u - 2, f2 = 1 - 3 * u, f3 = u;
+    const c = this._c, d1 = this._d1, d2 = this._d2, PP = this.PP, o = i * 3; // PP[o] is point i - 1
+    for (let k = 0; k < 3; k++) {
+      const p0 = PP[o + k], p1 = PP[o + 3 + k], p2 = PP[o + 6 + k], p3 = PP[o + 9 + k];
+      c[k] = b0 * p0 + b1 * p1 + b2 * p2 + b3 * p3;
+      d1[k] = e0 * p0 + e1 * p1 + e2 * p2 + e3 * p3;
+      d2[k] = f0 * p0 + f1 * p1 + f2 * p2 + f3 * p3;
+    }
+    return i;
+  }
+
+  /** Arc length at spline parameter t: the same B-spline on the points' arc lengths, so it is smooth through a point. */
+  _arc(t) {
+    const S = this.s, n = this.n;
+    let i = Math.floor(t);
+    if (i > n - 2) i = n - 2;
+    if (i < 0) i = 0;
+    const u = t - i, u2 = u * u, u3 = u2 * u, v = 1 - u;
+    const s0 = i > 0 ? S[i - 1] : 2 * S[0] - S[1], s1 = S[i], s2 = S[i + 1], s3 = i + 2 < n ? S[i + 2] : 2 * S[n - 1] - S[n - 2];
+    return (v * v * v * s0 + (3 * u3 - 6 * u2 + 4) * s1 + (-3 * u3 + 3 * u2 + 3 * u + 1) * s2 + u3 * s3) / 6;
+  }
+
+  /** Distance (negative inside) and world gradient in g. */
+  dist(q, g) {
+    // nearest point on the polyline: last time's segment first, then the blocks that could hold a nearer one
+    let bi = this._last, best = this._seg(q, bi), bt = this._bt;
+    for (const B of this.blocks) {
+      const cx = q[0] - B.c[0], cy = q[1] - B.c[1], cz = q[2] - B.c[2];
+      const lb = Math.sqrt(cx * cx + cy * cy + cz * cz) - B.r;
+      if (lb > 0 && lb * lb >= best) continue;
+      for (let i = B.i0; i < B.i1; i++) {
+        const d2 = this._seg(q, i);
+        if (d2 < best || (d2 === best && i < bi)) { best = d2; bi = i; bt = this._bt; }
+      }
+    }
+    this._last = bi;
+    // refine on the spline (Newton on the squared distance), staying near that segment
+    const tMin = Math.max(0, bi - 1), tMax = Math.min(this.n - 1, bi + 2);
+    let t = bi + bt / this.len[bi];
+    const c = this._c, d1 = this._d1, d2 = this._d2;
+    for (let it = 0; it < 3; it++) {
+      this._eval(t);
+      const ex = c[0] - q[0], ey = c[1] - q[1], ez = c[2] - q[2];
+      const f1 = ex * d1[0] + ey * d1[1] + ez * d1[2];
+      const f2 = d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2] + ex * d2[0] + ey * d2[1] + ez * d2[2];
+      if (!(f2 > 1e-9)) break;
+      let tn = t - f1 / f2;
+      tn = tn < tMin ? tMin : tn > tMax ? tMax : tn;
+      if (Math.abs(tn - t) < 1e-7) { t = tn; break; }
+      t = tn;
+    }
+    const i = this._eval(t), u = t - i;
+    let tl = Math.sqrt(d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2]);
+    const T = [d1[0] / tl, d1[1] / tl, d1[2] / tl];
+    const La = this.lateral, lt = La[0] * T[0] + La[1] * T[1] + La[2] * T[2];
+    let X = [La[0] - T[0] * lt, La[1] - T[1] * lt, La[2] - T[2] * lt];
+    tl = Math.sqrt(X[0] * X[0] + X[1] * X[1] + X[2] * X[2]); X = [X[0] / tl, X[1] / tl, X[2] / tl];
+    const N = [T[1] * X[2] - T[2] * X[1], T[2] * X[0] - T[0] * X[2], T[0] * X[1] - T[1] * X[0]];
+    const rx = q[0] - c[0], ry = q[1] - c[1], rz = q[2] - c[2];
+    let ax, ay;
+    const arc = this._arc(t);
+    if (this.sizeFn) { const z = this.sizeFn(arc + this.s0, this._sz); ax = z[0]; ay = z[1]; }
+    else { const a0 = this.S[i], a1 = this.S[i + 1]; ax = a0[0] + (a1[0] - a0[0]) * u; ay = a0[1] + (a1[1] - a0[1]) * u; }
+    const lx = rx * X[0] + ry * X[1] + rz * X[2];
+    const ly = rx * N[0] + ry * N[1] + rz * N[2];
+    // overshoot past either end (0 along the tube), so the ends are rounded caps
+    let lz = 0, sgn = 0;
+    const along = rx * T[0] + ry * T[1] + rz * T[2];
+    if (t <= 0 && along < 0) { lz = -along; sgn = -1; }
+    else if (t >= this.n - 1 && along > 0) { lz = along; sgn = 1; }
+    const lg = this._g;
+    const d = ellDist(lx, ly, lz, ax, ay, Math.min(ax, ay), lg);
+    g[0] = X[0] * lg[0] + N[0] * lg[1] + T[0] * lg[2] * sgn;
+    g[1] = X[1] * lg[0] + N[1] * lg[1] + T[1] * lg[2] * sgn;
+    g[2] = X[2] * lg[0] + N[2] * lg[1] + T[2] * lg[2] * sgn;
+    this.lastS = arc;
+    return d;
+  }
+}
+
+/**
+ * Monotone cubic interpolation (Fritsch and Carlson) through keys [[x, y0, y1, ...], ...] sorted by x: smooth
+ * sizes along a tube without the kinks of straight-line interpolation (a kink in a wall shades as a ring) and
+ * without overshoot. Returns f(x, out) filling out with [y0, y1, ...]; constant past either end.
+ */
+function monotone(keys) {
+  const n = keys.length, m = keys[0].length - 1, X = keys.map((k) => k[0]), tan = [];
+  for (let c = 0; c < m; c++) {
+    const y = keys.map((k) => k[c + 1]), d = [], t = new Array(n).fill(0);
+    for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (X[i + 1] - X[i]));
+    if (n > 1) { t[0] = d[0]; t[n - 1] = d[n - 2]; }
+    for (let i = 1; i < n - 1; i++) t[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+      const a = t[i] / d[i], b = t[i + 1] / d[i], h = a * a + b * b;
+      if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * d[i]; t[i + 1] = k * b * d[i]; }
+    }
+    tan.push(t);
+  }
+  return (x, out) => {
+    if (n === 1 || x <= X[0]) { for (let c = 0; c < m; c++) out[c] = keys[0][c + 1]; return out; }
+    if (x >= X[n - 1]) { for (let c = 0; c < m; c++) out[c] = keys[n - 1][c + 1]; return out; }
+    let i = 0;
+    while (x > X[i + 1]) i++;
+    const h = X[i + 1] - X[i], u = (x - X[i]) / h, u2 = u * u, u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = 3 * u2 - 2 * u3, h11 = u3 - u2;
+    for (let c = 0; c < m; c++) out[c] = h00 * keys[i][c + 1] + h10 * h * tan[c][i] + h01 * keys[i + 1][c + 1] + h11 * h * tan[c][i + 1];
+    return out;
+  };
+}
+
+/**
+ * A straight tube from p0 along dir, length len, whose section is two half-ellipses on a shared lateral axis: the
+ * lateral half-width ax, and ahead/behind half-widths (ayN on the side of the frame's N, ayB on the other) that
+ * change smoothly along it. keys: [[s, ax, ayN, ayB], ...] from p0. Both ends closed by half-ellipsoids. Being
+ * straight, it has a single nearest axis point everywhere, however wide it is.
+ */
+class AxialTube {
+  constructor(p0, dir, len, lateral, keys, name) {
+    this.name = name; this.p0 = p0; this.T = dir; this.len = len;
+    this.X = norm(sub(lateral, dir.map((c) => c * dot(lateral, dir))));
+    this.N = cross(dir, this.X);
+    this.size = monotone(keys);
+    this._s = [0, 0, 0]; this._g = [0, 0, 0];
+    const r = Math.max(...keys.map((k) => Math.max(k[1], k[2], k[3]))) + 2;
+    const p1 = p0.map((c, k) => c + dir[k] * len);
+    this.lo = [0, 1, 2].map((k) => Math.min(p0[k], p1[k]) - r);
+    this.hi = [0, 1, 2].map((k) => Math.max(p0[k], p1[k]) + r);
+    this.lastS = 0;
+  }
+
+  dist(q, g) {
+    const T = this.T, X = this.X, N = this.N, p0 = this.p0;
+    const rx = q[0] - p0[0], ry = q[1] - p0[1], rz = q[2] - p0[2];
+    const s = rx * T[0] + ry * T[1] + rz * T[2];
+    const sc = s < 0 ? 0 : s > this.len ? this.len : s;
+    const sz = this.size(sc, this._s);
+    const lx = rx * X[0] + ry * X[1] + rz * X[2], ly = rx * N[0] + ry * N[1] + rz * N[2];
+    const ay = ly >= 0 ? sz[1] : sz[2];
+    let lz = 0, sgn = 0;
+    if (s < 0) { lz = -s; sgn = -1; } else if (s > this.len) { lz = s - this.len; sgn = 1; }
+    const lg = this._g;
+    const d = ellDist(lx, ly, lz, sz[0], ay, Math.min(sz[0], ay), lg);
+    for (let k = 0; k < 3; k++) g[k] = X[k] * lg[0] + N[k] * lg[1] + T[k] * lg[2] * sgn;
+    this.lastS = sc;
+    return d;
+  }
+}
+
+/** Smooth union (polynomial smooth minimum) of two distances. */
+function smin(a, b, k) {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+}
+
+export const UPPER_REGIONS = {
+  outside: 'Outside the mouth',
+  oral: 'Mouth (oral cavity)',
+  oropharynx: 'Oropharynx',
+  hypopharynx: 'Hypopharynx',
+  vallecula: 'Vallecula',
+  'piriform-L': 'Left piriform fossa',
+  'piriform-R': 'Right piriform fossa',
+  oesophagus: 'Oesophageal inlet',
+  larynx: 'Larynx (above the cords)',
+  subglottis: 'Subglottis',
+};
+
+/** Path length of a polyline. */
+function plen(pts) { let s = 0; for (let i = 1; i < pts.length; i++) { const d = sub(pts[i], pts[i - 1]); s += Math.sqrt(dot(d, d)); } return s; }
+
+/**
+ * Uniform Catmull-Rom curve through 2D stations, sampled about every `step` mm, so a tube swept along it has no
+ * sharp joints. prev and next set the end tangents (default: straight on). extra: per-station values ([ax, ay])
+ * interpolated linearly along each span. Returns { pts, vals, at } with at[k] = the sample index of station k.
+ */
+function catmull(st, step, prev = null, next = null, extra = null) {
+  const n = st.length;
+  const P = [prev || [2 * st[0][0] - st[1][0], 2 * st[0][1] - st[1][1]], ...st, next || [2 * st[n - 1][0] - st[n - 2][0], 2 * st[n - 1][1] - st[n - 2][1]]];
+  const pts = [], vals = [], at = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const m = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    at.push(pts.length);
+    for (let k = 0; k < m; k++) {
+      const t = k / m, t2 = t * t, t3 = t2 * t;
+      pts.push([0, 1].map((j) => 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t3)));
+      if (extra) vals.push(extra[i - 1].map((v, j) => v + (extra[i][j] - v) * t));
+    }
+  }
+  at.push(pts.length); pts.push(st[n - 1].slice()); if (extra) vals.push(extra[n - 1].slice());
+  return { pts, vals, at };
+}
+
+export class UpperAirway {
+  /**
+   * @param airway  built airway (tree.js): the trachea (root) sets the frame
+   * @param data    parsed data/anatomy/upper-airway.v0.1.json
+   */
+  constructor(airway, data) {
+    this.data = data;
+    const S = data.sizes, M = data.model;
+    const val = (k) => S[k].value;
+    const tr = airway.byId[airway.root];
+    const A = norm(tr.dir.map((c) => -c));
+    const Y = [0, 1, 0];
+    const Pv = norm(sub(Y, A.map((c) => c * dot(A, Y))));
+    const L = cross(Pv, A); // patient left
+    this.A = A; this.Pv = Pv; this.L = L;
+    const sub0 = val('subglottis_length_mm');
+    this.G = tr.start.map((c, k) => c + A[k] * sub0);
+    this.trachea = { start: tr.start.slice(), id: tr.id };
+    const W = (a, p, x = 0) => [0, 1, 2].map((k) => this.G[k] + A[k] * a + Pv[k] * p + L[k] * x);
+    this.W = W;
+
+    // ---- route from the incisors to the cords: oral straight, the bend behind the tongue base, down the
+    // oropharynx, then a gentle S under the epiglottis into the larynx (tangent down the larynx at the cords)
+    const bend = M.bend_deg * DEG, r = M.bend_radius_mm;
+    const [aE, pE] = M.pharynx_top_ap; // end of the bend, behind the tongue base
+    const C = [aE, pE - r];            // bend centre (a, p)
+    const phiE = 90 * DEG, phiS = phiE - bend;
+    const arcAt = (ph) => [C[0] + r * dcos(ph), C[1] + r * dsin(ph)];
+    const head0 = [-dsin(phiS), dcos(phiS)]; // heading at the start of the bend (a, p): into the mouth
+    const arcLen = r * bend;
+    const [aD, pD] = M.pharynx_descent_end_ap;
+    const bez = (t) => {
+      const gp = M.route_glottis_p_mm ?? 0; // through the back of the glottis, where the gap is widest
+      const P0 = [aD, pD], P1 = [aD * 2 / 3, pD], P2 = [aD / 3, gp], P3 = [0, gp];
+      const u = 1 - t;
+      return [0, 1].map((k) => u * u * u * P0[k] + 3 * u * u * t * P1[k] + 3 * u * t * t * P2[k] + t * t * t * P3[k]);
+    };
+    const bezPts = []; for (let k = 0; k <= 24; k++) bezPts.push(bez(k / 24));
+    const descent = aE - aD; // straight down from the end of the bend
+    const bezLen = plen(bezPts.map(([a, p]) => [a, p, 0]));
+    const oralLen = val('incisors_to_cords_mm') - arcLen - descent - bezLen;
+    if (!(oralLen > 10)) throw new Error('upper airway: route too short for the oral segment');
+    const arcStart = arcAt(phiS);
+    const inc = [arcStart[0] - head0[0] * oralLen, arcStart[1] - head0[1] * oralLen];
+    this.oralLen = oralLen;
+    this.incisors = W(inc[0], inc[1]);
+    this.oralDir = norm(sub(W(arcStart[0], arcStart[1]), this.incisors));
+
+    // route polyline (a, p) for tests and aids: incisors -> cords -> top of the trachea
+    const route = [];
+    const stepN = (n, f) => { for (let k = 0; k <= n; k++) route.push(f(k / n)); };
+    stepN(Math.ceil(oralLen / 2), (t) => [inc[0] + (arcStart[0] - inc[0]) * t, inc[1] + (arcStart[1] - inc[1]) * t]);
+    route.pop(); // the bend starts where the straight ends
+    stepN(Math.ceil(arcLen / 2), (t) => arcAt(phiS + bend * t));
+    route.push([aD, pD]);
+    for (let k = 1; k <= 24; k++) route.push(bezPts[k]);
+    route.push([-sub0, 0]);
+    this.routeAP = route;
+    this.route = route.map(([a, p]) => W(a, p));
+
+    // ---- the oral and pharyngeal tube: from outside the bite block along the route to the end of the bend, then
+    // down the back of the pharynx, ending blind behind the cricoid (closed oesophageal inlet)
+    const st = M.u1_lower_ap; // [[a, p], ...] after the bend
+    const u1 = [];
+    const out0 = M.bite_block_outside_mm;
+    for (let k = 0; k <= 5; k++) { const t = -out0 + (out0 * k) / 5; u1.push([inc[0] + head0[0] * t, inc[1] + head0[1] * t]); }
+    const nO = Math.ceil(oralLen / 2);
+    for (let k = 1; k <= nO; k++) { const t = k / nO; u1.push([inc[0] + (arcStart[0] - inc[0]) * t, inc[1] + (arcStart[1] - inc[1]) * t]); }
+    const nA = Math.ceil(arcLen / 2);
+    for (let k = 1; k <= nA; k++) u1.push(arcAt(phiS + (bend * k) / nA));
+    // after the bend: a smooth curve through the lower stations, its first tangent along the end of the bend
+    const lowerC = catmull([u1[u1.length - 1], ...st], 2, u1[u1.length - 2]);
+    const stIdx = lowerC.at.slice(1).map((k) => u1.length - 1 + k);
+    for (let k = 1; k < lowerC.pts.length; k++) u1.push(lowerC.pts[k]);
+    // arc length of each point from the incisors, for the size stations
+    const u1s = [];
+    let acc = -out0;
+    for (let k = 0; k < u1.length; k++) {
+      if (k > 0) { const da = u1[k][0] - u1[k - 1][0], dp = u1[k][1] - u1[k - 1][1]; acc += Math.sqrt(da * da + dp * dp); }
+      u1s.push(acc);
+    }
+    const sArcS = oralLen, sArcE = oralLen + arcLen;
+    const sLower = stIdx.map((k) => u1s[k]);
+    const keys = this._u1Keys(M, sArcS, sArcE, sLower);
+    const sizeFn = monotone(keys);
+    const sizeAt = (s) => sizeFn(s, [0, 0]);
+    this.u1S = { arcStart: sArcS, arcEnd: sArcE, lower: sLower, offset: -out0 };
+    this.U1 = new SweptTube(u1.map(([a, p]) => W(a, p)), u1s.map(sizeAt), L, 'pharynx', sizeFn, -out0);
+
+    // ---- the larynx: vestibule, glottis, subglottis and on into the trachea
+    // straight down the laryngeal axis: [a, lateral half-width, in front of the axis, behind it] per station
+    const lx = M.larynx_tube, aTop = lx[0][0], aBot = lx[lx.length - 1][0];
+    const down = A.map((c) => -c);
+    // N of the tube's frame is anterior (down x left), so its half-widths are [front, back]
+    this.U3 = new AxialTube(W(aTop, 0), down, aTop - aBot, L, lx.map((q) => [aTop - q[0], q[1], q[2], q[3]]), 'larynx');
+
+    // ---- piriform pockets, blind, either side of the larynx
+    const pf = M.piriform; // { top: [a, p, x], bottom: [a, p, x], half_mm: [ax, ay] }
+    this.U4 = [1, -1].map((sx) => {
+      const top = W(pf.top[0], pf.top[1], sx * pf.top[2]), bot = W(pf.bottom[0], pf.bottom[1], sx * pf.bottom[2]);
+      const d = sub(bot, top), len = Math.sqrt(dot(d, d)), [ax, ay] = pf.half_mm;
+      return new AxialTube(top, d.map((c) => c / len), len, L, [[0, ax, ay, ay], [len, ax, ay, ay]], sx > 0 ? 'piriform-L' : 'piriform-R');
+    });
+
+    // ---- epiglottis frame: tilted back from the body's vertical by the published angle, its tip a set distance
+    // from the cords and a little behind the front of the glottis
+    const tilt = val('epiglottis_tilt_deg') * DEG, eLen = val('epiglottis_free_length_mm');
+    const Zb = [0, 0, 1];
+    const lean = [0, 1, 2].map((k) => dcos(tilt) * Zb[k] + dsin(tilt) * Y[k]);
+    const e = norm(sub(lean, L.map((c) => c * dot(lean, L)))); // in the sagittal plane
+    const ea = dot(e, A), ep = dot(e, Pv);
+    const tipD = val('epiglottis_tip_to_cords_mm'), tipP = M.epiglottis_tip_p_mm;
+    const tipA = Math.sqrt(tipD * tipD - tipP * tipP);
+    const B = W(tipA - ea * eLen, tipP - ep * eLen);
+    this.epi = { B, e, x: L, w: cross(L, e), len: eLen, halfWidth: val('epiglottis_width_mm') / 2, halfThick: val('epiglottis_edge_thickness_mm') / 2, tip: W(tipA, tipP), cup: M.epiglottis_cup };
+    this.valle = M.vallecula;
+
+    // ---- glottis
+    this.glottis = { width: val('glottic_width_in_mm'), foldLen: val('vocal_fold_length_mm'), ...M.glottis };
+    this.ae = M.ae_folds;
+    this.wall = M.postcricoid_wall;
+
+    // bounds (world) for the fast reject
+    let lo = [...this.U1.lo], hi = [...this.U1.hi];
+    for (const t of [this.U3, ...this.U4]) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], t.lo[k]); hi[k] = Math.max(hi[k], t.hi[k]); }
+    this.bounds = { lo: lo.map((c) => c - 3), hi: hi.map((c) => c + 3) };
+
+    // scratch
+    this._g = [0, 0, 0]; this._h = [0, 0, 0]; this._lg = [0, 0, 0];
+    this.lastPiece = '';
+  }
+
+  /** U1 size stations (arc length from the incisors, lateral half-width, other half-width). */
+  _u1Keys(M, sArcS, sArcE, sLower) {
+    const k = M.u1_sizes;
+    const out = [];
+    for (const [at, ax, ay] of k.oral) out.push([at, ax, ay]);               // from the incisors
+    for (const [f, ax, ay] of k.bend) out.push([sArcS + f * (sArcE - sArcS), ax, ay]); // fraction of the bend
+    k.lower.forEach(([ax, ay], i) => out.push([sLower[i], ax, ay]));         // at the lower points
+    out.sort((a, b) => a[0] - b[0]);
+    return out;
+  }
+
+  /** Inside the box the model fills (cheap test before phi). */
+  inBounds(p) {
+    const lo = this.bounds.lo, hi = this.bounds.hi;
+    return p[0] >= lo[0] && p[0] <= hi[0] && p[1] >= lo[1] && p[1] <= hi[1] && p[2] >= lo[2] && p[2] <= hi[2];
+  }
+
+  /** Laryngeal-frame coordinates [a, p, x] of a world point. */
+  local(p) {
+    const r = sub(p, this.G);
+    return [dot(r, this.A), dot(r, this.Pv), dot(r, this.L)];
+  }
+
+  /** Signed distance (negative in the lumen); g gets an approximate unit gradient (out of the lumen). */
+  phi(p, g) {
+    const lg = this._g, h = this._h;
+    // lumen pieces
+    let d = this.U1.dist(p, lg), gx = lg[0], gy = lg[1], gz = lg[2], piece = 'pharynx';
+    const take = (v, name, k) => {
+      const m = smin(d, v, k);
+      if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = name; }
+      d = m;
+    };
+    take(this.U3.dist(p, h), 'larynx', 2);
+    for (const t of this.U4) take(t.dist(p, h), t.name, 1.5);
+    take(this._vallecula(p, h), 'vallecula', 1.5);
+    // tissue pieces: the lumen ends where any of them begins
+    let tis = Infinity, tx = 0, ty = 0, tz = 0, tname = '';
+    const cut = (v, name) => { if (v < tis) { tis = v; tx = h[0]; ty = h[1]; tz = h[2]; tname = name; } };
+    const [la, lp, lxx] = this.local(p);
+    cut(this._epiglottis(p, h), 'epiglottis');
+    cut(this._medianFold(p, h), 'epiglottis');
+    cut(this._aeFold(la, lp, lxx, h), 'aryepiglottic fold');
+    cut(this._wall(la, lp, lxx, h), 'arytenoid');
+    cut(this._cord(la, lp, lxx, 1, h), 'vocal fold');
+    cut(this._cord(la, lp, lxx, -1, h), 'vocal fold');
+    if (-tis > d) { d = -tis; gx = -tx; gy = -ty; gz = -tz; piece = tname; }
+    if (g) { const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; g[0] = gx / l; g[1] = gy / l; g[2] = gz / l; }
+    this.lastPiece = piece;
+    return d;
+  }
+
+  _vallecula(p, g) {
+    const E = this.epi, V = this.valle, r = sub(p, E.B);
+    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
+    const cu = (V.u_mm[0] + V.u_mm[1]) / 2, hu = (V.u_mm[1] - V.u_mm[0]) / 2;
+    const cw = (V.w_mm[0] + V.w_mm[1]) / 2, hw = (V.w_mm[1] - V.w_mm[0]) / 2;
+    const lg = this._lg;
+    const d = boxDist(u - cu, x, w - cw, hu, V.half_width_mm, hw, V.round_mm, lg);
+    for (let k = 0; k < 3; k++) g[k] = E.e[k] * lg[0] + E.x[k] * lg[1] + E.w[k] * lg[2];
+    return d;
+  }
+
+  _medianFold(p, g) {
+    const E = this.epi, F = this.valle.median_fold, r = sub(p, E.B);
+    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
+    const lg = this._lg;
+    const d = boxDist(u - F.u_mm / 2, x, w - F.w_mm / 2, F.u_mm / 2, F.half_width_mm, F.w_mm / 2, 0.3, lg);
+    for (let k = 0; k < 3; k++) g[k] = E.e[k] * lg[0] + E.x[k] * lg[1] + E.w[k] * lg[2];
+    return d;
+  }
+
+  /** The epiglottis: a cupped leaf, narrow at its stalk, rounded at its free edge. */
+  _epiglottis(p, g) {
+    const E = this.epi, r = sub(p, E.B);
+    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
+    const k = E.cup; // mid-surface w0 = -k x^2: the sides curl back over the larynx
+    const w0 = -k * x * x, dw = w - w0;
+    const ht = E.halfThick + 0.7 * (1 - smoothstep(0, 20, u));
+    const hwid = 4 + (E.halfWidth - 4) * smoothstep(0, 10, u);
+    const xr = x / E.halfWidth, utop = E.len - 3 * xr * xr;
+    const d1 = Math.abs(dw) - ht, d2 = Math.abs(x) - hwid, d3 = u - utop, d4 = -8 - u;
+    let d = d1, c = 1;
+    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
+    let a0 = 0, a1 = 0, a2 = 0; // along e, x, w
+    if (c === 1) { const s = dw < 0 ? -1 : 1; a1 = s * 2 * k * x; a2 = s; }
+    else if (c === 2) a1 = x < 0 ? -1 : 1;
+    else if (c === 3) { a0 = 1; a1 = 6 * xr / E.halfWidth; }
+    else a0 = -1;
+    for (let i = 0; i < 3; i++) g[i] = E.e[i] * a0 + E.x[i] * a1 + E.w[i] * a2;
+    const l = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1;
+    g[0] /= l; g[1] /= l; g[2] /= l;
+    return d;
+  }
+
+  /** Aryepiglottic folds: thin walls either side of the laryngeal inlet, their free edge sloping down and back. */
+  _aeFold(a, pp, x, g) {
+    const F = this.ae;
+    const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+    const mid = (F.x_mm[0] + F.x_mm[1]) / 2, half = (F.x_mm[1] - F.x_mm[0]) / 2;
+    const slope = F.margin_slope; // a falls this much per mm of p
+    const marg = F.margin_a_at_p0 - slope * pp;
+    const sn = Math.sqrt(1 + slope * slope);
+    const d1 = Math.abs(ax - mid) - half, d2 = (a - marg) / sn, d3 = Math.max(pp - F.p_mm[1], F.p_mm[0] - pp), d4 = F.a_min_mm - a;
+    let d = d1, c = 1;
+    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
+    let ga = 0, gp = 0, gxx = 0;
+    if (c === 1) gxx = sx * (ax - mid < 0 ? -1 : 1);
+    else if (c === 2) { ga = 1 / sn; gp = slope / sn; }
+    else if (c === 3) gp = pp - F.p_mm[1] > F.p_mm[0] - pp ? 1 : -1;
+    else ga = -1;
+    for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
+    return d;
+  }
+
+  /**
+   * The wall between the larynx and the post-cricoid hypopharynx (arytenoids and cricoid lamina). Its top dips to
+   * the interarytenoid notch in the midline and rises to the arytenoid apices either side; the top edges are
+   * rounded so a shaft crossing the notch slides over it instead of catching on a corner.
+   */
+  _wall(a, pp, x, g) {
+    const F = this.wall;
+    const cp = (F.p_mm[0] + F.p_mm[1]) / 2, hp = (F.p_mm[1] - F.p_mm[0]) / 2;
+    const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+    let top = F.a_max_mm, slope = 0; // slope: d top / d|x|
+    if (F.notch_a_mm !== undefined && ax < F.apex_x_mm) {
+      const t0 = F.notch_half_mm, span = F.apex_x_mm - t0;
+      const u = ax <= t0 ? 0 : (ax - t0) / span;
+      top = F.notch_a_mm + (F.a_max_mm - F.notch_a_mm) * u * u * (3 - 2 * u);
+      slope = (F.a_max_mm - F.notch_a_mm) * 6 * u * (1 - u) / span;
+    }
+    const sn = Math.sqrt(1 + slope * slope), r = F.round_mm || 0;
+    // rounded profile in the (p, a) plane: front/back faces and the top
+    const q1 = Math.abs(pp - cp) - hp + r, q2 = (a - top) / sn + r;
+    const g1p = pp < cp ? -1 : 1;                    // gradient of q1 (along p)
+    const g2a = 1 / sn, g2x = -slope * sx / sn;      // gradient of q2 (along a and x)
+    let d, ga = 0, gp = 0, gxx = 0;
+    if (q1 > 0 && q2 > 0) {
+      const l = Math.sqrt(q1 * q1 + q2 * q2);
+      d = l - r; gp = g1p * q1 / l; ga = g2a * q2 / l; gxx = g2x * q2 / l;
+    } else if (q1 > q2) { d = q1 - r; gp = g1p; }
+    else { d = q2 - r; ga = g2a; gxx = g2x; }
+    const d3 = F.a_min_mm - a, d4 = ax - F.half_width_mm;
+    if (d3 > d) { d = d3; ga = -1; gp = 0; gxx = 0; }
+    if (d4 > d) { d = d4; ga = 0; gp = 0; gxx = sx; }
+    for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
+    return d;
+  }
+
+  /**
+   * One vocal fold (side +1 = left). In the glottic plane its free edge runs from the anterior commissure to the
+   * vocal process, so the gap between the two is a triangle widest at the back; the fold thickens away from the
+   * edge, more steeply below (the subglottic funnel) than above.
+   */
+  _cord(a, pp, x, side, g) {
+    const G = this.glottis;
+    const xs = x * side;
+    const ac = G.anterior_commissure_p_mm, vp = G.vocal_process_p_mm;
+    const half = this.glottis.width / 2;
+    const dl0 = vp - ac, ln = Math.sqrt(dl0 * dl0 + half * half);
+    const np = -half / ln, nx = dl0 / ln; // normal of the free edge, towards this side
+    const dl = (pp - ac) * np + xs * nx;   // distance lateral of the free edge
+    const s1 = Math.sqrt(1 + G.slope_above * G.slope_above), s2 = Math.sqrt(1 + G.slope_below * G.slope_below);
+    const d1 = -dl;
+    const d2 = (a - (G.edge_half_above_mm + G.slope_above * dl)) / s1;
+    const d3 = (-a - (G.edge_half_below_mm + G.slope_below * dl)) / s2;
+    const d4 = pp - G.back_p_mm, d5 = xs - G.lateral_limit_mm; // the fold ends at the wall of the larynx
+    let d = d1, c = 1;
+    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; } if (d5 > d) { d = d5; c = 5; }
+    let ga = 0, gp = 0, gxx = 0;
+    if (c === 5) gxx = side;
+    else if (c === 1) { gp = -np; gxx = -nx * side; }
+    else if (c === 2) { ga = 1 / s1; gp = -G.slope_above * np / s1; gxx = -G.slope_above * nx * side / s1; }
+    else if (c === 3) { ga = -1 / s2; gp = -G.slope_below * np / s2; gxx = -G.slope_below * nx * side / s2; }
+    else gp = 1;
+    for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
+    const l = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1;
+    g[0] /= l; g[1] /= l; g[2] /= l;
+    return d;
+  }
+
+  /** Distance from p to the nearer vocal fold (mm, negative inside it), for telling a touch on the cords apart. */
+  cordDistance(p) {
+    const [a, pp, x] = this.local(p), h = this._lg;
+    return Math.min(this._cord(a, pp, x, 1, h), this._cord(a, pp, x, -1, h));
+  }
+
+  /**
+   * How white the mucosa is at p (0..1): the membranous vocal fold, from its free edge to about 3 mm lateral of
+   * it, from the anterior commissure to the vocal process. For the mesh colour.
+   */
+  cordWhite(p) {
+    const [, pp, x] = this.local(p), G = this.glottis;
+    const ac = G.anterior_commissure_p_mm, vp = G.vocal_process_p_mm, half = G.width / 2;
+    const dl0 = vp - ac, ln = Math.sqrt(dl0 * dl0 + half * half);
+    const dl = ((pp - ac) * -half + Math.abs(x) * dl0) / ln; // lateral of the free edge
+    const c = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    return c((4 - dl) / 2) * c((vp + 1 - pp) / 2);
+  }
+
+  /**
+   * How much of the upper airway's look a wall point of the larynx tube keeps (1) against the trachea's rings (0).
+   * Under the cricoid the tube and the trachea share one wall, so the look fades over 12 to 20 mm below the cords
+   * (the cricoid's lower edge sits 14 mm down, the subglottis length) instead of switching vertex by vertex.
+   */
+  styleWeight(p) {
+    const t = (this.local(p)[0] + 20) / 8;
+    return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  }
+
+  /** Set the glottic gap at the vocal processes (mm). Fixed in 1b; step 1c moves it with breathing. */
+  setGlotticWidth(mm) { this.glottis.width = mm; }
+
+  /**
+   * Which part of the upper airway holds p most deeply: { id, a, p, x, s } (ids in UPPER_REGIONS), or null
+   * outside the model. a, p, x: laryngeal frame; s: arc length along the oral and pharyngeal tube.
+   */
+  regionAt(p) {
+    if (!this.inBounds(p)) return null;
+    const h = this._h;
+    const [a, pp, x] = this.local(p);
+    const d1 = this.U1.dist(p, h), s = this.U1.lastS + this.u1S.offset;
+    const d3 = this.U3.dist(p, h);
+    const dL = this.U4[0].dist(p, h), dR = this.U4[1].dist(p, h);
+    const dV = this._vallecula(p, h);
+    let id = null, best = Infinity;
+    const consider = (dd, name) => { if (dd < best) { best = dd; id = name; } };
+    consider(d1, 'u1'); consider(d3, 'larynx'); consider(dL, 'piriform-L'); consider(dR, 'piriform-R'); consider(dV, 'vallecula');
+    if (best > 1.5) return null;
+    if (id === 'u1') {
+      if (s < 0) id = 'outside';
+      else if (s < this.u1S.arcStart) id = 'oral';
+      else if (s < this.u1S.arcEnd + 6) id = 'oropharynx';
+      else if (a < this.data.model.oesophagus_below_a_mm) id = 'oesophagus';
+      else id = 'hypopharynx';
+    } else if (id === 'larynx') {
+      // the laryngeal tube reaches back over the inlet; above the inlet (the plane of the aryepiglottic folds) it
+      // is still the hypopharynx
+      if (a < 0) id = 'subglottis';
+      else if (a > this.ae.margin_a_at_p0 - this.ae.margin_slope * pp || pp > this.wall.p_mm[1]) id = 'hypopharynx';
+    }
+    return { id, a, p: pp, x, s, depth: -best };
+  }
+
+  /** Entry for the rod: the guide line through the bite block, along the mouth, with the tongue at 12 o'clock. */
+  entry() {
+    const st = this.data.start;
+    const d = this.oralDir;
+    const point = this.incisors.map((c, k) => c - d[k] * st.entry_outside_incisors_mm);
+    // up on screen: towards the tongue (inferior in the mouth), which becomes anterior in the trachea
+    const down = this.A.map((c) => -c);
+    const up = norm(sub(down, d.map((c) => c * dot(down, d))));
+    return { point, dir: d, up };
+  }
+}

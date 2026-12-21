@@ -10,17 +10,19 @@ attribute float aAxial;
 attribute float aPost;
 attribute float aCart;
 attribute float aAng;
+attribute float aTis;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vAxial;
 varying float vPost;
 varying float vCart;
 varying float vAng;
+varying float vTis;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
-  vAxial = aAxial; vPost = aPost; vCart = aCart; vAng = aAng;
+  vAxial = aAxial; vPost = aPost; vCart = aCart; vAng = aAng; vTis = aTis;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
@@ -37,6 +39,7 @@ varying float vAxial;
 varying float vPost;
 varying float vCart;
 varying float vAng;
+varying float vTis;
 
 float hash13(vec3 p) {
   p = fract(p * 0.1031);
@@ -73,10 +76,14 @@ void main() {
   vec3 l = L * inversesqrt(max(d2, 1e-6));
 
   // cartilage: rings in the trachea and main bronchi, softer plates beyond; none on the posterior membrane
-  float membrane = smoothstep(0.3, 0.6, vPost);
+  // upper airway (mouth start): no rings or membrane folds; pearly vocal folds, a paler epiglottis
+  float upperT = clamp(vTis, 0.0, 1.0);
+  float cordT = clamp(1.0 - abs(vTis - 2.0), 0.0, 1.0);
+  float epiT = clamp(1.0 - abs(vTis - 3.0), 0.0, 1.0);
+  float membrane = smoothstep(0.3, 0.6, vPost) * (1.0 - upperT);
   float ph = fract(vAxial / uRingPitch);
   float ring = smoothstep(0.12, 0.32, ph) * (1.0 - smoothstep(0.62, 0.86, ph));
-  ring *= vCart * (1.0 - membrane);
+  ring *= vCart * (1.0 - membrane) * (1.0 - upperT);
   float folds = membrane * (0.5 + 0.5 * sin(vAng * 42.0 + 3.0 * vnoise(vWorld * 0.6)));
   // fine vessels: thin contour lines of a noise field, faint
   float vn = fbm(vWorld * 0.7);
@@ -90,6 +97,9 @@ void main() {
   albedo *= 1.0 - 0.10 * folds;
   albedo = mix(albedo, vec3(0.66, 0.2, 0.2), 0.3 * vess);
   albedo *= 0.92 + 0.16 * fbm(vWorld * 0.35);
+  albedo = mix(albedo, albedo * vec3(1.04, 0.92, 0.92), upperT * (1.0 - cordT - epiT));
+  albedo = mix(albedo, vec3(0.93, 0.86, 0.80), 0.85 * cordT);
+  albedo = mix(albedo, vec3(0.92, 0.66, 0.58), 0.6 * epiT);
 
   float ndl = dot(n, l);
   float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0);
@@ -125,6 +135,7 @@ export function airwayGeometry(m) {
   g.setAttribute('aCart', new THREE.BufferAttribute(m.aCart, 1));
   g.setAttribute('aAng', new THREE.BufferAttribute(m.aAng, 1));
   g.setAttribute('aBranch', new THREE.BufferAttribute(m.aBranch, 1));
+  g.setAttribute('aTis', new THREE.BufferAttribute(m.aTis || new Float32Array(m.aAng.length), 1));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   g.computeBoundingSphere();
   return g;

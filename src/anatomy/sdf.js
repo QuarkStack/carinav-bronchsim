@@ -3,6 +3,8 @@
 // (k about 1.5 mm) that rounds the outer wall, but the blend fades to sharp near the ridge between
 // sister daughters, so carinal spurs stay crisp. The trachea and main bronchi have a flattened
 // posterior membrane. Physics and the mesh both read this one field.
+// With opts.upper (an UpperAirway, mouth start) the upper airway joins the trachea by a smooth union; where it is
+// the deeper of the two, lastBest is -1, lastUpper is true and phiGrad hands on the upper airway's gradient.
 
 import { sub, dot, norm, cross, perp, smoothstep } from '../math.js';
 import { hyp3 } from '../dmath.js';
@@ -46,7 +48,14 @@ export class AirwaySDF {
       this.sisters[i] = parent ? parent.children.filter((c) => c !== b.id).map((c) => idx[c]) : [];
     });
     this.index = idx;
+    this.upper = opts.upper || null;
+    this.lastUpper = false;
+    this._ug = [0, 0, 0];
     this._buildHash();
+    if (this.upper) {
+      const ub = this.upper.bounds;
+      for (let k = 0; k < 3; k++) { this.bounds.lo[k] = Math.min(this.bounds.lo[k], ub.lo[k]); this.bounds.hi[k] = Math.max(this.bounds.hi[k], ub.hi[k]); }
+    }
     this._phi = new Float64Array(this.n);
     this._t = new Float64Array(this.n);
   }
@@ -98,6 +107,21 @@ export class AirwaySDF {
 
   /** Signed distance at p (mm). Returns phi; this.lastBest = index of the dominant branch. */
   phi(p) {
+    if (this.upper && this.upper.inBounds(p)) return this._phiUpper(p);
+    this.lastUpper = false;
+    return this._phiTree(p);
+  }
+
+  /** The trachea and bronchi with the upper airway: smooth union, the deeper piece leads. */
+  _phiUpper(p) {
+    const u = this.upper.phi(p, this._ug);
+    const m = this._phiTree(p);
+    if (u < m) { this.lastBest = -1; this.lastUpper = true; } else this.lastUpper = false;
+    const k = 2, h = Math.max(k - Math.abs(m - u), 0) / k;
+    return Math.min(m, u) - h * h * k * 0.25;
+  }
+
+  _phiTree(p) {
     const cand = this.candidates(p);
     if (cand.length === 0) { this.lastBest = -1; return 10; }
     const ph = this._phi;
@@ -135,6 +159,11 @@ export class AirwaySDF {
   /** phi plus an approximate unit gradient (radial direction of the dominant capsule). Fast path for contacts. */
   phiGrad(p, out) {
     const v = this.phi(p);
+    if (this.lastUpper) {
+      out[0] = this._ug[0]; out[1] = this._ug[1]; out[2] = this._ug[2];
+      this.lastD = 0; this.lastR = v < 0 ? -v : 0;
+      return v;
+    }
     const i = this.lastBest;
     if (i < 0) { out[0] = 0; out[1] = 0; out[2] = 0; this.lastD = 0; this.lastR = 0; return v; }
     const o = i * 3, t = this._t[i];

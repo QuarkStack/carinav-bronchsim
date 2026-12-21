@@ -241,8 +241,9 @@ export class ReachScorer {
       this.excess.lastT = this.t;
     }
 
-    // centring: offset from the local lumen centre over the room available; angle to the centreline
-    if (loc) {
+    // centring: offset from the local lumen centre over the room available; angle to the centreline (not in the
+    // mouth, pharynx or larynx of a mouth start, which have no bronchus to centre in)
+    if (loc && !this.upperRegion) {
       const b = loc.branch, i = loc.index, o3 = i * 3, sdf = this.sdf;
       const t = loc.t;
       const axisPt = [sdf.a[o3] + sdf.ba[o3] * t, sdf.a[o3 + 1] + sdf.ba[o3 + 1] * t, sdf.a[o3 + 2] + sdf.ba[o3 + 2] * t];

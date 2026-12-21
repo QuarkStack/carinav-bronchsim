@@ -1,0 +1,542 @@
+{
+  "schema": "carinav/upper-airway",
+  "version": "0.1.0",
+  "built": "2026-12-21",
+  "description": "Upper airway for the mouth start (milestone 4 step 1b): a low-detail analytic model from the bite block to the top of the trachea, joined to the anatomy table's trachea. Pooled adult sizes from published studies where they exist (basis literature), estimates where none was found (basis estimate). Own wording; sources in refs and NOTICE.md. No meshes and no patient images were used.",
+  "frame": "Laryngeal frame tied to the trachea: origin at the centre of the glottis, the subglottis length above the top of the trachea; a = up the larynx (opposite the trachea's direction), p = posterior, perpendicular to a in the sagittal plane; x = patient left. Millimetres and degrees.",
+  "sizes": {
+    "incisors_to_cords_mm": {
+      "value": 120,
+      "basis": "literature",
+      "refs": [
+        "pmid18713918"
+      ],
+      "note": "upper incisors to vocal cords 120.1 +/- 14.9 mm with the neck neutral (20 intubated adults); 3.6 mm longer from flexion to extension. The route length from the incisors to the cords is built to this."
+    },
+    "subglottis_length_mm": {
+      "value": 14,
+      "basis": "literature",
+      "refs": [
+        "alqaryan2024"
+      ],
+      "note": "cords to the lower border of the cricoid, about 14 mm on CT"
+    },
+    "subglottis_ap_mm": {
+      "value": 17.5,
+      "basis": "literature",
+      "refs": [
+        "elanwar2025"
+      ],
+      "note": "17.5 +/- 2.9 mm front to back at the cricoid"
+    },
+    "subglottis_transverse_mm": {
+      "value": 14.9,
+      "basis": "literature",
+      "refs": [
+        "elanwar2025"
+      ],
+      "note": "14.9 +/- 2.2 mm side to side at the cricoid"
+    },
+    "vocal_fold_length_mm": {
+      "value": 17,
+      "basis": "literature",
+      "refs": [
+        "elanwar2025"
+      ],
+      "note": "18.4 +/- 2.2 mm in men, 15.3 +/- 2.0 mm in women (CT, 100 adults); the model's free edge is about 17 mm"
+    },
+    "glottic_width_in_mm": {
+      "value": 10,
+      "basis": "literature",
+      "refs": [
+        "brancatisano1983"
+      ],
+      "note": "glottic width 10.1 mm at its widest on a quiet breath in (area 126 mm2), 12 adults. Step 1b holds the cords at this width."
+    },
+    "glottic_width_out_mm": {
+      "value": 6,
+      "basis": "literature",
+      "refs": [
+        "brancatisano1983"
+      ],
+      "note": "5.7 mm at its narrowest on a quiet breath out (area 70 mm2); used when the cords move (step 1c)"
+    },
+    "cord_abduction_max_deg": {
+      "value": 51,
+      "basis": "literature",
+      "refs": [
+        "pmid15630390"
+      ],
+      "note": "widest opening 51 degrees (31 to 77) on a sniff, 21 adults; the limit for step 1c"
+    },
+    "epiglottis_free_length_mm": {
+      "value": 24,
+      "basis": "literature",
+      "refs": [
+        "ozerenkeskek2024",
+        "vadgaonkar2024"
+      ],
+      "note": "free edge to the lower border of the hyoid 23.7 +/- 4.0 mm (men 26.1, women 22.1), CBCT of 100 adults; 29.1 mm in 22 cadavers"
+    },
+    "epiglottis_width_mm": {
+      "value": 22,
+      "basis": "literature",
+      "refs": [
+        "vadgaonkar2024"
+      ],
+      "note": "22.2 +/- 0.6 mm (22 cadavers)"
+    },
+    "epiglottis_edge_thickness_mm": {
+      "value": 3,
+      "basis": "literature",
+      "refs": [
+        "vadgaonkar2024"
+      ],
+      "note": "2.6 +/- 0.3 mm (22 cadavers); the model thickens towards the stalk"
+    },
+    "epiglottis_tilt_deg": {
+      "value": 31,
+      "basis": "literature",
+      "refs": [
+        "ozerenkeskek2024"
+      ],
+      "note": "30.8 +/- 6.5 degrees back from the vertical (CBCT). Flagged: CBCT is usually taken seated, and lying flat and sedated tilt it further back."
+    },
+    "epiglottis_tip_to_cords_mm": {
+      "value": 38,
+      "basis": "estimate",
+      "note": "no source found"
+    },
+    "oral_width_mm": {
+      "value": 44,
+      "basis": "literature",
+      "refs": [
+        "daniel2007"
+      ],
+      "note": "tongue width 45.5 +/- 4.0 mm in men, 42.1 +/- 3.0 mm in women (MRI, 20 adults, awake, lying flat), used for the oral passage"
+    },
+    "oral_height_mm": {
+      "value": 12,
+      "basis": "estimate",
+      "note": "tongue to palate with the mouth open on a bite block; no source found"
+    },
+    "tongue_length_mm": {
+      "value": 72,
+      "basis": "literature",
+      "refs": [
+        "daniel2007"
+      ],
+      "note": "75.0 +/- 4.8 mm in men, 70.0 +/- 3.9 mm in women; sets where the bend behind the tongue base falls"
+    },
+    "bite_block_opening_mm": {
+      "value": 20,
+      "basis": "estimate",
+      "note": "no source found"
+    },
+    "bend_behind_tongue_deg": {
+      "value": 95,
+      "basis": "estimate",
+      "note": "oral to pharyngeal route, radius 28 mm; no source found"
+    },
+    "oropharynx_at_uvula_mm": {
+      "value": [
+        20,
+        12
+      ],
+      "basis": "literature",
+      "refs": [
+        "kuna2008"
+      ],
+      "note": "lateral 20.1 +/- 3.6 x front to back 11.8 +/- 4.7 mm, area 185 +/- 60 mm2 (MRI, 9 adults, awake, lying flat)"
+    },
+    "pharynx_at_epiglottis_tip_mm": {
+      "value": [
+        25,
+        12
+      ],
+      "basis": "literature",
+      "refs": [
+        "kuna2008"
+      ],
+      "note": "25.2 +/- 4.7 x 11.6 +/- 4.4 mm, area 204 +/- 89 mm2; the model's front to back is measured behind the epiglottis"
+    },
+    "pharynx_at_epiglottis_base_mm": {
+      "value": [
+        33,
+        12
+      ],
+      "basis": "literature",
+      "refs": [
+        "kuna2008"
+      ],
+      "note": "32.6 +/- 3.7 x 11.9 +/- 3.1 mm, area 292 +/- 103 mm2"
+    },
+    "hyoid_to_posterior_wall_mm": {
+      "value": 26,
+      "basis": "literature",
+      "refs": [
+        "daniel2007"
+      ],
+      "note": "28.9 +/- 3.4 mm in men, 22.3 +/- 3.1 mm in women; a check on how far the larynx sits in front of the back wall"
+    },
+    "piriform_depth_mm": {
+      "value": 25,
+      "basis": "literature",
+      "refs": [
+        "vadgaonkar2024"
+      ],
+      "note": "height 25.0 to 25.3 mm (22 cadavers)"
+    },
+    "piriform_width_mm": {
+      "value": 14.5,
+      "basis": "literature",
+      "refs": [
+        "vadgaonkar2024"
+      ],
+      "note": "14.2 to 15.1 mm side to side"
+    },
+    "piriform_ap_mm": {
+      "value": 13,
+      "basis": "literature",
+      "refs": [
+        "vadgaonkar2024"
+      ],
+      "note": "12.6 to 13.3 mm front to back"
+    },
+    "vallecula_mm": {
+      "value": [
+        10,
+        8
+      ],
+      "basis": "estimate",
+      "note": "two pockets about 10 mm wide and 8 mm deep beside the midline fold; no source found"
+    },
+    "oesophageal_pocket_mm": {
+      "value": 15,
+      "basis": "estimate",
+      "note": "closed slit behind the cricoid, only there to flag the wrong turn"
+    }
+  },
+  "checks": {
+    "cords_to_carina_mm": {
+      "model": 119,
+      "lit": 136,
+      "refs": [
+        "pmid18713918"
+      ],
+      "flag": true,
+      "note": "the model's subglottis (14) plus the table's trachea (104.9, Mi 2015, 2,107 CTs) is 17 mm shorter than cords to sternal notch 53.7 plus notch to carina 82.4 mm in the 20-patient study; the larger series is kept"
+    },
+    "incisors_to_carina_mm": {
+      "model": 239,
+      "lit": [
+        271,
+        251
+      ],
+      "refs": [
+        "pak2010"
+      ],
+      "flag": true,
+      "note": "271 +/- 20 mm in men and 251 +/- 15 mm in women (60 adults under anaesthesia): the model is about 1 SD short"
+    }
+  },
+  "model": {
+    "note": "Construction values for upper.js, in the laryngeal frame (a, p, x). Everything here not listed in sizes is an estimate made so the pieces meet and the sizes above hold.",
+    "bend_deg": 95,
+    "bend_radius_mm": 28,
+    "pharynx_top_ap": [
+      44,
+      8
+    ],
+    "pharynx_descent_end_ap": [
+      36,
+      8
+    ],
+    "bite_block_outside_mm": 10,
+    "u1_lower_ap": [
+      [
+        36,
+        8
+      ],
+      [
+        28,
+        9
+      ],
+      [
+        20,
+        12
+      ],
+      [
+        12,
+        15
+      ],
+      [
+        4,
+        17
+      ],
+      [
+        -12,
+        17
+      ],
+      [
+        -26,
+        17
+      ]
+    ],
+    "u1_sizes": {
+      "note": "half-widths [lateral, other] in mm; oral: at mm from the incisors; bend: at a fraction of the bend; lower: at each lower point",
+      "oral": [
+        [
+          -10,
+          10,
+          10
+        ],
+        [
+          2,
+          10,
+          10
+        ],
+        [
+          12,
+          22,
+          6
+        ],
+        [
+          24,
+          20,
+          6
+        ]
+      ],
+      "bend": [
+        [
+          0.25,
+          14,
+          6
+        ],
+        [
+          0.5,
+          10,
+          6.5
+        ],
+        [
+          0.83,
+          11.5,
+          8.5
+        ],
+        [
+          1,
+          12.5,
+          11
+        ]
+      ],
+      "lower": [
+        [
+          13.5,
+          11
+        ],
+        [
+          16.3,
+          9.5
+        ],
+        [
+          15,
+          7
+        ],
+        [
+          11,
+          4.5
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          3
+        ]
+      ]
+    },
+    "larynx_tube": [
+      [
+        33,
+        9.5,
+        11,
+        9
+      ],
+      [
+        24,
+        9,
+        10.5,
+        18.5
+      ],
+      [
+        7,
+        8,
+        10.5,
+        18.5
+      ],
+      [
+        0,
+        8,
+        9.5,
+        12.5
+      ],
+      [
+        -7,
+        7.45,
+        8.75,
+        8.75
+      ],
+      [
+        -14,
+        8.5,
+        8.5,
+        8.5
+      ],
+      [
+        -22,
+        8.5,
+        8.5,
+        8.5
+      ]
+    ],
+    "larynx_tube_note": "[a, lateral half-width, depth in front of the laryngeal axis, depth behind it] in mm: a straight tube down the axis, deep behind where the laryngeal inlet opens into the hypopharynx above the arytenoids",
+    "piriform": {
+      "top": [
+        24,
+        8,
+        17.5
+      ],
+      "bottom": [
+        3,
+        10,
+        16.5
+      ],
+      "half_mm": [
+        6.5,
+        6.5
+      ]
+    },
+    "epiglottis_tip_p_mm": 2,
+    "epiglottis_cup": 0.021,
+    "vallecula": {
+      "u_mm": [
+        2,
+        28
+      ],
+      "w_mm": [
+        2,
+        8.5
+      ],
+      "half_width_mm": 10,
+      "round_mm": 2,
+      "median_fold": {
+        "u_mm": 14,
+        "w_mm": 9.5,
+        "half_width_mm": 1
+      }
+    },
+    "glottis": {
+      "anterior_commissure_p_mm": -9,
+      "vocal_process_p_mm": 7,
+      "back_p_mm": 12.5,
+      "edge_half_above_mm": 1,
+      "slope_above": 0.4,
+      "edge_half_below_mm": 1.2,
+      "slope_below": 0.9,
+      "lateral_limit_mm": 9.5
+    },
+    "ae_folds": {
+      "x_mm": [
+        9,
+        12.5
+      ],
+      "margin_a_at_p0": 24.8,
+      "margin_slope": 0.9,
+      "p_mm": [
+        -12,
+        14.5
+      ],
+      "a_min_mm": -14
+    },
+    "postcricoid_wall": {
+      "note": "the arytenoids and cricoid lamina between the larynx and the post-cricoid hypopharynx; the top dips to the interarytenoid notch in the midline (estimate) and rises to the arytenoid apices; edges rounded so a scope shaft slides over the notch",
+      "p_mm": [
+        12,
+        14.5
+      ],
+      "a_max_mm": 14,
+      "notch_a_mm": 7,
+      "notch_half_mm": 2,
+      "apex_x_mm": 6.5,
+      "round_mm": 1.5,
+      "a_min_mm": -34,
+      "half_width_mm": 9.5
+    },
+    "oesophagus_below_a_mm": 6,
+    "route_glottis_p_mm": 5
+  },
+  "start": {
+    "note": "Mouth start: the guide line runs through the bite block along the mouth; the scope needs about 400 mm in the patient to reach the basal segments, so the insertion limit and the 5 mm node spacing go further than for the trachea start (estimates).",
+    "entry_outside_incisors_mm": 5,
+    "start_insertion_mm": 12,
+    "insertion_max_mm": 450,
+    "fine_nodes_to_mm": 450
+  },
+  "steps": {
+    "note": "Checklist steps 1 to 3 from the mouth, in this sim's own words (after the published inspection checklist of Colt, Bronchoscopy International, 2010). Thresholds are estimates.",
+    "larynx_reached_below_a_mm": 20,
+    "cords_passed_below_a_mm": -3,
+    "cord_zone_a_mm": [
+      -5,
+      6
+    ],
+    "piriform_wrong_below_a_mm": 18,
+    "carina_reached_within_mm": 12
+  },
+  "refs": {
+    "pmid18713918": {
+      "cite": "PubMed 18713918 (incisors to vocal cords, sternal notch and carina in 20 intubated adults, by neck position)",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/18713918/"
+    },
+    "pak2010": {
+      "cite": "Pak HJ, Hong BH, Lee WH. Assessment of airway length of Korean adults and children using a fiberoptic bronchoscope. Korean J Anesthesiol 2010;59:249-255",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2966705"
+    },
+    "daniel2007": {
+      "cite": "Daniel MM, Lorenzi MC, Leite CC, Lorenzi-Filho G. Pharyngeal dimensions in healthy men and women. Clinics 2007;62:5-10",
+      "url": "https://scielo.br/j/clin/a/Cy4qBNgY7B8pPNhk7RFNCRx/?lang=en"
+    },
+    "kuna2008": {
+      "cite": "Kuna ST, Woodson LC, Solanki DR, Esch O, Frantz DE, Mathru M. Anesthesiology 2008;109:605-612 (awake MRI values of 9 adults)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140"
+    },
+    "ozerenkeskek2024": {
+      "cite": "Ozeren Keskek C, Aytugar E. 3D morphometric analysis of the epiglottis using CBCT: age and gender differences. BMC Med Imaging 2024",
+      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11590560/"
+    },
+    "vadgaonkar2024": {
+      "cite": "Vadgaonkar R, Rai AR, Kumar CG, et al. Morphometry of the thyroid cartilage, epiglottis and piriform sinus: an anatomical study. F1000Research 2024",
+      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11249526/"
+    },
+    "elanwar2025": {
+      "cite": "El-Anwar et al., Int Arch Otorhinolaryngol 2025 (CT measurements of the larynx and subglottis in 100 adults)",
+      "url": "https://doi.org/10.1055/s-0045-1810117"
+    },
+    "alqaryan2024": {
+      "cite": "Alqaryan et al., Surg Radiol Anat 2024 (CT measurements of the subglottis and cervical trachea in 102 adults)"
+    },
+    "brancatisano1983": {
+      "cite": "Brancatisano T, Collett PW, Engel LA. Respiratory movements of the vocal cords. J Appl Physiol 1983;54:1269-1276",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/6863086/"
+    },
+    "pmid15630390": {
+      "cite": "PubMed 15630390 (vocal cord abduction on a sniff in 21 adults)",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/15630390/"
+    }
+  }
+}

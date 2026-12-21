@@ -177,6 +177,24 @@ therapeutic scope does not make the turn into the left upper lobe in the time al
 if any placement fails, another airway is drawn. The results say where the run started, and a replay places the
 scope the same way.
 
+### Mouth start
+
+Any drill can start at the mouth (start screen, Start: From the mouth). The scope begins 5 mm outside the incisors,
+and the first job is the upper airway: over the tongue, round the bend into the pharynx, past
+the epiglottis and down to the cords, which are seen from above with the anterior commissure at 12 o'clock. The
+valleculae, both piriform fossae and the oesophageal inlet are there to go wrong in: going down a piriform fossa to
+within 18 mm of the cords' level, or into the oesophageal inlet, counts as a wrong turn. The scope then goes through the
+cords and down to the carina, and the drill carries on as usual.
+
+The results add checklist steps 1 to 3 in this sim's own words (after Colt 2010, whose list starts at the nose):
+mouth to the larynx (no wrong turn and no frontal tip force over the 0.8 N trauma threshold on the way), through
+the cords without touching them, and down to the carina under the same force. A cord touch is any press of the tip on a vocal
+fold. With name as you go they come before steps 4 to 10; in the other drills they have their own section. The
+results also give the time to the larynx, through the cords and to the carina. Replays record the start.
+
+In this version the cords stay open (10 mm at the back of the glottis), and there is no cough, no gag, no
+secretions and no local anaesthetic yet: those come in the next steps.
+
 The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
 ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
 off, with the keys or the buttons under Training aids on the side panel.
@@ -372,6 +390,15 @@ use the real tip.
 
 ## Anatomy
 
+The upper airway (mouth start only) is a separate, low-detail model built from published adult sizes
+(`data/anatomy/upper-airway.v0.1.json`, sources in NOTICE.md): 120 mm from the incisors to the cords (PubMed
+18713918), oral and pharyngeal widths from awake MRI and CT (Kuna 2008, Daniel 2007), epiglottis and piriform fossa
+sizes (Ozeren Keskek 2024, Vadgaonkar 2024), the vocal folds and subglottis (El-Anwar 2025, Alqaryan 2024) and the
+glottic gap during quiet breathing (Brancatisano 1983). It is drawn from analytic shapes (smooth tubes, an epiglottis
+plate, two cord wedges), not from a scan or a mesh, and joins the trachea below the cricoid. Values no source gives
+(the bend over the tongue, the valleculae, the interarytenoid notch) are marked as estimates in the file. Without the
+mouth start the airway begins at the top of the trachea as before.
+
 The airway comes from a sourced table, `data/anatomy/airway-tree.v0.3.json`: trachea to the first subsegmental
 division, commonest pattern in each lobe. Every value in it is published or follows a published rule. Segment and
 lingular diameters are published CT values (Sheel 2009: 50 adults, mean lumen area at mid-branch, men and women
@@ -462,7 +489,7 @@ Node.js 22 or later (on Windows: `winget install OpenJS.NodeJS.LTS`). From this 
 node --test "tests/*.test.mjs"
 ```
 
-The full run takes a few minutes (most of it the containment test). The eleven files cover:
+The full run takes a few minutes (most of it the containment test). The files cover:
 
 1. Data: the anatomy table, scope presets and scoring thresholds are complete, sourced and plausible.
 2. Geometry: the tree is connected, centrelines and segment mouths sit in the lumen, and the mesh is closed and consistently wound.
@@ -482,6 +509,9 @@ The full run takes a few minutes (most of it the containment test). The eleven f
 16. Target drill and standard order: the order rule, a target reached and replayed, wrong turns only from 3 mm (with the depth), backing out of the target just reached is not one, and the order flag in the results.
 17. Lost-scope start: every start airway exists and is named, the scope is placed with nothing recorded or scored, and a replay re-places it exactly.
 18. Controller menus: the menu state carries the right stick, the selection wraps, a held direction repeats after a delay, the right stick's scroll rate, and named openings go last.
+19. Segment stats: a finished target run adds tries, reaches, best and last time per segment under the key Bubblesheet reads; runs that never started or are not target drills change nothing, and junk reads as empty.
+20. Learning points: every airway down to the segments has its points, and a subsegment or deeper airway shows its segment's points with the letters explained.
+21. Upper airway and mouth start: 120 mm from the incisors to the cords, all of it open and joined to the trachea; the glottis is a gap widest at the back and the pockets are blind; regions come in order; without it the tree is unchanged; a steady drive passes steps 1 to 3 with every scope, pushing straight on goes down the oesophageal inlet (a wrong turn), and a replay re-runs to the same state.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -517,6 +547,10 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
 - Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
+- The upper airway (mouth start) is a fixed, low-detail model: the tongue, jaw and epiglottis do not move, the cords
+  stay open, and the walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
+  this table's trachea and subglottis), shorter than the 251 mm (women) and 271 mm (men) measured with a
+  bronchoscope by Pak 2010, because the table's trachea is on the short side.
 - Bluetooth DualSense is not supported yet; use a USB cable.
 - Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
   waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending

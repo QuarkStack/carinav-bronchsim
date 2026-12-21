@@ -44,10 +44,27 @@ measurements are used; no text, figures or tables are reproduced.
 - Diaz AA, Rahaghi FN, Ross JC, et al. Understanding the contribution of native tracheobronchial structure to lung function: CT assessment of airway morphology in never smokers. Respir Res. 2015;16:23. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4335784>
 - Ichinose J, Matsuura Y, Nakao M, Mun M. Bilateral lung cancer resection with preservation of an accessory cardiac lobe. BMJ Case Rep. 2020;13(11):e239604. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7607584>
 
+## Published sources for the upper airway model
+
+The mouth start's upper airway (`data/anatomy/upper-airway.v0.1.json`) is built from analytic shapes sized from
+these published measurements, cited in the file by each value. No mesh, scan or image from any source is used.
+
+- PubMed 18713918 (incisors to vocal cords, sternal notch and carina in 20 intubated adults, by neck position). <https://pubmed.ncbi.nlm.nih.gov/18713918/>
+- Pak HJ, Hong BH, Lee WH. Assessment of airway length of Korean adults and children using a fiberoptic bronchoscope. Korean J Anesthesiol 2010;59:249-255. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2966705>
+- Daniel MM, Lorenzi MC, Leite CC, Lorenzi-Filho G. Pharyngeal dimensions in healthy men and women. Clinics 2007;62:5-10. <https://scielo.br/j/clin/a/Cy4qBNgY7B8pPNhk7RFNCRx/?lang=en>
+- Kuna ST, Woodson LC, Solanki DR, Esch O, Frantz DE, Mathru M. Anesthesiology 2008;109:605-612 (awake MRI values of 9 adults). <https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140>
+- Ozeren Keskek C, Aytugar E. 3D morphometric analysis of the epiglottis using CBCT: age and gender differences. BMC Med Imaging 2024. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11590560/>
+- Vadgaonkar R, Rai AR, Kumar CG, et al. Morphometry of the thyroid cartilage, epiglottis and piriform sinus: an anatomical study. F1000Research 2024. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11249526/>
+- El-Anwar et al., Int Arch Otorhinolaryngol 2025 (CT measurements of the larynx and subglottis in 100 adults). <https://doi.org/10.1055/s-0045-1810117>
+- Alqaryan et al., Surg Radiol Anat 2024 (CT measurements of the subglottis and cervical trachea in 102 adults).
+- Brancatisano T, Collett PW, Engel LA. Respiratory movements of the vocal cords. J Appl Physiol 1983;54:1269-1276. <https://pubmed.ncbi.nlm.nih.gov/6863086/>
+- PubMed 15630390 (vocal cord abduction on a sniff in 21 adults). <https://pubmed.ncbi.nlm.nih.gov/15630390/>
+
 ## Scoring, drills and scope mechanics
 
 - Colt HG. Published ten-point bronchoscopic inspection checklist. Bronchoscopy International, 2010. The
-  name-as-you-go drill scores this sim's own wording of checklist steps 4 to 10; the published form is not
+  name-as-you-go drill scores this sim's own wording of checklist steps 4 to 10, and the mouth start adds steps 1
+  to 3 (starting at the mouth, where the published list starts at the nose); the published form is not
   reproduced.
 - Cold KM, et al. J Thorac Dis 2020;12:6797 (diagnostic completeness, structured progress and mean
   intersegmental time).

@@ -115,4 +115,6 @@ test('sim data copies match the project data (skipped outside the project files)
     if (!fs.existsSync(src)) { t.diagnostic(`no ${src}: skipped`); continue; }
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(SIM, 'data', f), 'utf8')), JSON.parse(fs.readFileSync(src, 'utf8')), `${f} copy is stale`);
   }
+  const up = path.resolve(SIM, '..', 'anatomy', 'upper-airway.v0.1.json');
+  if (fs.existsSync(up)) assert.deepEqual(JSON.parse(fs.readFileSync(path.join(SIM, 'data', 'anatomy', 'upper-airway.v0.1.json'), 'utf8')), JSON.parse(fs.readFileSync(up, 'utf8')), 'upper airway copy is stale');
 });

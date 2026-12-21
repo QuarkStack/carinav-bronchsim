@@ -17,8 +17,9 @@ import { Autopilot } from './autopilot.js';
 import { SLOTS } from '../anatomy/tree.js';
 import { dsin, dcos } from '../dmath.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
+import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.8.2-m3';
+export const SIM_VERSION = '0.9.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -84,6 +85,8 @@ export class ReachDrill {
    * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
+   * @param o.start          'trachea' (default) or 'mouth': start at the bite block (needs o.sdf.upper); checklist
+   *                         steps 1 to 3 are then scored too (upper-steps.js). Not with lostStart.
    */
   constructor(o) {
     this.airway = o.airway; this.sdf = o.sdf;
@@ -97,7 +100,14 @@ export class ReachDrill {
     const H = o.scopes.handling;
     const P = { ...presetPhysics(o.scopes, this.presetId), ...(this.overrides.physics || {}) };
     if (this.overrides.physics) this.overrides.physics = { ...this.overrides.physics };
-    this.rod = new ScopeRod(o.airway, o.sdf, this.preset, H, P, { approach: this.approach });
+    this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
+    const rodOpts = { approach: this.approach };
+    if (this.start === 'mouth') {
+      const up = o.sdf.upper, st = up.data.start;
+      Object.assign(rodOpts, { entry: up.entry(), fineToMm: st.fine_nodes_to_mm, insertionMax: st.insertion_max_mm, startInsertion: st.start_insertion_mm });
+    }
+    this.rod = new ScopeRod(o.airway, o.sdf, this.preset, H, P, rodOpts);
+    this.upperSteps = this.start === 'mouth' ? new UpperSteps(o.sdf.upper, o.scoring, o.sdf) : null;
     this.scorer = new ReachScorer(o.airway, o.sdf, o.scoring, this.preset, { softRollDeg: v(H.handle_roll_soft_limit_deg) ?? 90 });
     this.advMax = v(H.advance_speed_max_mm_s) ?? 20;
     this.stepHz = P.step_hz ?? 120;
@@ -128,9 +138,10 @@ export class ReachDrill {
       variants: o.variants || [], seed: o.seed || '', stepHz: this.stepHz, advanceMaxMmS: this.advMax, versions: o.versions || {},
       // a private airway file: which one (fingerprint), never its contents
       ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
+      ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
     };
     this.lost = null;
-    if (o.lostStart && this.airway.byId[o.lostStart]) {
+    if (o.lostStart && this.start !== 'mouth' && this.airway.byId[o.lostStart]) {
       this._placeLost(o.lostStart);
       this.header.lostStart = o.lostStart;
     }
@@ -294,7 +305,9 @@ export class ReachDrill {
     this.rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever });
     this.ticks++;
     this.updateLens();
+    if (this.upperSteps) { this.upperSteps.update(this.dt, this.rod); this.scorer.upperRegion = this.upperSteps.region; }
     this.scorer.update(this.dt, this.rod, this.lens, this.lensMm);
+    if (this.upperSteps) this.scorer.live.region = this.upperSteps.region;
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -377,6 +390,19 @@ export class ReachDrill {
       this.summary.checklist = scoreChecklist(this.airway, this.namings, this.scorer.visited, this.sideFirst);
     }
     if (this.lost) this.summary.lostStart = { ...this.lost };
+    if (this.upperSteps) {
+      this.summary.start = 'mouth';
+      this.summary.upper = this.upperSteps.summary();
+      const c = this.summary.checklist;
+      if (c) {
+        // from the mouth, the checklist has all ten steps
+        c.steps = [...this.summary.upper.steps, ...c.steps];
+        const avail = c.steps.filter((st) => st.available);
+        c.stepsAvailable = avail.length; c.stepsPassed = avail.filter((st) => st.pass).length;
+        c.passed = avail.length > 0 && avail.every((st) => st.pass);
+        c.fromMouth = true;
+      }
+    }
     if (this.targets) {
       const T = this.targets;
       this.summary.targets = { list: T.list.slice(), reached: T.done.map((x) => ({ ...x, wrong: x.wrong.map(roundWrong) })), allReached: T.list.length > 0 && T.done.length === T.list.length, doneS: T.doneS, wrongTurnMm: WRONG_TURN_MM };
@@ -413,11 +439,12 @@ export class ReachDrill {
 export function rerunReplay(buf, ctx) {
   const rp = readReplay(buf);
   const h = rp.header;
-  const { airway, sdf } = ctx.buildAirway(h.variants || []);
+  const { airway, sdf } = ctx.buildAirway(h.variants || [], { upper: h.start === 'mouth' });
   const drill = new ReachDrill({
     airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, presetId: h.preset, overrides: h.overrides,
     approach: h.approach, variants: h.variants, seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
     drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
+    start: h.start,
   });
   for (const f of replayFrames(rp)) drill.tick(f);
   drill.finish();
