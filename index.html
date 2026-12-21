@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="robots" content="noindex, nofollow">
+<title>Carinav: bronchoscopy simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="Bronchoscope view"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+
+<div id="ov-ctl" class="ov-ctl" hidden>
+  <div class="ov-row">
+    <button id="ov-left" class="btn tiny" title="Turn the outside view ( [ )" aria-label="Turn the outside view left">&#x27F2;</button>
+    <span>Outside view</span>
+    <button id="ov-right" class="btn tiny" title="Turn the outside view ( ] )" aria-label="Turn the outside view right">&#x27F3;</button>
+  </div>
+  <div class="ov-row">
+    <button id="ov-zout" class="btn tiny" title="Zoom out ( - )" aria-label="Zoom the outside view out">&#x2212;</button>
+    <button id="ov-zin" class="btn tiny" title="Zoom in ( = )" aria-label="Zoom the outside view in">+</button>
+    <button id="ov-fit" class="btn tiny" title="Back to the automatic or whole-tree zoom" aria-label="Reset the outside view zoom">Fit</button>
+    <button id="ov-auto" class="btn tiny toggle" title="Auto-zoom: frames the part of the tree ahead of the tip and zooms in one level each time the tip goes a level deeper" aria-pressed="true">Auto</button>
+    <button id="ov-size" class="btn tiny" title="Outside view size" aria-label="Change the outside view size">M</button>
+  </div>
+</div>
+
+<aside id="hud" class="hud" aria-label="Run and scope status"></aside>
+<div id="touch"></div>
+
+<div id="replay-bar" class="replay-bar" hidden>
+  <span>Replay</span>
+  <button class="btn tiny" data-speed="1">1x</button>
+  <button class="btn tiny" data-speed="2">2x</button>
+  <button class="btn tiny" data-speed="4">4x</button>
+  <button id="replay-stop" class="btn tiny ghost">Stop</button>
+</div>
+
+<footer id="bottom" class="bottom">
+  <button id="btn-menu" class="btn small">Menu (Esc)</button>
+  <button id="btn-controls" class="btn small ghost">Controls</button>
+  <button id="btn-help" class="btn small ghost">Help</button>
+  <span class="keys">Default keys: &#x2191; &#x2193; advance &#xB7; &#x2190; &#x2192; or drag: rotate &#xB7; S / W lever (down = tip up) &#xB7; Space: lever to neutral &#xB7; Shift: fine &#xB7; R recentre &#xB7; L labels &#xB7; C clock &#xB7; O outside view &#xB7; T segments &#xB7; P tip position &#xB7; ` debug</span>
+  <span id="version" class="version"></span>
+</footer>
+
+<section id="debug" class="debug" aria-label="Debug and tuning" hidden></section>
+
+<div id="loading" class="loading"><div class="spinner"></div><div id="loading-text">Loading</div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<div id="start" class="modal" hidden>
+  <div class="card">
+    <h1>Carinav <span class="h1-sub">bronchoscopy simulator</span></h1>
+    <p class="sub">Segment reach, name-as-you-go and target drills &#xB7; M3 training build</p>
+    <p id="start-intro">Enter all 18 segmental bronchi (RB1 to RB10, LB1+2 to LB10) in any order. The clock starts with your first move. A segment counts as entered when the tip is 1 mm past its mouth for 0.3 s.</p>
+    <div class="row">
+      <label>Drill
+        <select id="start-drill">
+          <option value="segment-reach">Segment reach: enter all 18</option>
+          <option value="name-as-you-go">Name as you go: name each opening, checklist steps</option>
+          <option value="target">Target: reach each named segment in turn</option>
+        </select>
+      </label>
+      <label id="start-where-row">Start
+        <select id="start-where">
+          <option value="trachea">In the trachea</option>
+          <option value="lost">Lost: somewhere deeper, aids hidden</option>
+        </select>
+      </label>
+      <label id="start-targets-row" hidden>Targets
+        <select id="start-targets">
+          <option value="random3">3 random segments</option>
+          <option value="random1">1 random segment</option>
+          <option value="random5">5 random segments</option>
+          <option value="random18">All 18 in a random order</option>
+        </select>
+      </label>
+      <label id="start-side-row" hidden>Start with
+        <select id="start-side">
+          <option value="R">Right lung</option>
+          <option value="L">Left lung</option>
+        </select>
+      </label>
+      <label>Mode
+        <select id="start-mode">
+          <option value="practice">Practice: aids on</option>
+          <option value="training">Training: aids hidden until the results</option>
+        </select>
+      </label>
+    </div>
+    <p id="start-mode-note" class="muted"></p>
+    <div class="row">
+      <label>Scope <select id="start-scope"></select></label>
+      <label>Approach
+        <select id="start-approach">
+          <option value="head">Head end: anterior at 12 o'clock</option>
+          <option value="front">Front: facing the patient</option>
+        </select>
+      </label>
+      <label>Anatomy
+        <select id="start-anatomy">
+          <option value="reference">Commonest pattern in every lobe</option>
+          <option value="random">Random, from published variant frequencies</option>
+          <option value="private">Private airway file (read on this computer)</option>
+        </select>
+      </label>
+    </div>
+    <p id="start-anatomy-note" class="muted"></p>
+    <div id="start-private" class="row" hidden>
+      <button id="start-private-load" class="btn small">Load file</button>
+      <input id="start-private-file" type="file" accept=".json,application/json" hidden>
+      <button id="start-private-forget" class="btn small ghost">Forget it</button>
+    </div>
+    <div class="row">
+      <button id="start-connect" class="btn">Connect DualSense (USB)</button>
+      <span id="start-hid-note" class="muted"></span>
+    </div>
+    <h2>Recent runs</h2>
+    <ul id="start-runs" class="runs"></ul>
+    <div class="actions">
+      <button id="start-go" class="btn primary">Start (Enter)</button>
+      <button id="start-controls" class="btn ghost">Controls</button>
+      <button id="start-help" class="btn ghost">Help</button>
+    </div>
+    <p class="fine">Education prototype, not a validated assessment. Airway sizes come from published CT morphometry; values marked estimate in the debug panel (backtick) are being tuned by feel.</p>
+  </div>
+</div>
+
+<div id="pause" class="modal" hidden>
+  <div class="card narrow">
+    <h2>Paused</h2>
+    <div class="actions col">
+      <button id="pause-resume" class="btn primary">Resume (Esc)</button>
+      <button id="pause-finish" class="btn">Finish this run</button>
+      <button id="pause-controls" class="btn ghost">Controls</button>
+      <button id="pause-restart" class="btn ghost">Restart</button>
+      <button id="pause-menu" class="btn ghost">Main menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="summary" class="modal" hidden>
+  <div class="card">
+    <div class="actions sum-banner">
+      <button id="sum-new" class="btn primary">New run</button>
+      <button id="sum-watch" class="btn">Watch the replay</button>
+      <button id="sum-download" class="btn">Download replay file</button>
+      <button id="sum-menu" class="btn ghost">Main menu</button>
+    </div>
+    <h2 id="summary-title">Run finished</h2>
+    <section class="sum-results">
+      <h3 id="sum-results-title">Results</h3>
+      <p id="sum-complete" class="sum-order"></p>
+      <div class="sum-res-row">
+        <div class="sum-res-left">
+          <div id="sum-tiles" class="sum-tiles"></div>
+          <div class="slot-legend sum-legend"><span class="slot res-entered">entered (number = order)</span><span class="slot res-seen">seen only</span><span class="slot res-missed">missed</span></div>
+          <div id="sum-aids" class="sum-aids" hidden></div>
+        </div>
+        <div class="sum-map-box">
+          <canvas id="sum-map" class="sum-map" aria-label="Map of the airway with the path of the tip"></canvas>
+          <div class="sum-map-ctl">
+            <button id="sum-map-left" class="btn tiny" aria-label="Turn the map left">&#x27F2;</button>
+            <span>Tip path: blue at the start, yellow at the end</span>
+            <button id="sum-map-right" class="btn tiny" aria-label="Turn the map right">&#x27F3;</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="summary-body"></div>
+  </div>
+</div>
+
+<div id="namer" class="namer" role="dialog" aria-labelledby="namer-title" hidden>
+  <div id="namer-title" class="namer-title">Which opening is this?</div>
+  <div id="namer-options" class="namer-options"></div>
+  <div id="namer-rings" class="namer-rings" hidden></div>
+  <div class="namer-legend" aria-label="Controls for this card">
+    <div class="legend-pad"><span class="cap pad-x">✕</span> Select <span class="cap pad-o">○</span> Close <span class="cap">↑↓</span> Choose <span class="cap">←→</span> Other ring</div>
+    <div class="namer-keys legend-keys"> <span class="cap">N</span> or <span class="cap">Enter</span> Select <span class="cap">Esc</span> Close <span class="cap">↑↓</span> Choose <span class="cap">←→</span> Other ring <span class="cap">1</span>–<span class="cap">4</span> Pick</div>
+  </div>
+</div>
+
+<div id="controls" class="modal top" hidden></div>
+
+<div id="confirm" class="modal top" role="alertdialog" aria-labelledby="confirm-title" hidden>
+  <div class="card narrow">
+    <h2 id="confirm-title">Discard this run?</h2>
+    <p id="confirm-text"></p>
+    <div class="actions col">
+      <button id="confirm-cancel" class="btn primary">Keep the run</button>
+      <button id="confirm-save" class="btn">Finish and save it</button>
+      <button id="confirm-discard" class="btn ghost">Discard it</button>
+    </div>
+  </div>
+</div>
+
+<div id="help" class="help" hidden>
+  <div class="help-head"><h2>Controls</h2><button id="help-close" class="btn tiny ghost" aria-label="Close">&#x2715;</button></div>
+  <p class="muted">The default layout. Every key and controller button can be changed in Controls. Every input follows the real thumb lever by default: the direction that goes down flexes the tip up. Each one can be inverted on its own.</p>
+  <h3>Keyboard and mouse</h3>
+  <dl>
+    <dt>Advance, withdraw</dt><dd>&#x2191; and &#x2193; (hold), or the mouse wheel: 2 mm a notch, played out smoothly</dd>
+    <dt>Rotate the scope</dt><dd>&#x2190; and &#x2192;, or drag sideways with the left button</dd>
+    <dt>Lever (tip up, down)</dt><dd>S, or dragging down with the right button, flexes the tip up, like pushing the real thumb lever down; W, or dragging up, flexes it down. It stays where you leave it, like the real lever. Space eases it back to neutral. Controls can invert this for each input on its own.</dd>
+    <dt>Private airway file</dt><dd>Start screen, Anatomy: build the airway from a preset file on this computer (for example one measured from a CT). It is read in the browser and kept only there; nothing is uploaded. Forget it removes it.</dd>
+    <dt>Key speeds</dt><dd>Held keys move at 40% of the fastest speed by default and speed up while held, so a tap nudges and a hold travels. Set each speed in Controls (Keyboard); the acceleration is in the debug panel (Feel).</dd>
+    <dt>Fine control</dt><dd>Hold Shift (a quarter of the speed)</dd>
+    <dt>Recentre the roll</dt><dd>R</dd>
+    <dt>Suction</dt><dd>Q (no effect until the physiology milestone)</dd>
+    <dt>Training aids</dt><dd>L labels, C clock ring (where anterior is), O outside view ( [ and ] turn it, - and = zoom it; the buttons on it change its size and turn auto-zoom on or off; R, L, A and P at its edges show which way it faces), T segment tracker (and the counts), P tip position (the airway the tip is in). The same five are buttons on the side panel.</dd>
+    <dt>Training mode</dt><dd>Start screen, Mode. Every aid starts hidden; turn any one on if you need it, and the results list what you used and for how long. The run does not end by itself: press Esc, then Finish, to see which segments you entered, in what order, and your path on a map of the tree.</dd>
+    <dt>Name as you go</dt><dd>Start screen, Drill. Aim the view at an opening, within about 5 cm (the debug panel sets the reach and the see-through levels): a ring appears in its mouth and the Name button lights up. Up to four openings within about 50 degrees of the centre get a ring: the most centred one is less see-through and is the one Name asks about. Press N (or Square), then choose its name: up and down (arrow keys, D-pad or left stick), then N, Enter, Square or Cross; left and right switch to another ring; Esc or Circle closes (Circle no longer resets the lever). The legend shows the controller's buttons or the keys, whichever you used last. A bright ring with a flat '>' arrow down the bronchus, turned to face you, marks the one you are naming, and the airway walls hide whatever part of it lies behind them; a number key or a click also picks a name. The labels, segment tracker and tip position must be off while you name. An opening you have named turns blue and comes last when you switch rings. Practice tells you at once whether you were right; training keeps it for the results, which score checklist steps 4 to 10.</dd>
+    <dt>Target</dt><dd>Start screen, Drill. Reach each segment named at the top of the view in turn (1, 3 or 5 random, all 18 in a random order, or one you pick). A target counts when the tip is 1 mm past its mouth for 0.3 s; another segment the tip goes 3 mm or more into on the way is a wrong turn (the results give how far). The run ends when the last one is reached. The results give each target's time, wrong turns and peak tip force; the reach and naming drills also say whether you went in a standard order.</dd>
+    <dt>Lost start</dt><dd>Start screen, Start: Lost. The scope begins a few mm short of a carina somewhere past the main carina (a main, lobar or trunk bronchus), with every aid hidden: work out where you are from what you see. It takes a second or so to place the scope; the clock starts with your first move, and the results say where you started.</dd>
+    <dt>Pause, debug</dt><dd>Esc, backtick ( ` )</dd>
+  </dl>
+  <h3>DualSense (USB cable, Chrome or Edge)</h3>
+  <dl>
+    <dt>Lever</dt><dd>Left stick: push down for tip up, like the thumb lever. The lever stays where the stick leaves it (hold mode, the default); L3 switches to spring-back, where it follows the stick and returns to neutral. The choice is remembered.</dd>
+    <dt>Advance, withdraw</dt><dd>Right stick up and down</dd>
+    <dt>Lever by D-pad</dt><dd>D-pad down tips up, D-pad up tips down; the lever stays where you leave it. Circle eases it back to neutral.</dd>
+    <dt>Rotate</dt><dd>Tilt the controller like a steering wheel. The angle is measured against gravity, so levelling the controller always brings the scope back. Holding it upright? Choose the upright grip in Controls, which follows the turn from the gyro (Cross recentres any drift). Hold L1 to freeze rotation while you re-grip (clutch), or set Controls so that rotation follows only while L1 is held. Cross recentres.</dd>
+    <dt>Connecting</dt><dd>Connect once; after that the controller reconnects by itself when plugged in. If it stops responding (for example while Steam holds it), the button offers Reconnect.</dd>
+    <dt>Other</dt><dd>Menus (start, pause, results, Help, Controls): D-pad or left stick to move, left and right to change a drop-down, Cross to press, Circle to close, right stick to scroll. R1 fine, L2 suction, Triangle labels, Square name the opening (name-as-you-go: then the D-pad, left stick or right stick chooses, Cross or Square selects, Circle closes, D-pad left and right switch the ring), touchpad click outside view, Options pause. The clock ring, segment tracker and tip position can be given to any free button in Controls. The controller rumbles as the force at the tip rises, along the curve set in Controls, and by default only while you move the scope or press the lever further; bumps add a short pulse when the force at the tip jumps (threshold in Controls).</dd>
+  </dl>
+  <h3>Touch</h3>
+  <dl>
+    <dt>Controls</dt><dd>Lever slider on the left (stays), advance slider on the right (springs back), rotation dial at the bottom right or a two-finger twist on the view, and buttons for recentre, fine, labels, map and pause.</dd>
+  </dl>
+</div>
+</body>
+</html>

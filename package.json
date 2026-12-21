@@ -1,0 +1,14 @@
+{
+  "name": "carinav-bronchsim",
+  "version": "0.8.0-m3",
+  "private": true,
+  "type": "module",
+  "description": "Carinav, a bronchoscopy simulator (M3 training build). No build step: serve this folder and open index.html.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "golden": "node tests/tools/make-golden.mjs",
+    "find-reach-scripts": "node tests/tools/find-reach-scripts.mjs",
+    "privacy-add": "node tests/tools/privacy-list.mjs add"
+  }
+}

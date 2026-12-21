@@ -1,0 +1,299 @@
+{
+  "schema": "bronch-sim/scopes",
+  "version": "0.10.0",
+  "built": "2026-12-18",
+  "note": "Generic presets, no brand in the UI. Example values from the Olympus 190-series spec sheets (BF-Q190, BF-1TH190, BF-XP190). Values with basis 'estimate' have no published source yet and are tuned by feel in M1. Each preset may carry its own physics (stiffness and weight), merged over the shared physics section; the standard scope uses the shared values.",
+  "source_url": "https://content.olympusamerica.com/node/2324",
+  "presets": [
+    {
+      "id": "standard",
+      "name": "Standard diagnostic",
+      "example": "BF-Q190",
+      "insertion_od_mm": {
+        "value": 4.9,
+        "basis": "spec"
+      },
+      "distal_od_mm": {
+        "value": 4.8,
+        "basis": "spec"
+      },
+      "channel_mm": {
+        "value": 2.0,
+        "basis": "spec"
+      },
+      "angulation_up_deg": {
+        "value": 210,
+        "basis": "spec"
+      },
+      "angulation_down_deg": {
+        "value": 130,
+        "basis": "spec"
+      },
+      "fov_deg": {
+        "value": 120,
+        "basis": "spec"
+      },
+      "depth_of_field_mm": {
+        "value": [
+          3,
+          100
+        ],
+        "basis": "spec"
+      },
+      "working_length_mm": {
+        "value": 600,
+        "basis": "spec"
+      },
+      "rigid_tip_mm": {
+        "value": 7,
+        "basis": "estimate",
+        "note": "lens, light guides and camera housing; 6 to 9 mm plausible, not published. With the 40 mm bending section the autopilot enters all 18 segments with 7 mm and with 9 mm (16/12/2026), so the rigid tip no longer limits upper lobe reach (9 mm with the old 30 mm section could not turn into LB1+2). Tune by feel."
+      },
+      "bending_section_mm": {
+        "value": 40,
+        "basis": "estimate",
+        "note": "not published by any maker (Olympus, Ambu, Pentax, Vathin spec sheets and manuals checked 16/12/2026). Indirect estimates of 35 to 50 mm: the 64 to 94 mm turning envelope of large single-use scopes (Deasy 2023, J Intensive Care Med 38:519) fits 35 to 55 mm, and a 10 mm minimum bend radius at 210 degrees needs about 37 mm. Each preset's length gives about an 11 mm minimum bend radius at full up angulation (standard 40 mm at 210 degrees). At 22 to 30 mm the ultrathin could not turn from RB1 into RB1a or RB1b; at 40 mm it can. Was 25 mm (6.8 mm bend radius) to v0.4.0-m2. Tune by feel."
+      }
+    },
+    {
+      "id": "therapeutic",
+      "name": "Therapeutic",
+      "example": "BF-1TH190",
+      "insertion_od_mm": {
+        "value": 6.0,
+        "basis": "spec"
+      },
+      "distal_od_mm": {
+        "value": 6.2,
+        "basis": "spec"
+      },
+      "channel_mm": {
+        "value": 2.8,
+        "basis": "spec"
+      },
+      "angulation_up_deg": {
+        "value": 180,
+        "basis": "spec"
+      },
+      "angulation_down_deg": {
+        "value": 130,
+        "basis": "spec"
+      },
+      "fov_deg": {
+        "value": 120,
+        "basis": "spec"
+      },
+      "depth_of_field_mm": {
+        "value": [
+          3,
+          100
+        ],
+        "basis": "spec"
+      },
+      "working_length_mm": {
+        "value": 600,
+        "basis": "spec"
+      },
+      "rigid_tip_mm": {
+        "value": 8,
+        "basis": "estimate"
+      },
+      "bending_section_mm": {
+        "value": 35,
+        "basis": "estimate",
+        "note": "about an 11 mm minimum bend radius at 180 degrees up, as for the other presets (see standard). 40 mm lost LB6 and LB7+8 to the autopilot with this 6.2 mm tip; 35 mm enters the same 13 segments as the old 28 mm."
+      },
+      "physics": {
+        "insertion_tube_EI_Nmm2": {
+          "value": 2750,
+          "basis": "estimate",
+          "note": "estimate: the shared physics value scaled by (insertion OD / 4.9 mm)^3, as for a thin-walled tube whose layers (spiral band, braid, jacket) are about as thick in every scope; weight by OD^2. No published insertion-tube stiffness was found."
+        },
+        "bending_section_EI_Nmm2": {
+          "value": 735,
+          "basis": "estimate"
+        },
+        "bending_section_EI_taut_Nmm2": {
+          "value": 1650,
+          "basis": "estimate"
+        },
+        "torsion_GJ_Nmm2": {
+          "value": 22000,
+          "basis": "estimate"
+        },
+        "line_density_g_per_mm": {
+          "value": 0.075,
+          "basis": "estimate"
+        }
+      }
+    },
+    {
+      "id": "ultrathin",
+      "name": "Ultrathin",
+      "example": "BF-XP190",
+      "insertion_od_mm": {
+        "value": 2.8,
+        "basis": "spec"
+      },
+      "distal_od_mm": {
+        "value": 3.1,
+        "basis": "spec"
+      },
+      "channel_mm": {
+        "value": 1.2,
+        "basis": "spec"
+      },
+      "angulation_up_deg": {
+        "value": 210,
+        "basis": "spec"
+      },
+      "angulation_down_deg": {
+        "value": 130,
+        "basis": "spec"
+      },
+      "fov_deg": {
+        "value": 110,
+        "basis": "spec"
+      },
+      "depth_of_field_mm": {
+        "value": [
+          2,
+          50
+        ],
+        "basis": "spec"
+      },
+      "working_length_mm": {
+        "value": 600,
+        "basis": "spec"
+      },
+      "rigid_tip_mm": {
+        "value": 6,
+        "basis": "estimate"
+      },
+      "bending_section_mm": {
+        "value": 40,
+        "basis": "estimate",
+        "note": "about an 11 mm minimum bend radius at 210 degrees up (see standard). With 22 mm the tip jammed on the spur between RB1a and RB1b at about 4.3 N; with 40 mm the autopilot enters both."
+      },
+      "physics": {
+        "insertion_tube_EI_Nmm2": {
+          "value": 280,
+          "basis": "estimate",
+          "note": "estimate: the shared physics value scaled by (insertion OD / 4.9 mm)^3, as for a thin-walled tube whose layers (spiral band, braid, jacket) are about as thick in every scope; weight by OD^2. No published insertion-tube stiffness was found."
+        },
+        "bending_section_EI_Nmm2": {
+          "value": 75,
+          "basis": "estimate"
+        },
+        "bending_section_EI_taut_Nmm2": {
+          "value": 170,
+          "basis": "estimate"
+        },
+        "torsion_GJ_Nmm2": {
+          "value": 2250,
+          "basis": "estimate"
+        },
+        "line_density_g_per_mm": {
+          "value": 0.016,
+          "basis": "estimate"
+        }
+      }
+    }
+  ],
+  "handling": {
+    "advance_speed_max_mm_s": {
+      "value": 20,
+      "basis": "estimate"
+    },
+    "fine_mode_factor": {
+      "value": 0.25,
+      "basis": "estimate"
+    },
+    "handle_roll_soft_limit_deg": {
+      "value": 90,
+      "basis": "estimate",
+      "note": "posture counter beyond this, measured from the approach's neutral"
+    },
+    "handle_roll_hard_limit_deg": {
+      "value": 240,
+      "basis": "estimate",
+      "note": "measured from the approach's neutral"
+    },
+    "hand_roll_rate_max_deg_s": {
+      "value": 540,
+      "basis": "estimate"
+    },
+    "lever_full_sweep_s": {
+      "value": 0.5,
+      "basis": "estimate",
+      "note": "how fast the tip follows the lever through its whole range"
+    },
+    "entry_above_carina_mm": {
+      "value": 75,
+      "basis": "estimate",
+      "note": "fixed entry guide in the upper trachea (as if through an endotracheal tube or laryngeal mask)"
+    },
+    "start_insertion_mm": {
+      "value": 10,
+      "basis": "estimate"
+    },
+    "insertion_max_mm": {
+      "value": 300,
+      "basis": "estimate"
+    },
+    "reach_rule_mm": {
+      "free_if_lumen_at_least_od_plus": 0.5,
+      "blocked_if_lumen_below_od_minus": 1.0,
+      "basis": "estimate"
+    }
+  },
+  "physics": {
+    "note": "All estimates, tuned by feel (M1, revised twice: 07/12/2026). Units: mm, g, s; stiffness in N mm^2. The shaft is solved directly (whole chain at once), and wall contact, friction and the firm part of the wall are solved with it, so nothing moves a single node after the stiffness has had its say. Wall stiffness is per mm of scope in contact. The hand slips when the push at the guide passes slip_force_N; the lever can still press the tip on the wall harder than that (about 4 N with the lever at its stop, and more when the scope is squeezed in a bronchus no wider than itself). Contact and excess-force thresholds for scoring live in scoring.json. Every value here can be changed live in the debug panel (Physics).",
+    "step_hz": 120,
+    "substeps": 16,
+    "gravity_mm_s2": [
+      0,
+      9810,
+      0
+    ],
+    "line_density_g_per_mm": 0.05,
+    "insertion_tube_EI_Nmm2": 1500,
+    "bending_section_EI_Nmm2": 400,
+    "bending_section_EI_taut_Nmm2": 900,
+    "bending_section_lateral_EI_mul": 10,
+    "bending_section_lateral_note": "sideways stiffness of the bending section as a multiple of its stiffness with the lever at full (estimate, 17/12/2026). A two-way bending section is a chain of vertebrae hinged on pins, so it bends up and down but hardly sideways. With equal stiffness both ways, a wall push with the lever at its stop bowed it 20 to 40 degrees sideways; at 4 times, 8 to 10 degrees; at 10 times, about 4. Tip forces and autopilot entry times did not change. Being a multiple, it scales with each preset's own stiffness.",
+    "bending_section_note": "the bending section's own stiffness with the lever at neutral, and with it at full deflection: pulling the angulation cable stiffens it, so a flexed tip holds its aim against the airway wall instead of being straightened by it. Estimates: no published bronchoscope EI was found (M2 question).",
+    "rigid_tip_EI_Nmm2": 200000,
+    "torsion_GJ_Nmm2": 12000,
+    "torsion_note": "twist stiffness of the insertion tube (estimate, 18/12/2026; was 1200, 0.8 times the bending stiffness, as for a plain plastic tube). An endoscope shaft is built to carry rotation to the tip (spiral metal band, braided mesh, outer jacket): the one published measurement found, an Olympus CF-140S colonoscope (Hellier et al. 2018), gives a torsional rigidity of about 76 N cm2 per degree (4350 N cm2 per radian), 11 to 17 times its flexural rigidity of 260 to 400 N cm2. Set at 8 times the bending stiffness, below that ratio, because the sim's airway walls do not give or move as real airways do, so a shaft stiffer still makes a twisted, jammed tip press too hard. At 1200 a flexed tip jammed in the left upper lobe turned the view 3 degrees for 120 of handle roll; at 12000, about 90.",
+    "stretch_compliance": 1e-09,
+    "solver": "direct",
+    "solver_iterations": 1,
+    "bending_damping_s": 0.02,
+    "release_damping_s": 0.1,
+    "release_damping_note": "damping of spring-back only: a bend opening or closing away from where a free tip would be (the lever's rest shape through the bending_damping_s lag), so it sets how fast a bend the wall forced on the scope or held back from the lever lets go (time constant about bending_damping_s + release_damping_s). A free tip follows the lever as before; roll is not slowed (bending only, not twist, and not the bend turning as the scope rolls); with the tip pressed on a wall harder than about 0.3 N the lever only changes how hard the spring pulls, as before, and the damping gives way while the lever moves quickly (half at 300 deg/s, back over 0.15 s). Five recorded runs replayed with the same controls: the fastest release fell from 925 to 533 mm/s in the flick test run and from 1125 to 357 and 522 to 163 mm/s in older runs; a one-frame jump when the lever presses the lens face into the wall's backstop is unchanged (forces round). The autopilot still enters 16 of 18 segments. Estimate, tuned by measurement (feedback 10/12/2026: the release flick was faster than a blink).",
+    "solver_note": "direct: block tridiagonal solve of all stretch-shear and bend-twist constraints each substep (Deul et al. 2018); gs: the old Gauss-Seidel sweeps (far softer than the set EI). bending_damping_s: stiffness-proportional damping time of bending and twist.",
+    "contact_start_mm": 0.0,
+    "wall_stiffness_N_per_mm2": 0.75,
+    "contact_hard_limit_mm": -0.75,
+    "contact_hard_limit_small_mm": -1.0,
+    "contact_stiffen_fraction": 0.6,
+    "contact_firm_stiffness_mul": 8,
+    "wall_solve_stiffness_mul": 2,
+    "contact_note": "the wall is a linear spring for the first contact_stiffen_fraction of the way to the hard limit, then contact_firm_stiffness_mul times stiffer, and this firm zone is solved together with the shaft's own stiffness. The hard limit behind it is a backstop that almost never fires. Moving single nodes after the solve (as the old hard limit and friction did) kinked the shaft and folded the tip back under a moderate push. wall_solve_stiffness_mul caps the wall stiffness the rod solve is told about (not the force it gives): a node held dead by the firm wall has to stay movable, or the shaft shears at the joint behind it instead of sliding along the wall (19 degrees at the rigid tip with the lever at its stop, 0.7 with the cap).",
+    "small_airway_radius_mm": 3.0,
+    "friction_static": 0.15,
+    "friction_kinetic": 0.12,
+    "friction_stick_mm": 0.1,
+    "friction_note": "friction is solved with the shaft: each touching node is tied to a point on the wall by a tangential spring that reaches static friction after friction_stick_mm of give, and the tie point is dragged along once it does. friction_stick_mm is the tangential give of the mucosa before the scope slides.",
+    "wall_viscous_N_s_per_mm": 0.004,
+    "wall_viscous_note": "viscous drag of the mucus film along the wall per touching node, solved with the shaft: it takes the snap out of a tip that breaks free in a bronchus as wide as the scope (sideways speed in a break-free fell from about 380 to 300 mm/s; the drag it adds to a steady advance is under 0.05 N)",
+    "twist_friction": 0.15,
+    "linear_damping_per_s": 4,
+    "angular_damping_per_s": 12,
+    "slip_force_N": 1.0,
+    "twist_friction_note": "Coulomb torque mu * contact force * scope radius at each touching node",
+    "align_frames_after_contact": false,
+    "align_frames_note": "off: turning each segment's frame onto its chord after contact fed the bend-twist constraints a shape they then fought, which is what made the shaft zigzag (20 deg/mm) and the tip fold back about 100 degrees under a push above 0.4 N. With friction and the firm wall inside the solve the frames and the nodes no longer disagree (under about 7 degrees), so the step is not needed; the view smoothing in Feel covers the rest."
+  }
+}

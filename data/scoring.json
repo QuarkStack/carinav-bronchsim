@@ -1,0 +1,87 @@
+{
+  "schema": "bronch-sim/scoring",
+  "version": "0.4.0",
+  "built": "2026-12-18",
+  "note": "All thresholds are estimates, to be tuned by feel. Metric definitions follow Ost 2001 (Am J Respir Crit Care Med 164:2248) and Cold 2020 (J Thorac Dis 12:6797). Design doc revision 3; contact and excess thresholds set in M1 (06/12/2026).",
+  "segments_18": [
+    "RB1",
+    "RB2",
+    "RB3",
+    "RB4",
+    "RB5",
+    "RB6",
+    "RB7",
+    "RB8",
+    "RB9",
+    "RB10",
+    "LB1+2",
+    "LB3",
+    "LB4",
+    "LB5",
+    "LB6",
+    "LB7+8",
+    "LB9",
+    "LB10"
+  ],
+  "slot_map_note": "Every branch carries its slot in the anatomy data: LB1 and LB2 -> LB1+2, LB7 and LB8 -> LB7+8, subsegments -> their segment.",
+  "structured_progress": {
+    "max": 18,
+    "first_point": "carina to the first slot of the side entered first",
+    "next_slot": "one point for each first entry of the slot that follows the previous slot in segments_18 order for that side",
+    "cross_lung": "one point for RB10 -> LB1+2 or LB10 -> RB1",
+    "credit_each_transition_once": true
+  },
+  "entered": {
+    "beyond_orifice_plane_mm": 1.0,
+    "min_dwell_s": 0.3,
+    "exit_hysteresis_mm": 1.0
+  },
+  "seen": {
+    "max_off_axis_deg": 15,
+    "min_dwell_s": 0.5,
+    "within_depth_of_field": true,
+    "max_distance_mm": 30,
+    "basis": "estimate",
+    "note": "30 mm so an orifice glimpsed far down a bronchus (a 5 mm mouth at 70 mm spans about 4 degrees) does not count as inspected"
+  },
+  "red_out": {
+    "starts_at": "near end of the preset's depth of field",
+    "opaque_at_mm": 1.0,
+    "counted_within_mm": 1.0
+  },
+  "tip_contact": {
+    "distal_length_mm": 10,
+    "includes_rigid_tip": true,
+    "force_source": "rod contact model: wall spring force k x depth (k = wall_stiffness in scopes.json)",
+    "counts": "frontal component only: force x max(0, -n . shaft direction), so a scope lying wedged in a bronchus narrower than its diameter plus 0.5 mm is not a contact",
+    "frontal_force_N": 0.02,
+    "basis": "estimate",
+    "merge_ms": 250
+  },
+  "carina_contact": {
+    "within_mm_of_carina": 2.0,
+    "carina_definition": "wall points where two sister-daughter distance fields are within 0.5 mm"
+  },
+  "excess_force": {
+    "force_N": 0.5,
+    "basis": "estimate",
+    "or_hard_limit_reached": true,
+    "note": "any contact force on the distal 10 mm above 0.5 N (the wedge force in the narrowest reachable segment is about 0.36 N), or a distal node at the hard limit"
+  },
+  "trauma_force": {
+    "frontal_N": 0.8,
+    "basis": "estimate from published force measurements: mucosal trauma at about 0.8 N, perforation 0.9 to 1.1 N with bougies of about the scope's diameter",
+    "note": "the results give the peak frontal tip force and the time above this value"
+  },
+  "centring": {
+    "good_below": 0.5
+  },
+  "hold": {
+    "min_still_s": 1.0
+  },
+  "storage": {
+    "summary": "localStorage",
+    "replays": "IndexedDB, binary, run-length encoded",
+    "replay_cap_runs": 50
+  }
+}

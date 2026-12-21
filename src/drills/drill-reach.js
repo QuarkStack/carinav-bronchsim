@@ -1,0 +1,436 @@
+// Segment-reach drill: one run from the first input to the finish. Pure (no DOM, no three.js), so the browser,
+// the replay viewer and the Node tests drive it the same way: one quantised control frame per 120 Hz tick.
+// Phases: ready (scope at the start, clock stopped) -> running (first non-zero input) -> paused <-> running
+// -> finished (all 18 entered and back in the trachea, or the trainee finishes). Only running ticks are
+// recorded, so a replay is exactly the frames the physics read.
+// Modes (M3): 'practice' finishes by itself once all 18 are entered and the tip is back in the trachea;
+// 'training' never does (that would give the result away): it notes the time silently (completeS) and runs on
+// until the trainee chooses Finish. Both keep a thinned trace of the tip (path) for the results map.
+// Drills (M3 part 2a): 'segment-reach' (enter all 18) or 'name-as-you-go' (name each opening on the way, scored on
+// checklist steps 4 to 10, see naming.js; never finishes by itself). Answers are events with their tick: the
+// replay's summary carries them, and a re-run or the viewer applies them at the same ticks (o.namings).
+
+import { ScopeRod } from '../scope/rod.js';
+import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
+import { ReplayRecorder, readReplay, replayFrames, quantFrame } from '../debug/replay.js';
+import { Autopilot } from './autopilot.js';
+import { SLOTS } from '../anatomy/tree.js';
+import { dsin, dcos } from '../dmath.js';
+import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
+
+export const SIM_VERSION = '0.8.0-m3';
+/** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
+export const PATH_EVERY = 12;
+export const MODES = ['practice', 'training'];
+/** Target drill: how far past another segment's mouth the tip must go for a wrong turn (mm; 1 until 21/12/2026). */
+export const WRONG_TURN_MM = 3;
+const roundWrong = (w) => ({ slot: w.slot, mm: Math.round(w.mm * 10) / 10 });
+
+/**
+ * Lost-scope start (milestone 3 part 2b, second round): the run begins with the tip in one of these airways, a few
+ * mm short of its far carina, so the trainee has to work out where the scope is (carinas look alike: agreed
+ * 17/12/2026 as an optional start, not the default). Main, lobar and trunk airways with a carina of two or three
+ * openings; the right lower lobe bronchus (about 4 mm long) is left out.
+ */
+export const LOST_STARTS = ['RMB', 'RUL', 'BI', 'RML', 'RLL-BT', 'LMB', 'LUL', 'LUL-UD', 'LING', 'LLL', 'LLL-BT'];
+export const LOST_NAMES = {
+  RMB: 'right main bronchus', RUL: 'right upper lobe bronchus', BI: 'bronchus intermedius', RML: 'middle lobe bronchus',
+  'RLL-BT': 'right basal trunk', LMB: 'left main bronchus', LUL: 'left upper lobe bronchus', 'LUL-UD': 'left upper division',
+  LING: 'lingular bronchus', LLL: 'left lower lobe bronchus', 'LLL-BT': 'left basal trunk',
+};
+/** How far short of the airway's end (its far carina) the lost start stops (mm), and the longest it may take (s). */
+export const LOST_SHORT_MM = 5, LOST_MAX_S = 16;
+/**
+ * Starts a scope could not be placed in on the reference tree (checked 21/12/2026: the 6 mm therapeutic scope does
+ * not make the turn into the left upper lobe in 16 s). The page skips these and re-draws if a placement fails.
+ */
+export const LOST_SKIP = { therapeutic: ['LUL', 'LUL-UD', 'LING'] };
+const DEG = Math.PI / 180;
+const v = (o) => (o && typeof o === 'object' && 'value' in o ? o.value : o);
+
+/** Scope preset with tuning overrides (rigid tip, bending section) applied; overridden values say so. */
+export function presetWithOverrides(preset, overrides = {}) {
+  const p = JSON.parse(JSON.stringify(preset));
+  if (overrides.rigidTipMm != null) p.rigid_tip_mm = { value: Number(overrides.rigidTipMm), basis: 'tuning' };
+  if (overrides.bendingMm != null) p.bending_section_mm = { value: Number(overrides.bendingMm), basis: 'tuning' };
+  return p;
+}
+
+/**
+ * Physics values for a scope preset: scopes.json's shared physics section with the preset's own physics (its
+ * stiffness and weight, which scale with its diameter) on top. Debug-panel overrides go over this.
+ */
+export function presetPhysics(scopes, presetId) {
+  const p = scopes.presets.find((x) => x.id === presetId);
+  const own = {};
+  if (p && p.physics) for (const [k, val] of Object.entries(p.physics)) if (k in scopes.physics) own[k] = v(val);
+  return { ...scopes.physics, ...own };
+}
+
+export class ReachDrill {
+  /**
+   * @param o.airway, o.sdf     built anatomy (tree.js, sdf.js)
+   * @param o.scopes, o.scoring parsed data/scopes.json and data/scoring.json
+   * @param o.presetId          'standard' | 'therapeutic' | 'ultrathin'
+   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value } } from the debug panel; physics
+   *                            values are merged over the preset's physics (presetPhysics)
+   * @param o.approach          'head' | 'front'
+   * @param o.variants, o.seed, o.versions  recorded in the replay header
+   * @param o.anatomyPreset  { preset, version, fingerprint } of a private airway file, recorded in the header
+   * @param o.mode           'practice' (default) or 'training'; training never finishes by itself
+   * @param o.autoFinish     overrides the mode (replays and tests pass false)
+   * @param o.drill          'segment-reach' (default) or 'name-as-you-go'
+   * @param o.sideFirst      'R' or 'L': the lung the trainee plans to do first (name-as-you-go)
+   * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
+   * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
+   * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
+   */
+  constructor(o) {
+    this.airway = o.airway; this.sdf = o.sdf;
+    this.scopes = o.scopes; this.scoringCfg = o.scoring;
+    this.presetId = o.presetId || 'standard';
+    const base = o.scopes.presets.find((p) => p.id === this.presetId);
+    if (!base) throw new Error(`unknown scope preset ${this.presetId}`);
+    this.overrides = { ...(o.overrides || {}) };
+    this.preset = presetWithOverrides(base, this.overrides);
+    this.approach = o.approach || 'head';
+    const H = o.scopes.handling;
+    const P = { ...presetPhysics(o.scopes, this.presetId), ...(this.overrides.physics || {}) };
+    if (this.overrides.physics) this.overrides.physics = { ...this.overrides.physics };
+    this.rod = new ScopeRod(o.airway, o.sdf, this.preset, H, P, { approach: this.approach });
+    this.scorer = new ReachScorer(o.airway, o.sdf, o.scoring, this.preset, { softRollDeg: v(H.handle_roll_soft_limit_deg) ?? 90 });
+    this.advMax = v(H.advance_speed_max_mm_s) ?? 20;
+    this.stepHz = P.step_hz ?? 120;
+    this.dt = 1 / this.stepHz;
+    this.mode = MODES.includes(o.mode) ? o.mode : 'practice';
+    this.drill = DRILLS.includes(o.drill) ? o.drill : 'segment-reach';
+    this.sideFirst = o.sideFirst === 'L' ? 'L' : 'R';
+    this.autoFinish = o.autoFinish ?? (this.drill === 'target' || (this.mode !== 'training' && this.drill === 'segment-reach'));
+    // target drill (milestone 3 part 2b): reach each segment in turn; a target counts when the tip has been 1 mm
+    // past its mouth for 0.3 s (the same rule as entering), and any other segment the tip goes WRONG_TURN_MM past the
+    // mouth of on the way is a wrong turn, kept with the deepest it went (1 mm flagged a brush past an opening,
+    // feedback 21/12/2026)
+    this.targets = null;
+    if (this.drill === 'target') {
+      const list = (Array.isArray(o.targets) ? o.targets : []).filter((s) => SLOTS.includes(s));
+      this.targets = { list, i: 0, done: [], inside: {}, ex: {}, cur: { t0: 0, wrong: [], maxN: 0 }, doneS: null };
+    }
+    this.namings = [];
+    this._scheduled = Array.isArray(o.namings) ? o.namings.slice().sort((a, b) => a.tick - b.tick) : [];
+    this.phase = 'ready';
+    this._started = false;
+    this.ticks = 0;
+    this.completeS = null; // run time when all segments were first entered and the tip was back in the trachea
+    this.path = [];        // tip positions, x y z flattened, every PATH_EVERY running ticks (rounded to 0.1 mm)
+    this.header = {
+      sim: SIM_VERSION, drill: this.drill, ...(this.drill === 'name-as-you-go' ? { sideFirst: this.sideFirst, ...(o.markers ? { markers: { ...o.markers } } : {}) } : {}),
+      ...(this.targets ? { targets: this.targets.list.slice() } : {}), mode: this.mode, preset: this.presetId, overrides: this.overrides, approach: this.approach,
+      variants: o.variants || [], seed: o.seed || '', stepHz: this.stepHz, advanceMaxMmS: this.advMax, versions: o.versions || {},
+      // a private airway file: which one (fingerprint), never its contents
+      ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
+    };
+    this.lost = null;
+    if (o.lostStart && this.airway.byId[o.lostStart]) {
+      this._placeLost(o.lostStart);
+      this.header.lostStart = o.lostStart;
+    }
+    this.recorder = new ReplayRecorder(this.header);
+    this.aimCfg = aimSettings(o.markers);
+    this.summary = null;
+    this.replay = null; // ArrayBuffer once finished
+    this.lens = { pos: [0, 0, 0], fwd: [0, 0, 1], up: [0, 1, 0] };
+    this.lensMm = 50;
+    this.updateLens();
+  }
+
+  /**
+   * Lost-scope start: the autopilot drives the scope to `id`, stopping LOST_SHORT_MM before its end, then it holds
+   * still for half a second. None of it is recorded or scored (the run starts at the trainee's first move), and a
+   * replay re-runs it from header.lostStart, so it lands in the same place. this.lost keeps where the tip ended and
+   * the roll and lever the page must hand over to the trainee's controls.
+   */
+  _placeLost(id) {
+    const { airway, sdf, rod } = this;
+    const b = airway.byId[id];
+    // steer for the child straight ahead, navigating only (no final flex into a mouth), and stop in `id`
+    const kids = (b.children || []).map((c) => airway.byId[c]).filter(Boolean);
+    const dotDir = (k) => k.dir[0] * b.dir[0] + k.dir[1] * b.dir[1] + k.dir[2] * b.dir[2];
+    const ahead = kids.reduce((best, k) => (!best || dotDir(k) > dotDir(best) ? k : best), null);
+    const pilot = new Autopilot(airway, ahead ? ahead.id : id, { commitAtMm: 0 });
+    const endS = pilot.total - (ahead ? ahead.length : 0);
+    pilot.stopAtMm = Math.max(endS - b.length + 1, endS - LOST_SHORT_MM);
+    let q = quantFrame({ advance: 0, roll: 0, lever: 0, suction: 0, buttons: 0 }), n = 0;
+    const max = LOST_MAX_S * this.stepHz;
+    const there = () => { const tip = rod.tipPos(), loc = sdf.locate(tip); return !!(loc && loc.branch.id === id && pilot.project(tip) >= pilot.stopAtMm - 0.5); };
+    const step = (f) => { q = quantFrame(f); rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever }); };
+    for (; n < max * 0.6 && !there(); n++) step(pilot.frame(rod, sdf.locate(rod.tipPos())));
+    // a turn the scope will not make without flexing into the mouth (the therapeutic scope into the left upper lobe):
+    // carry on with the usual autopilot, which commits to the mouth
+    if (!there()) {
+      const p2 = new Autopilot(airway, ahead ? ahead.id : id);
+      p2.stopAtMm = pilot.stopAtMm;
+      for (; n < max && !there(); n++) step(p2.frame(rod, sdf.locate(rod.tipPos())));
+    }
+    const inX = () => { const loc = sdf.locate(rod.tipPos()); return !!(loc && loc.branch.id === id); };
+    // the hand eases the lever back to neutral over half a second, except in a side branch (the tip would spring
+    // back into the parent), backs off a little while the tip still presses on a wall, then holds still
+    const parent = airway.byId[b.parent];
+    const side = parent && (b.dir[0] * parent.dir[0] + b.dir[1] * parent.dir[1] + b.dir[2] * parent.dir[2]) < dcos(35 * DEG);
+    const easeN = Math.round(this.stepHz / 2), lev0 = q.lever;
+    if (!side) for (let k = 1; k <= easeN; k++) step({ advance: 0, roll: q.roll, lever: lev0 * (1 - k / easeN), suction: 0, buttons: 0 });
+    else {
+      // in a side branch: let the lever off slowly while the tip presses on the wall, never so far that it leaves
+      for (let k = 0; k < 2 * this.stepHz && rod.tipForce > 0.3 && Math.abs(q.lever) > 0.05; k++) {
+        const was = q.lever;
+        step({ advance: 0, roll: q.roll, lever: was - Math.sign(was) * 0.004, suction: 0, buttons: 0 });
+        if (!inX()) { step({ advance: 0, roll: q.roll, lever: was + Math.sign(was) * 0.08, suction: 0, buttons: 0 }); break; }
+      }
+    }
+    for (let k = 0; k < Math.round(this.stepHz / 4); k++) step({ advance: 0, roll: q.roll, lever: q.lever, suction: 0, buttons: 0 });
+    this.updateLens();
+    const loc = sdf.locate(rod.tipPos());
+    this.lost = { branch: id, at: loc ? loc.branch.id : null, roll: q.roll, lever: q.lever, ticks: n, placed: !!(loc && loc.branch.id === id) };
+  }
+
+  static hasInput(f) {
+    return f.advance !== 0 || f.lever !== 0 || f.roll !== 0 || f.suction > 0;
+  }
+
+  get running() { return this.phase === 'running'; }
+
+  get naming() { return this.drill === 'name-as-you-go'; }
+
+  /** The target drill's current segment, or null (another drill, or every target reached). */
+  get target() { const T = this.targets; return T && T.i < T.list.length ? T.list[T.i] : null; }
+
+  /** One running tick of the target drill: rising edges of "inside" for every slot. */
+  _targetTick() {
+    const T = this.targets, sc = this.scorer;
+    if (!T || T.i >= T.list.length) return;
+    const t = sc.t - sc.startT;
+    const f = this.rod.tipFrontal ?? 0;
+    if (f > T.cur.maxN) T.cur.maxN = f;
+    for (const s of SLOTS) {
+      const st = sc.slots[s];
+      const inside = !!(st && st.inside), depth = (st && st.depth) || 0;
+      if (s === T.list[T.i]) {
+        if (inside && !T.inside[s]) {
+          T.done.push({ slot: s, s: Math.round((t - T.cur.t0) * 100) / 100, at: Math.round(t * 100) / 100, wrong: T.cur.wrong.map(roundWrong), maxN: Math.round(T.cur.maxN * 1000) / 1000 });
+          T.i++;
+          T.cur = { t0: t, wrong: [], maxN: 0 };
+          if (T.i === T.list.length) T.doneS = Math.round(t * 100) / 100;
+          // backing out of the target just reached (or any bronchus the tip is in now) is not a wrong turn
+          // for the next one: those slots are exempt until the tip leaves them
+          for (const o of SLOTS) {
+            const d = (sc.slots[o] && sc.slots[o].depth) || 0;
+            if (d > 0 && !T.ex[o]) T.ex[o] = { slot: o, mm: d, exempt: true };
+          }
+        }
+      } else if (depth > 0) {
+        // a wrong turn once the tip is WRONG_TURN_MM past the mouth; it keeps the deepest point until the tip leaves
+        const ex = T.ex[s];
+        if (ex) ex.mm = Math.max(ex.mm, depth);
+        else if (depth >= WRONG_TURN_MM) { T.ex[s] = { slot: s, mm: depth }; T.cur.wrong.push(T.ex[s]); }
+      } else delete T.ex[s];
+      T.inside[s] = inside;
+      if (T.i >= T.list.length) break;
+    }
+  }
+
+  _begin() {
+    this.phase = 'running';
+    this._started = true;
+    this.scorer.start(this.scorer.t);
+  }
+
+  /** The opening the view is aimed at now ({ branch, angleDeg, distMm }), or null: the first of aimCandidates. */
+  aim() { return this.aimCandidates()[0] || null; }
+
+  /** Every opening the view is aimed at, most centred first, those already named on this run last. */
+  aimCandidates() { return namedLast(aimCandidates(this.airway, this.sdf, this.lens, this.aimCfg), this.namedSet()); }
+
+  /** The openings named so far on this run (branch ids). */
+  namedSet() { return new Set(this.namings.map((e) => e.branch)); }
+
+  /** New marker settings mid-run (debug sliders): the aim follows them and the replay records the latest. */
+  setMarkerSettings(m) {
+    this.aimCfg = aimSettings(m);
+    if (this.naming && m) this.recorder.header.markers = { ...m };
+  }
+
+  /** The choices for naming an opening (the openings at the same carina). */
+  nameOptions(branchId) { return nameOptions(this.airway, branchId); }
+
+  /**
+   * Name an opening (name-as-you-go): branch is the opening that was aimed at, chosen the answer. Starts the run if
+   * it had not begun (the answer is the first act). Returns { correct, event }, or null when the run cannot take it.
+   */
+  name(branch, chosen) {
+    if (!this.naming || !(this.phase === 'running' || this.phase === 'ready') || !this.airway.byId[branch]) return null;
+    if (this.phase === 'ready') this._begin();
+    const sc = this.scorer;
+    const e = { tick: this.ticks, t: Math.round((sc.t - sc.startT) * 1000) / 1000, branch, chosen, rollDeg: Math.round(this.rod.roll / DEG * 10) / 10 };
+    this.namings.push(e);
+    return { correct: chosen === branch, event: e };
+  }
+
+  _applyScheduled() {
+    while (this._scheduled.length && this._scheduled[0].tick <= this.ticks) {
+      const e = this._scheduled.shift();
+      if (this.phase === 'ready') this._begin();
+      this.namings.push({ ...e });
+    }
+  }
+
+  /** One tick. Returns the frame as recorded (quantised), or null when the physics did not run. */
+  tick(frame) {
+    if (this.phase === 'finished' || this.phase === 'paused') return null;
+    if (this.phase === 'ready' && this._scheduled.length && this._scheduled[0].tick === 0) this._applyScheduled();
+    if (this.phase === 'ready') {
+      if (!ReachDrill.hasInput(frame)) return null;
+      this._begin();
+    }
+    const q = this.recorder.push(frame);
+    this.rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever });
+    this.ticks++;
+    this.updateLens();
+    this.scorer.update(this.dt, this.rod, this.lens, this.lensMm);
+    if (this._scheduled.length) this._applyScheduled();
+    if (this.targets) this._targetTick();
+    if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
+    if (this.completeS === null && this.allEntered() && this.inTrachea()) {
+      const sc = this.scorer;
+      this.completeS = sc.t - sc.startT;
+      if (this.autoFinish && this.drill === 'segment-reach') this.finish();
+    }
+    if (this.targets && this.targets.doneS !== null && this.autoFinish) this.finish();
+    return q;
+  }
+
+  /**
+   * Lens pose: half the tip radius ahead of the tip node, looking along the tip axis, up = the lever's up.
+   * lensMm (free distance ahead) drives red-out: the centre ray, or the mean of four rays 12 degrees off axis
+   * when that is shorter (a wall filling most of the view).
+   */
+  updateLens() {
+    const rod = this.rod, fr = rod.tipFrame(), tp = rod.tipPos();
+    const off = 0.25 * rod.odTip;
+    const pos = [tp[0] + fr.d3[0] * off, tp[1] + fr.d3[1] * off, tp[2] + fr.d3[2] * off];
+    this.lens = { pos, fwd: fr.d3, up: fr.d2 };
+    const c = this.sdf.raycast(pos, fr.d3, 60);
+    const s = dsin(12 * DEG), k = dcos(12 * DEG);
+    let sum = 0;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const d = [
+        fr.d3[0] * k + (fr.d1[0] * a + fr.d2[0] * b) * s,
+        fr.d3[1] * k + (fr.d1[1] * a + fr.d2[1] * b) * s,
+        fr.d3[2] * k + (fr.d1[2] * a + fr.d2[2] * b) * s,
+      ];
+      sum += this.sdf.raycast(pos, d, 60);
+    }
+    this.lensMm = Math.min(c, sum / 4);
+  }
+
+  _trace() {
+    const t = this.rod.tipPos();
+    for (let i = 0; i < 3; i++) this.path.push(Math.round(t[i] * 10) / 10);
+  }
+
+  allEntered() { return this.scorer.available.every((s) => this.scorer.slots[s].entered); }
+
+  inTrachea() {
+    const loc = this.sdf.locate(this.rod.tipPos());
+    return !!(loc && loc.branch.level === 'trachea' && loc.t < 0.9);
+  }
+
+  /**
+   * Change physics values now (debug panel). Recorded in the header's overrides; a run changed after it started
+   * is marked tunedMidRun, because its replay starts with the final values and will not match exactly.
+   */
+  tune(physics) {
+    this.overrides.physics = { ...(this.overrides.physics || {}), ...physics };
+    this.rod.setTuning(physics);
+    if (this.started) this.recorder.header.tunedMidRun = true;
+  }
+
+  /** Whether the run has begun (the first input moved the scope). */
+  get started() { return !!this._started; }
+
+  /** Pause, also before the first move (the menu then opens on a run that has not begun; resume goes back to ready). */
+  pause() { if (this.phase === 'running' || this.phase === 'ready') { this._resumeTo = this.phase; this.phase = 'paused'; } }
+  resume() { if (this.phase === 'paused') this.phase = this._resumeTo || 'running'; }
+
+  /**
+   * End the run. extra: fields the page adds to the summary (the training aids it showed, aidUse), kept in the
+   * replay's header with the rest of the summary.
+   */
+  finish(extra = {}) {
+    if (this.phase === 'finished') return this.summary;
+    const ran = this.started;
+    this.phase = 'finished';
+    this.scorer.finish(this.scorer.t);
+    if (ran && this.ticks % PATH_EVERY !== 1) this._trace(); // the last position too
+    this.summary = { ...this.scorer.summary(), drill: this.drill, mode: this.mode, completeS: this.completeS, ticks: this.ticks, started: ran, ...extra };
+    if (this.naming) {
+      this.summary.sideFirst = this.sideFirst;
+      this.summary.namings = this.namings.map((e) => ({ ...e }));
+      this.summary.checklist = scoreChecklist(this.airway, this.namings, this.scorer.visited, this.sideFirst);
+    }
+    if (this.lost) this.summary.lostStart = { ...this.lost };
+    if (this.targets) {
+      const T = this.targets;
+      this.summary.targets = { list: T.list.slice(), reached: T.done.map((x) => ({ ...x, wrong: x.wrong.map(roundWrong) })), allReached: T.list.length > 0 && T.done.length === T.list.length, doneS: T.doneS, wrongTurnMm: WRONG_TURN_MM };
+    } else this.summary.standardOrder = standardOrder(this.summary.order || [], this.naming ? this.sideFirst : null);
+    this.replay = this.recorder.toBuffer({ summary: this.summary, finishedAtTick: this.ticks });
+    return this.summary;
+  }
+
+  /** Values the HUD shows each frame. */
+  readout() {
+    const rod = this.rod, sc = this.scorer;
+    return {
+      phase: this.phase,
+      t: sc.started ? sc.t - sc.startT : 0,
+      insertion: rod.insertion,
+      roll: rod.roll,
+      leverAngle: rod.leverAngle,
+      upMax: rod.upMax, downMax: rod.downMax,
+      tipForce: rod.tipForce, tipFrontal: rod.tipFrontal, axialForce: rod.axialForce, slipping: rod.slipping,
+      lensMm: this.lensMm,
+      live: sc.live,
+      entered: SLOTS.filter((s) => sc.slots[s].entered).length,
+      available: sc.available.length,
+      progress: structuredProgress(sc.order, sc.available),
+      contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
+    };
+  }
+}
+
+/**
+ * Re-run a replay headlessly. ctx: { buildAirway(variants) -> { airway, sdf }, scopes, scoring }.
+ * Returns the drill after the last frame, with its summary.
+ */
+export function rerunReplay(buf, ctx) {
+  const rp = readReplay(buf);
+  const h = rp.header;
+  const { airway, sdf } = ctx.buildAirway(h.variants || []);
+  const drill = new ReachDrill({
+    airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, presetId: h.preset, overrides: h.overrides,
+    approach: h.approach, variants: h.variants, seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
+    drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
+  });
+  for (const f of replayFrames(rp)) drill.tick(f);
+  drill.finish();
+  return { drill, header: h };
+}
+
+/** Steps through a parsed replay one frame at a time (for the viewer). */
+export class ReplaySource {
+  constructor(replay) { this.replay = replay; this.it = replayFrames(replay); this.done = false; this.count = 0; }
+  next() {
+    const r = this.it.next();
+    if (r.done) { this.done = true; return null; }
+    this.count++;
+    return r.value;
+  }
+}

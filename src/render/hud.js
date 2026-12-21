@@ -1,0 +1,430 @@
+// Heads-up display. The side panel (HTML) shows the run: timer, the 18-slot tracker, contacts and red-out, and
+// the handle: lever gauge (with the controller's hold-mode lock), handle roll against the soft and hard limits,
+// insertion depth, tip and push force, and device status. The overlay (2D canvas over the view) draws the
+// training aids: orifice labels and the clock ring that shows where anterior is. The aid buttons switch each
+// training aid (labels, clock ring, outside view, segment tracker, tip position); training mode starts with all
+// of them off. CSP-safe: no inline styles, values are set through the CSSOM or SVG attributes.
+
+import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
+
+/** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
+import { padIcon } from '../ui/pad-icons.js';
+const PAD_GLYPHS = { Cross: { text: '✕', cls: 'pad-x', icon: 'Cross' }, Circle: { text: '○', cls: 'pad-o', icon: 'Circle' }, Square: { text: '□', cls: 'pad-sq', icon: 'Square' }, Triangle: { text: '△', cls: 'pad-tri', icon: 'Triangle' } };
+
+const DEG = Math.PI / 180;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+/** Display names for labels: segments by their code, larger airways by name. */
+export const LABEL_NAMES = {
+  RMB: 'Right main', LMB: 'Left main', RUL: 'RUL', BI: 'BI', RML: 'RML', RLL: 'RLL', 'RLL-BT': 'Basal trunk',
+  LUL: 'LUL', 'LUL-UD': 'Upper division', LING: 'Lingula', LLL: 'LLL', 'LLL-BT': 'Basal trunk',
+};
+
+/** Training aids, in the order of their buttons: [name, button text, key]. */
+export const AIDS = [
+  ['labels', 'Labels', 'L'], ['clock', 'Clock', 'C'], ['overview', 'Outside view', 'O'],
+  ['tracker', 'Segments', 'T'], ['where', 'Tip position', 'P'],
+];
+export const AID_TITLES = {
+  labels: 'Orifice labels on the view',
+  clock: 'Clock ring: where anterior is',
+  overview: 'Outside view of the tree with the scope in it',
+  tracker: 'Segment tracker: which segments you have seen and entered, with the counts',
+  where: 'Tip position: the airway the tip is in, and its segment on the tracker',
+};
+
+export function fmtTime(s) {
+  if (!(s >= 0)) s = 0;
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`;
+}
+
+export class Hud {
+  constructor(root) {
+    this.root = root;
+    this.slotEls = {};
+    this._build();
+    this.labelsOn = true;
+    this.clockOn = true;
+    this.trackerOn = true;
+    this.whereOn = true;
+  }
+
+  /** Show which aids are on (buttons) and hide the tracker and the tip position when they are off. */
+  setAids(ui, training, naming = false) {
+    for (const [name] of AIDS) {
+      const b = this.aidBtns[name];
+      b.classList.toggle('on', !!ui[name]);
+      b.setAttribute('aria-pressed', ui[name] ? 'true' : 'false');
+    }
+    this.trackerOn = !!ui.tracker;
+    this.whereOn = !!ui.where;
+    this.root.classList.toggle('no-tracker', !ui.tracker);
+    this.root.classList.toggle('no-where', !ui.where);
+    this.modeEl.hidden = !training && !naming && !this.targetText;
+    this.naming = !!naming;
+    this.training = !!training;
+    if (this.targetText) this.modeEl.textContent = this.targetText;
+    else this.modeEl.textContent = naming
+      ? `Name as you go: aim at an opening and press Name (${this.nameKeys}). Esc, then Finish when you are done`
+      : 'Training: aids hidden. Esc, then Finish when you are done';
+    this.nameBtn.hidden = !naming;
+  }
+
+  /**
+   * The keys and controller buttons that do Name, from the Controls settings (feedback 19/12/2026: show the
+   * controller button beside the key), e.g. "N, or Square".
+   */
+  setNameKeys(label) {
+    let caps = null;
+    if (label && typeof label === 'object') { this.nameKeySets = label; caps = this._nameCaps(); label = caps.map((c) => c.text).join(', or ') || 'no key set: see Controls'; }
+    this.nameKeys = label;
+    // the button shows the key or the controller symbol as a key cap, like the choices card's legend (feedback
+    // 20/12/2026: only the device used last)
+    this.nameBtn.textContent = 'Name the opening ';
+    if (caps && caps.length) for (const c of caps) {
+      // controller buttons as drawn icons (centred at any display scale), keys as text
+      const ic = c.icon && padIcon(c.icon);
+      const cap = el('span', `cap ${c.cls}${ic ? ' icon' : ''}`, ic ? null : c.text);
+      if (ic) { cap.append(ic); cap.title = c.text; }
+      this.nameBtn.append(cap);
+    }
+    else this.nameBtn.append(`(${label})`);
+    if (this.naming) this.modeEl.textContent = `Name as you go: aim at an opening and press Name (${label}). Esc, then Finish when you are done`;
+  }
+
+  /**
+   * The input the trainee used last, 'pad' or 'keys' (feedback 20/12/2026: show only that device's symbols, as most
+   * games do). Sets a class on the page for the choices card's legend and relabels the Name button.
+   */
+  setInputKind(kind) {
+    if (this.inputKind === kind) return;
+    this.inputKind = kind;
+    document.body.classList.toggle('input-pad', kind === 'pad');
+    document.body.classList.toggle('input-keys', kind !== 'pad');
+    if (this.nameKeySets) this.setNameKeys(this.nameKeySets);
+  }
+
+  /** The Name key caps for the device used last: { text, cls } each, controller buttons as their symbols. */
+  _nameCaps() {
+    const { keys = [], pads = [] } = this.nameKeySets || {};
+    const padCaps = pads.map((p) => PAD_GLYPHS[p] || { text: p, cls: '' });
+    const keyCaps = keys.map((k) => ({ text: k, cls: '' }));
+    return this.inputKind === 'pad' ? (padCaps.length ? padCaps : keyCaps) : (keyCaps.length ? keyCaps : padCaps);
+  }
+
+  /** The target drill's line on the view (null: back to the mode line). */
+  setTarget(text) {
+    this.targetText = text || null;
+    this.modeEl.classList.toggle('target', !!text);
+    if (text) { this.modeEl.hidden = false; this.modeEl.textContent = text; }
+    else {
+      this.modeEl.hidden = !this.training && !this.naming;
+      this.modeEl.textContent = this.naming ? `Name as you go: aim at an opening and press Name (${this.nameKeys}). Esc, then Finish when you are done` : 'Training: aids hidden. Esc, then Finish when you are done';
+    }
+  }
+
+  /** Lights the Name button while the view is aimed at an opening that can be named. */
+  setNameReady(on) {
+    if (this.nameReady === on) return;
+    this.nameReady = on;
+    this.nameBtn.classList.toggle('ready', on);
+  }
+
+  _build() {
+    const r = this.root;
+    r.textContent = '';
+    // run
+    const run = el('section', 'hud-run');
+    this.timer = el('div', 'hud-timer', '0:00.0');
+    this.status = el('div', 'hud-status', 'Loading');
+    this.modeEl = el('div', 'hud-mode', 'Training: aids hidden. Esc, then Finish when you are done');
+    this.modeEl.hidden = true;
+    const counts = el('div', 'hud-counts');
+    this.enteredEl = el('b', null, '0');
+    this.progressEl = el('b', null, '0');
+    this.ofEl = document.createTextNode(' / 18');
+    const c1 = el('span', null, 'Entered '); c1.append(this.enteredEl, this.ofEl);
+    const c2 = el('span', null, 'Structured progress '); c2.append(this.progressEl);
+    counts.append(c1, c2);
+    this.whereEl = el('div', 'hud-where', '');
+    this.nameKeys = 'N, or Square';
+    this.nameBtn = el('button', 'btn small primary hud-name', 'Name the opening (N, or Square)');
+    this.nameBtn.title = 'Aim the centre of the view at an opening, then name it';
+    this.nameBtn.hidden = true;
+    run.append(this.timer, this.status, this.modeEl, this.nameBtn, counts, this.whereEl);
+    // training aid buttons
+    const aids = el('section', 'hud-aids');
+    aids.append(el('h3', null, 'Training aids'));
+    const row = el('div', 'aid-row');
+    this.aidBtns = {};
+    for (const [name, text, key] of AIDS) {
+      const b = el('button', 'btn tiny toggle aid', `${text} (${key})`);
+      b.dataset.aid = name;
+      b.title = AID_TITLES[name];
+      b.setAttribute('aria-pressed', 'true');
+      this.aidBtns[name] = b;
+      row.append(b);
+    }
+    aids.append(row);
+    this.aidsEl = aids;
+    // slots
+    const slots = el('section', 'hud-slots');
+    for (const [title, list] of [['Right', RIGHT_SLOTS], ['Left', LEFT_SLOTS]]) {
+      const col = el('div', 'slot-col');
+      col.append(el('h3', null, title));
+      const grid = el('div', 'slot-grid');
+      for (const s of list) {
+        const t = el('div', 'slot', s);
+        t.title = s;
+        this.slotEls[s] = t;
+        grid.append(t);
+      }
+      col.append(grid);
+      slots.append(col);
+    }
+    const legend = el('div', 'slot-legend');
+    legend.append(el('span', 'slot seen', 'seen'), el('span', 'slot entered', 'entered'), el('span', 'slot current', 'tip here'));
+    slots.append(legend);
+    // metrics
+    const met = el('section', 'hud-metrics');
+    this.contactsEl = el('b', null, '0'); this.excessEl = el('b', null, '0'); this.redEl = el('b', null, '0.0 s');
+    const m1 = el('span', null, 'Tip contacts '); m1.append(this.contactsEl);
+    const m2 = el('span', null, 'Excess force '); m2.append(this.excessEl);
+    const m3 = el('span', null, 'Red-out '); m3.append(this.redEl);
+    met.append(m1, m2, m3);
+    // handle gauges
+    const g = el('section', 'hud-gauges');
+    // lever: vertical track, fill from the centre, commanded position marker, hold lock
+    const lever = el('div', 'gauge lever');
+    lever.append(el('div', 'gauge-title', 'Lever'));
+    const track = el('div', 'lever-track');
+    this.leverFill = el('div', 'lever-fill');
+    this.leverCmd = el('div', 'lever-cmd');
+    track.append(el('div', 'lever-mid'), this.leverFill, this.leverCmd);
+    this.leverText = el('div', 'gauge-value', '0°');
+    this.holdIcon = el('div', 'hold-icon', 'HOLD');
+    this.holdIcon.title = 'Controller lever in hold mode (L3 toggles)';
+    lever.append(track, this.leverText, this.holdIcon);
+    // roll dial: needle on a 270 degree scale, green inside the soft limit, amber to the hard limit
+    const roll = el('div', 'gauge roll');
+    roll.append(el('div', 'gauge-title', 'Roll'));
+    const s = svg('svg', { viewBox: '-50 -50 100 100', class: 'roll-dial' });
+    const arc = (a0, a1, cls) => {
+      const p = (a) => [42 * Math.sin(a * DEG), -42 * Math.cos(a * DEG)];
+      const [x0, y0] = p(a0), [x1, y1] = p(a1);
+      const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+      return svg('path', { d: `M ${x0.toFixed(2)} ${y0.toFixed(2)} A 42 42 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`, class: cls });
+    };
+    // the dial shows -240..+240 compressed into -135..+135 degrees of arc
+    this.rollScale = 135 / 240;
+    const k = this.rollScale;
+    s.append(arc(-240 * k, -90 * k, 'arc-amber'), arc(-90 * k, 90 * k, 'arc-green'), arc(90 * k, 240 * k, 'arc-amber'));
+    this.rollNeedle = svg('line', { x1: 0, y1: 0, x2: 0, y2: -36, class: 'needle' });
+    s.append(this.rollNeedle, svg('circle', { cx: 0, cy: 0, r: 3.5, class: 'hub' }));
+    this.rollText = el('div', 'gauge-value', '0°');
+    roll.append(s, this.rollText);
+    // insertion and forces
+    const ins = el('div', 'gauge ins');
+    ins.append(el('div', 'gauge-title', 'Insertion'));
+    this.insText = el('div', 'gauge-big', '0 mm');
+    ins.append(this.insText);
+    const bar = (title, ticks) => {
+      const w = el('div', 'fbar');
+      w.append(el('span', 'fbar-title', title));
+      const tr = el('div', 'fbar-track');
+      const fill = el('div', 'fbar-fill');
+      tr.append(fill);
+      for (const [at, cls] of ticks) { const t = el('div', 'fbar-tick ' + cls); t.style.left = `${(at / 1.2) * 100}%`; tr.append(t); }
+      const val = el('span', 'fbar-val', '0.00 N');
+      w.append(tr, val);
+      return { w, fill, val };
+    };
+    this.tipBar = bar('Tip', [[0.02, 'contact'], [0.5, 'excess']]);
+    this.pushBar = bar('Push', [[1.0, 'slip']]);
+    this.slipEl = el('div', 'slip-flag', 'Slipping');
+    ins.append(this.slipEl);
+    g.append(lever, roll, ins);
+    const forces = el('section', 'hud-forces');
+    forces.append(this.tipBar.w, this.pushBar.w);
+    forces.title = 'Tip: largest wall force on the distal 10 mm (contact counts from 0.02 N straight ahead; excess above 0.5 N). Push: resistance at the hand; the hand slips at 1 N.';
+    // devices
+    const dev = el('section', 'hud-devices');
+    this.devList = el('div', 'dev-list');
+    this.connectBtn = el('button', 'btn small', 'Connect DualSense (USB)');
+    this.devNote = el('div', 'dev-note', '');
+    dev.append(el('h3', null, 'Controls'), this.devList, this.connectBtn, this.devNote);
+    r.append(run, aids, slots, met, g, forces, dev);
+  }
+
+  /** Per-frame update from drill.readout() plus UI state. */
+  update(ro, drill, ui) {
+    this.timer.textContent = fmtTime(ro.t);
+    const phaseText = {
+      ready: 'Ready: advance, roll or move the lever to start',
+      running: ui.replay ? `Replay ${ui.replaySpeed}x` : 'Running',
+      paused: 'Paused', finished: 'Finished',
+    };
+    this.status.textContent = phaseText[ro.phase] || ro.phase;
+    this.status.dataset.phase = ro.phase;
+    this.enteredEl.textContent = String(ro.entered);
+    this.ofEl.textContent = ` / ${ro.available ?? 18}`;
+    this.progressEl.textContent = String(ro.progress);
+    const sc = drill.scorer;
+    for (const s of SLOTS) {
+      const st = sc.slots[s], t = this.slotEls[s];
+      t.classList.toggle('absent', !sc.available.includes(s));
+      t.classList.toggle('seen', st.seen && !st.entered);
+      t.classList.toggle('entered', st.entered);
+      t.classList.toggle('current', this.whereOn && sc.current === s);
+    }
+    this.whereEl.textContent = this.whereOn && ro.live.branch ? `Tip in ${LABEL_NAMES[ro.live.branch] || ro.live.branch}` : '';
+    this.contactsEl.textContent = String(ro.contacts);
+    this.excessEl.textContent = String(ro.excess);
+    this.redEl.textContent = `${ro.redOutS.toFixed(1)} s`;
+    // lever: fill from the middle, + up; the scale is the larger of the two angulations
+    const full = Math.max(ro.upMax, ro.downMax);
+    const frac = ro.leverAngle / full;
+    this.leverFill.style.transform = `scaleY(${Math.abs(frac).toFixed(3)})`;
+    this.leverFill.classList.toggle('down', frac < 0);
+    const cmd = ui.leverCmd ?? 0;
+    const cmdAngle = cmd >= 0 ? cmd * ro.upMax : cmd * ro.downMax;
+    this.leverCmd.style.top = `${(50 - 50 * cmdAngle / full).toFixed(2)}%`;
+    this.leverText.textContent = `${ro.leverAngle >= 0 ? 'up' : 'down'} ${Math.abs(ro.leverAngle / DEG).toFixed(0)}°`;
+    this.holdIcon.classList.toggle('on', !!ui.leverHold);
+    // roll
+    const rd = ro.roll / DEG;
+    this.rollNeedle.setAttribute('transform', `rotate(${(rd * this.rollScale).toFixed(1)})`);
+    this.rollNeedle.setAttribute('class', Math.abs(rd) > 90 ? 'needle amber' : 'needle');
+    this.rollText.textContent = `${rd >= 0 ? '+' : '−'}${Math.abs(rd).toFixed(0)}°${ui.clutch ? ' clutch' : ''}`;
+    this.insText.textContent = `${ro.insertion.toFixed(0)} mm`;
+    const setBar = (b, f, warn) => {
+      b.fill.style.transform = `scaleX(${Math.min(1, f / 1.2).toFixed(3)})`;
+      b.fill.classList.toggle('warn', warn);
+      b.val.textContent = `${f.toFixed(2)} N`;
+    };
+    setBar(this.tipBar, ro.tipForce, ro.tipForce > 0.5);
+    setBar(this.pushBar, Math.max(0, ro.axialForce), ro.slipping);
+    this.slipEl.classList.toggle('on', ro.slipping);
+  }
+
+  /** Device chips: [{ name, state: 'on' | 'off' | 'warn', detail }]. */
+  setDevices(list, note) {
+    this.devList.textContent = '';
+    for (const d of list) {
+      const c = el('span', 'dev ' + d.state, d.name);
+      if (d.detail) c.title = d.detail;
+      this.devList.append(c);
+    }
+    this.devNote.textContent = note || '';
+  }
+
+  /**
+   * Training aids over the view. circle in CSS pixels; lens { pos, fwd, up }; halfFov in rad.
+   * Labels: larger airways by name and segments by code, at their mouths, only when the mouth is in view and
+   * nothing hides it. Clock ring: a ring fixed to the screen with a marker where anterior lies.
+   */
+  drawOverlay(ctx, airway, sdf, scorer, lens, circle, halfFov) {
+    const { cx, cy, r } = circle;
+    const f = lens.fwd, u = lens.up;
+    const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+    if (this.clockOn) {
+      ctx.save();
+      const R = r + 12;
+      ctx.strokeStyle = 'rgba(200,215,230,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.stroke();
+      for (let h = 0; h < 12; h++) {
+        const a = (h / 12) * 2 * Math.PI;
+        const l = h % 3 === 0 ? 7 : 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.sin(a) * (R - l / 2), cy - Math.cos(a) * (R - l / 2));
+        ctx.lineTo(cx + Math.sin(a) * (R + l / 2), cy - Math.cos(a) * (R + l / 2));
+        ctx.stroke();
+      }
+      // anterior (-Y in the LPS frame) projected onto the image plane
+      const A = [0, -1, 0];
+      const along = A[0] * f[0] + A[1] * f[1] + A[2] * f[2];
+      const ax = A[0] * right[0] + A[1] * right[1] + A[2] * right[2];
+      const ay = A[0] * u[0] + A[1] * u[1] + A[2] * u[2];
+      const alpha = 1 - smooth(0.85, 0.98, Math.abs(along));
+      if (alpha > 0.02) {
+        const az = Math.atan2(ay, ax);
+        const x = cx + Math.cos(az) * R, y = cy - Math.sin(az) * R;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#3fd0c9';
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = '#04201f';
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('A', x, y + 0.5);
+      }
+      ctx.restore();
+    }
+    if (!this.labelsOn) return;
+    const items = [];
+    const consider = (id, name, point, slot) => {
+      const vx = point[0] - lens.pos[0], vy = point[1] - lens.pos[1], vz = point[2] - lens.pos[2];
+      const dist = Math.hypot(vx, vy, vz);
+      if (dist < 1.5 || dist > 70) return;
+      const cosA = (vx * f[0] + vy * f[1] + vz * f[2]) / dist;
+      const th = Math.acos(Math.max(-1, Math.min(1, cosA)));
+      if (th > halfFov - 3 * DEG) return;
+      const d = [vx / dist, vy / dist, vz / dist];
+      if (sdf.raycast(lens.pos, d, dist) < dist - 1.5) return; // hidden behind a wall or spur
+      const x = vx * right[0] + vy * right[1] + vz * right[2], y = vx * u[0] + vy * u[1] + vz * u[2];
+      const az = Math.atan2(y, x), rho = (th / halfFov) * r;
+      items.push({ id, name, dist, slot, sx: cx + rho * Math.cos(az), sy: cy - rho * Math.sin(az) });
+    };
+    for (const s of SLOTS) {
+      // a slot with several mouths (a variant that splits its segment bronchus) labels each by its own bronchus
+      const mouths = airway.slotTops ? airway.slotTops[s] || [] : airway.orifices[s] ? [airway.orifices[s]] : [];
+      for (const o of mouths) consider(o.branch, o.branch === s ? s : o.branch.startsWith(s) ? o.branch : `${o.branch} (${s})`, o.point, s);
+    }
+    for (const id of Object.keys(LABEL_NAMES)) { const b = airway.byId[id]; if (b) consider(id, LABEL_NAMES[id], b.orifice, null); }
+    // nearest first; each label tries right, left, above and below its dot and is dropped if all overlap
+    items.sort((a, b) => a.dist - b.dist);
+    const placed = [];
+    const hits = (b) => placed.some((p) => b.x < p.x + p.w && b.x + b.w > p.x && b.y < p.y + p.h && b.y + b.h > p.y);
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (const it of items.slice(0, 12)) {
+      const size = Math.round(Math.max(11, Math.min(16, 18 - it.dist / 8)));
+      ctx.font = `600 ${size}px system-ui, sans-serif`;
+      const w = ctx.measureText(it.name).width + 10, h = size * 1.4;
+      const dot = { x: it.sx - 4, y: it.sy - 4, w: 8, h: 8 };
+      if (hits(dot)) continue;
+      const tries = [[6, -h / 2], [-6 - w, -h / 2], [-w / 2, -h - 6], [-w / 2, 6]];
+      let box = null;
+      for (const [dx, dy] of tries) {
+        const b = { x: it.sx + dx, y: it.sy + dy, w, h };
+        if (!hits(b)) { box = b; break; }
+      }
+      if (!box) continue;
+      placed.push(box, dot);
+      const entered = it.slot && scorer.slots[it.slot].entered;
+      const colour = entered ? '#7ee2a8' : '#ffffff';
+      ctx.fillStyle = colour;
+      ctx.beginPath(); ctx.arc(it.sx, it.sy, 3, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = 'rgba(8,12,16,0.62)';
+      roundRect(ctx, box.x, box.y, box.w, box.h, 4);
+      ctx.fill();
+      ctx.fillStyle = colour;
+      ctx.fillText(it.name, box.x + 5, box.y + h / 2 + 0.5);
+    }
+    ctx.restore();
+  }
+}
+
+function smooth(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}

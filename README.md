@@ -1,0 +1,507 @@
+# Carinav
+
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.8.0-m3) has the
+scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
+sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
+the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
+frequencies, a private airway file option read on your own computer, and two drills: enter all 18 bronchopulmonary
+segments and come back to the trachea, or name each opening on the way down (scored on the steps of a published
+inspection checklist), in practice mode or training mode (every aid hidden until the results). There is no physiology yet (no breathing, cough, secretions or bleeding).
+
+## Run it
+
+Online: <https://quarkstack.github.io/carinav-bronchsim/> (Chrome or Edge for the DualSense).
+
+On Windows: **double-click `start-windows.bat`** (or a `Start simulator.bat` beside this folder, if you have one).
+It starts the server in the right folder and opens the page in your default browser. Closing the small console window stops the server. `start-windows.bat`
+in this folder is the same thing, if you would rather have one file. Either one can be right-clicked and sent to
+the desktop as a shortcut.
+
+Both need Python on the PATH (`py` or `python`). There is no build step and nothing to install.
+
+By hand, if you prefer: **the server has to run in the `sim` folder itself**, the one that holds `index.html`,
+not in its parent and not in `sim\src`. The page is at the server's root, so a server started one level up gives
+a directory listing, and one started in `src` gives 404s for everything.
+
+```
+cd <the sim folder, the one with index.html in it>
+py serve.py
+```
+
+`serve.py` serves the folder it sits in whatever the current directory is, sends no-cache headers so an edited
+file always reloads, and opens the browser for you. `py serve.py 8080` uses another port if 8000 is taken, and
+`py serve.py --no-open` leaves the browser alone. Plain `py -m http.server 8000` still works, but only if the
+current directory is `sim`.
+
+Then open <http://localhost:8000> in Chrome or Edge. A DualSense controller over USB needs Chrome or Edge
+(WebHID works on `localhost` and on https). Firefox and Safari work with the keyboard, mouse, touch and the
+standard Gamepad API fallback (no gyro there).
+
+Opening `index.html` straight from the file system does not work, because browsers block ES modules on `file://`.
+
+## The drills
+
+Choose the drill on the start screen (remembered; `?drill=name` in the address picks the naming drill).
+
+### Segment reach
+
+Press Start (or Enter). The clock starts with your first input. A segment counts as entered once the tip is 1 mm
+past the plane of its mouth for 0.3 s.
+
+Choose the mode on the start screen (remembered; `?mode=training` in the address does the same):
+
+- **Practice**: every training aid on. The run finishes when all 18 are entered and the tip is back in the trachea,
+  or when you choose Finish from the pause menu.
+- **Training**: labels, the clock ring, the outside view, the segment tracker (with the Entered and Structured
+  progress counts) and the tip position all start hidden, for every run. Each one has its own button on the side
+  panel and its own key (L, C, O, T, P), so you can turn one on if you are lost. The run does not finish by itself,
+  since that would tell you that you had all 18: press Esc, then Finish and see the results. If you did enter all 18
+  and came back to the trachea, the results give the time you did it.
+
+When a run finishes, the results show each segment as a tile (entered, with its place in the order; seen but not
+entered; or missed) and a map of the whole tree with each segment's airways in the same colours and the path of the
+tip drawn over it, blue at the start and yellow at the end. The map turns in 30 degree steps, with R, L, A and P at
+its edges. After a training run, the results also list each aid you showed, for how long and how many times you
+switched it on. Watching a replay turns every aid on, for review.
+
+The summary shows raw numbers only, each with its source: diagnostic completeness and structured progress
+(Cold 2020), procedure time, segments seen, red-out time and wall contacts (Ost 2001), plus this simulator's own
+centring and stability measures, and the deepest airway the tip reached (its generation counts the divisions from
+the trachea: main bronchi 1, segments usually 3 or 4). There is no composite score and no pass mark. Thresholds marked as estimates are
+listed in the debug panel and in `data/scoring.json`.
+
+### Name as you go
+
+Work down from the main carina and name each opening as it comes into view. Aim the view at it and press Name: N,
+Square on the controller (the side panel shows the key, or the controller symbol, that Controls gives Name, for whichever you used last), or the button on the
+side panel. Up to four openings (the most centred first) whose marks are within 50 degrees of the view's axis and 2 to 50 mm away, not hidden behind
+a spur and no more than two generations below the airway the tip is in, gets a ring in its mouth: the most centred
+one is less see-through, has a faint arrow and is the one Name asks about (the Name button lights up while there is
+one); the others are mostly see-through. The tip may have gone up to 3 mm into a bronchus past its mark and still
+name it, which helps where the tip cannot bend far enough to centre the opening (RB1, LB1+2: at the lever's stop the
+tip still meets RB1 about 30 degrees off its axis). Once you press Name, the ring turns bright and pulses, a flat arrow
+shaped like '>' runs from its centre down the bronchus to show which way it goes (it turns about the bronchus's axis to
+keep its flat face to the camera, and the airway walls hide the part behind them), and a card offers the names of the openings that
+leave the same carina (two at the main carina, three in a trifurcating upper lobe). In a variant airway with no
+single segment bronchus, the subsegments that stand in for it get their own marks and codes (an upper division that
+trifurcates offers LB1+2a+b, LB1+2c and LB3; since v0.7.3), and a displaced segment bronchus leaving a subsegmental
+carina (BX1a off RB2) has that carina's subsegments beside it on the card. Choose with up and down (arrow
+keys, the advance stick, the D-pad or the left stick), then N, Enter, Square or Cross; a number key or a click also
+picks. Left and right (arrow keys, D-pad or left stick) switch the card to another ring in view; Esc or Circle
+closes. The card shows a small legend of these buttons, for the controller or the keyboard, whichever you used last.
+Circle only closes the card: it no longer also eases the lever back to neutral. An opening you have already named on
+this run turns from amber to blue, and comes last: Name asks about an unnamed one first, and left and right reach
+the named ones last (since v0.7.4). The scope holds
+still while the card is open, and the clock runs on. Labels, the segment tracker and the tip position must be off
+while you name, since they show the names. Pick the lung you will do first on the start screen. Practice says at
+once whether each answer was right; training keeps the answers for the results. The run goes on until you press
+Esc, then Finish.
+
+The debug panel's "Name-as-you-go markers" section sets how far (20 to 100 mm, default 50) and how far off the
+centre (default 50 degrees) a ring appears, how many rings show at once (default 4), how far past a mark the tip may go, when only the arrow shows, and how
+see-through each kind of ring and arrow is. The values are saved with the controls and written into every
+name-as-you-go replay (header.markers), so a replay shows what the marks looked like; Reset markers restores the
+defaults.
+
+The results score the steps of a published step-by-step inspection checklist (Colt, Bronchoscopy International,
+2010), in this simulator's own words. Steps 1 to 3 (nose, larynx, down the trachea) come before the start pose, so
+it scores steps 4 to 10:
+
+4. Main carina: name both main bronchi with the handle within 30 degrees of neutral.
+5. Pass into both main bronchi (the tip 1 mm past each mouth).
+6. Name the lobar bronchi: right upper lobe, bronchus intermedius and right lower lobe; left upper and lower lobes.
+7. and 9. Each lung's upper lobe segments, the middle lobe or lingula, the superior segment of the lower lobe and the
+   basal trunk (RB1, RB2, RB3, middle lobe, RB6 and the right basal trunk; LB1+2, LB3, lingula, LB6 and the left basal
+   trunk), the side you chose first as step 7.
+8. and 10. Each lung's basal segments (RB7 to RB10; LB7+8, LB9 and LB10), the side you chose first as step 8.
+
+As in the published checklist, a step needs every item, and a step done in part does not count. The first answer
+for each opening is the one that counts. A segment split by a variant passes on any of its mouths, and an airway the
+anatomy does not have drops out of its step. The results list every item with what you answered, how many openings
+you named and how many you had right first time, and whether the first segment you entered was on the side you
+planned. The usual measures follow: completeness, structured progress and the mean time between segments (Cold
+2020), red-out and contacts, and two force measures added in this version for both drills: the peak frontal tip
+force and the time with it over 0.8 N, the force reported for mucosal trauma (perforation at 0.9 to 1.1 N, with
+bougies of about a scope's diameter). The sim's airway walls are rigid, so its forces run higher than in a patient.
+Replays carry the answers, and watching one gives the same results.
+
+Standard order (both drills above): the results say whether the segments were first entered in a standard
+inspection order, one lung at a time and, in each, the upper lobe (left upper division), the middle lobe (lingula),
+the superior segment, then the basal segments, as in checklist steps 7 and 8. Either lung may go first in the
+segment reach drill; in name as you go it must be the side you chose. Any order within a group counts, and a segment
+never entered is not an order fault. A run off the standard order lists why (for example "RB4 after the superior
+segment (RB6)" or "went back to the right lung for RB3").
+
+### Target
+
+Reach each segment named at the top of the view, one after another. Choose 1, 3 or 5 random segments, all 18 in a
+random order, or one segment, on the start screen. A target counts when the tip has been 1 mm past its mouth for
+0.3 s (the rule for entering a segment), and any other segment the tip goes 3 mm or more past the mouth of while
+looking for it is a wrong turn (1 mm until v0.7.1, which flagged a tip brushing past an opening); the results give
+the deepest it went in brackets, for example "RB7 (4.2 mm)". Backing out of the target just reached is not a
+wrong turn for the next one (until v0.7.2 it was, if the tip carried on 3 mm in after the target counted); going
+back into it later is. A note says when each target is reached and names the
+next. The run ends when the last target is reached (in
+practice and in training) or with Esc, then Finish. Practice keeps every aid on; training hides them and lists the
+ones you used. The results give each target's time (from the previous target, the first from your first move),
+its wrong turns and its peak frontal tip force, then the usual measures. The replay keeps the list of targets.
+
+### Lost-scope start
+
+Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random
+airway past the main carina: a main bronchus, the right upper lobe, the bronchus intermedius, the middle lobe, the
+right basal trunk, the left upper lobe, its upper division, the lingula, the left lower lobe or the left basal trunk.
+Every aid starts hidden, and the job is to work out where the scope is from what the carina in view looks like (in
+name as you go, by naming its openings). Carinas look alike, which is why this is an option and not the usual start.
+The autopilot drives the scope there before the run (a second or so on a desktop); none of it is recorded or scored,
+and the clock starts with your first move. The lever is eased to neutral where the airway runs on straight; in a side
+branch it is let off only as far as the tip stays in, so the controls take over with the lever where it was left. In
+a curved airway the tip can start against a wall (up to about 2 N frontal force at the lingula). The 6 mm
+therapeutic scope does not make the turn into the left upper lobe in the time allowed, so it never starts there;
+if any placement fails, another airway is drawn. The results say where the run started, and a replay places the
+scope the same way.
+
+The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
+ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
+off, with the keys or the buttons under Training aids on the side panel.
+
+The outside view has its own buttons: turn it, zoom out and in (also - and =), Fit, Auto and a size button
+(S, M, L, XL; remembered). With Auto on, it frames the part of the tree ahead of the tip and closes in one level
+each time the tip goes a level deeper: the whole tree from the trachea, one lung, a lobe, a segment, a
+subsegment. Zoomed in past that framing, it centres on the tip. Fit goes back to the framing. The letters at its
+left and right edges (R, L, A or P) turn with it and say which side of the patient is there, and the caption under
+it says where you are looking from (the front, the left, behind, the right).
+
+## Controls
+
+The default layout is below. Everything can be changed in Controls (start menu, pause menu or the bottom bar),
+and the changes save themselves in the browser; Reset to defaults puts them back.
+
+| Action | Keyboard and mouse | DualSense (USB) | Touch |
+| --- | --- | --- | --- |
+| Advance, withdraw | Up and Down arrows (speed in Controls, see below), or the wheel (2 mm a notch, played out smoothly) | Right stick up and down | Right slider (springs back) |
+| Rotate the scope | Left and Right arrows, or drag with the left button | Tilt the controller like a steering wheel; hold L1 to re-grip (clutch) | Dial, or a two-finger twist |
+| Lever (tip up, down) | S or dragging down with the right button flexes the tip up, like the thumb lever; W or dragging up flexes it down; it stays where you leave it; Space eases it to neutral | Left stick, down = tip up; the lever stays where the stick leaves it (hold mode, the default; L3 switches to spring-back and the choice is remembered); or D-pad down and up, which stays; Circle to neutral | Left slider (stays) |
+| Fine control | Hold Shift | Hold R1 | Fine button |
+| Recentre the roll | R | Cross | Recentre button |
+| Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
+| Segment tracker, tip position | T, P (or the Training aids buttons on the side panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
+| Pause, debug panel | Esc (also before the first move), backtick | Options | Pause button |
+| Name the opening (name-as-you-go) | N; then arrow keys and N, or 1 to 4; Esc cancels | Square; then the right stick and Square | Name button on the side panel, then tap a name |
+
+Every input follows the real thumb lever by default: the direction that goes down (stick down, S, dragging the
+mouse down) flexes the tip up. Each input can be inverted on its own in Controls.
+
+Menus by controller (since v0.7.4): on the start screen, the pause menu, the results, the leave-the-run question,
+Help and Controls, the D-pad or left stick moves the selection (held, it repeats), left and right change a
+drop-down or slider, Cross presses the selected button, Circle closes where there is something to close (Resume,
+Keep the run, Help, Controls), and the right stick scrolls. Start, Resume and New run are selected first. After
+controller use, a [✕] sits beside the selected control and a [○] beside the one Circle presses; after the keyboard or
+mouse they go. The results keep New run, Watch the replay, Download and Main menu in a banner at the top of the card
+while it scrolls.
+
+Controls also has: stick sensitivity and dead zone (sensitivity 1 is the raw stick; below 1 the first part of
+the push does less, which is the one to use for fine work; above 1 it does more); lever inversion for each input
+on its own (keys, mouse drag, touch slider, controller stick, controller D-pad and buttons); the clutch mode
+(held = roll stops, or held = roll follows); a button table for the controller (any action on any button, for
+example L1 to recentre) and swapped sticks; key reassignment (C, [, ], backtick and Enter stay with the page);
+key speeds; wheel distance and direction; and rumble.
+
+Key speeds: held keys advance, rotate and move the lever at a percentage of the fastest speeds (20 mm/s, 120 deg/s,
+and the lever from neutral to full in 0.75 s). The default is 40% for all three (8 mm/s, 48 deg/s, about 1.9 s),
+asked for on 14/12/2026. A held key also accelerates: it starts at 30% of its speed and reaches it after 0.5 s, so a
+quick tap nudges the scope and a long press travels. The ramp time and starting speed are in the debug panel (Feel);
+a ramp time of 0 turns the acceleration off. Shift still gives a quarter of the speed, and the mouse wheel is not
+affected. The dialog closes with the × at its top right, which stays in view
+while the dialog scrolls, with Done at the bottom, or with Escape.
+
+The gyro roll measures the controller's tilt against gravity, so levelling the controller always brings the
+scope back to the same roll, whatever the controller did in between. It learns which way each motion sensor
+turns from the first movement and remembers it (Controls can make it learn again). While the controller's end
+points at the floor or ceiling the tilt is undefined: the roll holds and picks up again without a jump.
+
+For a controller held upright, choose the **upright grip** in Controls (Gyro roll, Grip). Held upright, turning
+the controller is a turn about the vertical, which gravity cannot show, so the steering-wheel grip holds the roll
+there. The upright grip takes the roll from the gyro alone, at any angle: the same hand movement turns the scope
+the same way, but nothing pulls it back to centre, so a slow drift is possible. Cross recentres. The gyro's zero
+offset is learnt whenever the controller is still, which keeps that drift small. Changing grip never makes the
+scope jump.
+
+Connecting: press Connect DualSense once and choose the controller. After that the browser remembers it, so it
+reconnects by itself when you plug it back in, and at start. The button then reads DualSense connected. If no
+reports arrive for 2 seconds while it counts as connected (the browser missed an unplug, or another program such
+as Steam is holding the controller), the page tries one reopen, then shows Reconnect DualSense with the reason.
+
+The controller rumbles as the force at the tip rises (from 0.25 N, full at 0.5 N, where the summary starts
+counting excess force; both adjustable up to 10 N, for scale normal driving reads under 4 N and a hard wedge 8 N
+or more), with a full pulse at the hard limit. The curve setting (1 to 5, default 3) shapes the rise between the two
+forces: strength x t to the power of the curve, where t is how far along the force is. At 3 it stays barely felt
+over the first quarter (2% of full strength) and rises steeply near the full force; 1 is a straight line. Controls
+shows the strength a quarter, half and three quarters of the way for the curve you choose, and draws the curve as a
+small graph (strength against tip force, with a dashed straight line for comparison). Push resistance (on by
+default) adds a rumble as your push at the entry nears the force at which the hand slips (the Push bar on the side
+panel), up to half the strength, and a pulse while the hand slips: the scope will not go further that way. Only
+while moving (on by default) keeps the controller quiet while your hands are still, however hard the tip presses: all
+of the rumble plays only while you advance, withdraw or rotate the scope, or move the lever while the tip force is
+rising (the lever going the way that presses harder), and fades within 0.15 s of stopping. Bumps (on by default)
+adds a 60 ms knock when the tip force jumps faster than the bump threshold (default 20 N/s, 5 to 150); Push bumps (on by
+default) adds the same knock when the push felt at the entry rises faster than its own threshold (default 1.5 N/s, 0.5
+to 20), so driving full speed into the carina or a main bronchus knocks about once or twice a second and half speed does not; both are for the
+small catches felt as the scope moves: half strength at the threshold, full at twice it, then quiet for 150 ms and
+until the rate falls back below 70% of the threshold. In six recorded runs the default gives about 37 bumps a minute
+of driving (10 N/s gave about 53, 40 N/s, the first default, about 23, 60 N/s about 17); saves still at 40 move to
+20. On the
+DualSense the firmware version decides which of the two rumble methods is used; Controls can force either one and
+has a test button.
+
+Any other pad in the standard mapping works through the Gamepad API with the same button table: right stick
+advances and rotates (no gyro), left stick is the lever.
+
+Leaving a run that has started (Main menu, Restart, or closing the tab) asks first, because runs are saved only
+when they finish.
+
+## How much the scope bends, and how it is modelled
+
+Three parts, with very different stiffness:
+
+- **The rigid tip** (7 mm on the standard preset, an estimate): lens, light guides and camera housing. It does
+  not bend at all. In the model it is one straight block with an effectively infinite bending stiffness.
+- **The bending section** (40 mm on the standard and ultrathin presets, 35 mm on the therapeutic; estimates): the
+  only part the lever bends, and it bends on a smooth arc. No maker publishes its length. The turning envelope of
+  large single-use scopes (64 to 94 mm, Deasy 2023) and a 10 mm minimum bend radius at 210 degrees both point to
+  about 35 to 50 mm, and each preset's length gives about an 11 mm bend radius at full up. Up to 0.4.0-m2 it was
+  25 mm (22 on the ultrathin), and the ultrathin could not turn from RB1 into RB1a or RB1b.
+  Manufacturer specifications give 180 to 210 degrees up and 130 degrees down for adult scopes (Olympus 190
+  series: 210/130 diagnostic, 180/130 therapeutic; Fujifilm EB-840S, EB-840T, EB-710P and EB-710XT are quoted
+  the same way). 210 degrees over a 40 mm bending section is a minimum bend radius of about 11 mm, so a fully
+  flexed tip does point back past the shaft. That part of what you saw is real. Measured angulation falls short
+  of the quoted figures in practice: a bench study of used bronchoscopes found 6 to 23 degrees less anterograde
+  and 15 to 19 degrees less retrograde than specification, and 121.9 to 190.1 degrees only once an instrument
+  was in the working channel.
+- **The insertion tube** behind it: a braided, coil-reinforced tube with a polymer jacket. It cannot take a
+  sharp crook at all; it bows on a long, smooth curve and it is heavily damped, closer to a thick power cable
+  than to a wire spring. Any zigzag in the shaft on the position view is a model artefact, not anatomy.
+
+Nobody publishes a flexural rigidity (EI) or a minimum bend radius for a bronchoscope insertion tube, and the
+510(k) summaries do not either, so the stiffness numbers in `data/scopes.json` are tuned by feel and marked
+`estimate`. The bending section is modelled stiffer as the lever is pulled on (`bending_section_EI` 400 slack to
+`bending_section_EI_taut` 900), because the angulation wires tension the section as they bend it. Sideways it is
+10 times stiffer than that (`bending_section_lateral_EI_mul`, an estimate): a two-way bending section is a chain of
+vertebrae hinged on pins, so it bends up and down but hardly sideways. With the same stiffness both ways, a wall
+push with the lever at its stop bowed it 20 to 40 degrees sideways, which looked like a crooked tip; now about 4.
+
+The shaft is 8 times stiffer in twist than in bending (`torsion_GJ_Nmm2` 12000), so turning the handle turns the
+tip. An endoscope shaft is built to carry rotation (spiral metal band, braided mesh, outer jacket); the one published
+measurement found, an Olympus colonoscope (Hellier et al. 2018), has a torsional rigidity 11 to 17 times its flexural
+rigidity. Up to 0.5.2 the sim used 0.8 times, as for a plain plastic tube: with the lever at full in the left upper
+lobe's upper division, 120 degrees of handle roll turned the view about 3 degrees and wound the rest into the
+shaft, so the view would not come round to LB1+2 however far the handle went. Now the same roll turns it about 90
+degrees. The value stays below the colonoscope ratio because the sim's airways do not give or move as real ones do,
+so twisting a jammed, fully flexed tip presses the wall harder than it would in a patient (the force read-out and
+rumble show it). Straighten the tip a little before a big turn, as you would with a real scope.
+
+**How fast a bend lets go.** A bend that the wall has forced on the scope, or held back from the lever, is stored
+like a spring. When the tip slides off a carina or comes out of a wedge, that bend lets go. Up to 0.1.3 it did so in
+one or two frames. Two values now set the pace:
+
+- `bending_damping_s` (0.02 s) damps every change of shape, including the ones the lever asks for, so it also
+  gives the tip its slight lag behind the lever.
+- `release_damping_s` (0.1 s, new in 0.1.4) damps only spring-back: a bend opening or closing away from where a
+  free tip would be. A release now runs with a time constant of about 0.12 s instead of about 0.02 s.
+
+It leaves alone what you drive yourself. It works on the bend's departure from where a free tip would be (the
+lever's rest shape seen through the slight lag above), so a free tip follows the lever exactly as before and does not
+creep the last few degrees. Roll reaches the tip as before, because it damps bending only, not twist, and only the
+bend opening or closing, not the bend turning as the scope rolls (damping that as well made 90% of a roll take 250 ms
+instead of 92 ms with the tip held in LB6; now 108 ms). With the tip pressed on a wall harder than about 0.3 N, the
+lever only changes how hard the spring pulls, as before (passing the lever on there made the tip swing 3 to 6 degrees
+past where it settles), and the damping gives way while the lever moves quickly (half of it at 300 degrees a second,
+back over 0.15 s), so a pressed tip answers a quick thumb at once. Pressed on a wall, the last few percent of the
+tip's settle after a lever move or a roll take up to about 60 to 80 ms longer than in 0.1.3.
+
+Five recorded runs replayed with the same controls on 0.1.3 and 0.1.4 (the older runs were recorded on earlier
+physics, so neither version follows their original path any more):
+
+| Run | Fastest tip move (mm/s) | Fastest tip turn (deg/s) | Releases over 200 mm/s |
+|---|---|---|---|
+| Flick test run | 925 to 533 | 2457 to 1348 | 7 to 5 |
+| Lingula and lower lobe run | 414 to 409 | 919 to 702 | 1 to 1 |
+| Older run, standard scope | 1125 to 357 | 4299 to 1319 | 4 to 1 |
+| Older run, standard scope | 522 to 163 | 2777 to 814 | 1 to 0 |
+| Older run, ultrathin scope | 907 to 473 | 3877 to 1956 | 7 to 5 |
+
+What was left at the top of the first two rows was the one-frame jump at the wall's backstop, not seen since the
+40 mm bending section of 0.4.1 (your check, 16/12/2026). The
+autopilot entered 16 of 18 segments then (all 18 on the 0.3 airway), the rigid-tip kink and shaft zigzag checks are unchanged, and the free lever
+and free roll responses are the same. No published damping figure exists for a bronchoscope, so this is an estimate
+set by measurement. The Spring-back damping slider in the debug panel changes it live; 0 turns it off.
+
+## Debug panel (backtick)
+
+While the panel is open along the left edge, the outside view moves to its right so it stays in sight. Live values,
+the scope's rigid tip and bending-section length (both estimates, adjustable here for tuning), the
+controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSense reports for the tests), Feel
+(mouse wheel smoothing, view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft and
+bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
+damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
+header, and marked when changed part-way through a run), view options, anatomy variants, and replays: download
+the last run, watch a replay file, or re-run one headlessly and compare the result.
+
+**Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
+(for example, a release that snaps faster than you can follow: raise the spring-back damping). Each physics tooltip ends with
+the value this version ships with, so you can always get back.
+
+View smoothing low-passes the camera direction only (default 25 ms). The tip, the scoring and the replays always
+use the real tip.
+
+## Anatomy
+
+The airway comes from a sourced table, `data/anatomy/airway-tree.v0.3.json`: trachea to the first subsegmental
+division, commonest pattern in each lobe. Every value in it is published or follows a published rule. Segment and
+lingular diameters are published CT values (Sheel 2009: 50 adults, mean lumen area at mid-branch, men and women
+pooled), from about 4.3 mm (RB4, LB4, LB5) to 6.1 mm (RB6, LB6), with a 6.5 mm lingular bronchus. Subsegments are
+0.75 times their segment (Diaz 2015).
+
+Directions (since 0.3): the trachea, lobar bronchi, trunks and segments point the way they do on average in six
+healthy men aged 20 to 31, from the airway data published with Montesantos 2016 (supine HRCT, measured airways
+only; the tool that reads it is in the project's `tools` folder). People differ by 4 to 20 degrees (RMS) from that
+mean, depending on the branch. The main bronchi keep their published angles from 2107 adults (Mi 2015), tilted
+front to back as in the same six. Segment lengths, and the calibre of trunks no larger study gives, come from the
+same data where at least three of the six end the branch at a measured division. Subsegments turn about 40 degrees
+toward the direction in their name (RB1a apical goes up, RB2a posterior goes back), since no source gives them
+branch by branch. With this airway the autopilot enters all 18 segments, LB9 and LB10 included.
+
+Deeper airways (since 0.4): past the table's last division the sim grows two more generations by a model rule
+(`src/anatomy/deep.js`), so the ultrathin scope has somewhere to go: 74 sub-subsegmental bronchi (RB1ai, RB1aii)
+and 148 below them (RB1aiα, RB1aiβ). Each division gives a larger and a smaller daughter, 0.84 and 0.74 of the
+parent's calibre (mean 0.79, Weibel's per-generation ratio), each 3 diameters long, turning 25 and 40 degrees, with
+the branching plane turned about 90 degrees from the one before and placed where it has the most room; in the
+reference airway no new branch comes within 4 mm of another. In the static check the ultrathin reaches all 74 sub-subsegmental mouths and
+122 of the 148 below them, the standard scope 4 and none, which matches the clinical finding that a 3.0 mm
+ultrathin scope reaches about one generation further than a 4.0 mm thin scope (median fifth against fourth
+generation, Oki 2015). These airways are a model, not measured anatomy; building the mesh takes about twice as long
+(roughly 4 s here instead of 2).
+
+The start screen's **Anatomy** choice is either the commonest pattern in every lobe, or a random airway drawn from
+published variant frequencies: one pattern from each group (right upper lobe, right and left basal, left upper
+division, lingula and so on) at its published rate, and the rarer features (subsuperior bronchus, two RB6 stems,
+absent RB7, tracheal bronchus, accessory cardiac bronchus) at theirs. Each start from the menu draws a new airway;
+New run after a run keeps it. The summary names any variant you had, and `?anatomy=random&seed=abc123` in the
+address repeats a draw. Where a variant splits or replaces a segment bronchus (two RB6 stems, a defective RB1,
+separate LB7 and LB8), entering any bronchus of that segment counts for it, so every airway still has 18 segments.
+
+### Private airway file
+
+The third Anatomy choice, **Private airway file**, builds the airway from a preset file on your own computer, such
+as one measured from a CT you are allowed to use. Choose it, press **Load file** and pick the `.json` file. The
+browser reads it on this computer: nothing is uploaded, and the page makes no outside requests. It is then kept in
+this browser only, so it comes back next time; **Forget it** removes it. The summary names the file by a short
+fingerprint, and a replay made on it records only that fingerprint, so it plays back only where the same file is
+loaded. Keep such files out of this folder (for example in a `private` folder beside it, which the sync tool never
+moves), because this folder may be published.
+
+The file uses the table's schema (`bronch-sim.airway-tree/1`): branches with `id`, `parent`, `length_mm`,
+`diameter_mm`, `direction_lps` and, where measured, `start_mm` (LPS millimetres, main carina at the origin). With
+start points, each branch runs from its parent's division to its own (the mean start of its daughters), so the
+carinae sit where they were measured. Names and levels come from the public table where the ids match.
+
+## Replays
+
+Every finished run is kept in the browser (the last 50), and can be downloaded as a `.bsrp` file: one 8-byte
+control frame per 120 Hz tick, run-length encoded, with the mode, scope, variants, seed and versions in a JSON
+header (and, for a private airway file, its fingerprint only). A training run's header also keeps the aids it showed.
+The control frame keeps the low eight button bits only; the aid buttons above them never reach the physics.
+The physics uses only correctly rounded arithmetic (`src/dmath.js`), so a replay re-runs to the identical state
+in any browser and in Node.
+
+## Folder layout
+
+- `index.html`, `style.css`: the page (strict content security policy, no third-party requests)
+- `src/anatomy`: airway tree from the sourced table, signed distance field, surface mesh
+- `src/scope/rod.js`: the scope as an XPBD Cosserat rod with wall contact, solved directly (the whole chain at
+  once, block tridiagonal) so the shaft has the stiffness that is set. Wall contact, friction and mucus drag are
+  all inside that solve, which is what stops the shaft zigzagging and the tip flicking across a carina. rod.js
+  keeps the set-up, stepping and readouts; `rod-solve.js` (the direct solve), `rod-constraints.js` (single
+  constraint projections) and `rod-contact.js` (clearance, contact, friction anchors, hard limit) hold the rest as
+  methods mixed into `ScopeRod.prototype`; `rod-units.js` has the force unit
+- `serve.py`, `start-windows.bat`: the local server and the double-click launcher
+- `src/input`: keyboard and mouse, touch, DualSense over WebHID, Gamepad API, the control composer and the saved
+  control settings
+- `src/ui`: the Controls dialog
+- `src/render`: endoscope view, outside view, HUD and overlays, and the results map (`results-map.js`, a 2D
+  drawing of the tree with the tip's path, shown when a run finishes)
+- `src/drills`: the segment-reach drill, scoring and the static reach check
+- `src/debug`: debug panel and replay format
+- `data`: anatomy table, scope presets and scoring thresholds, each value with its basis (published, model or estimate)
+- `vendor`: three.js r187, unmodified
+- `tests`: headless tests
+
+`data/anatomy/airway-tree.v0.3.json` is generated by the project's table builder. Change the builder, not this file.
+
+## Tests
+
+Node.js 22 or later (on Windows: `winget install OpenJS.NodeJS.LTS`). From this folder:
+
+```
+node --test "tests/*.test.mjs"
+```
+
+The full run takes a few minutes (most of it the containment test). The eleven files cover:
+
+1. Data: the anatomy table, scope presets and scoring thresholds are complete, sourced and plausible.
+2. Geometry: the tree is connected, centrelines and segment mouths sit in the lumen, and the mesh is closed and consistently wound.
+3. Variants: every variant builds a connected airway in which all 18 segments can be entered (through the bronchi that supply a segment when a variant splits its bronchus), and the scorer counts a segment through any of them.
+4. Reach: the standard scope can reach all 18 segments, the ultrathin passes freely, and the real rod enters RB1, LB1+2 and RB6 with fixed control scripts.
+5. Containment: ten simulated minutes of random driving per scope never push the scope through the wall. Set `BRONCHSIM_CONTAINMENT_MIN=1` for a quick run.
+6. Determinism: identical inputs give identical states, replays re-run exactly, and fixed runs match the golden hashes.
+7. Input: DualSense parsing, calibration, firmware and rumble reports, the gravity-referenced gyro roll (sign learning, off-axis moves, bias, held angle), both clutch modes, reassigned buttons, the D-pad lever, lever inversion, saved settings, the smoothed wheel, the composer, keyboard, gamepad, touch and the replay format.
+8. Privacy: no email addresses, images, scans, private CT-derived files, local paths or third-party requests, no value in the public table from a private CT, and three.js unmodified.
+9. Random anatomy: the seeded draw repeats exactly, matches the published frequencies over 20,000 draws, and every drawn airway builds with all 18 segments.
+10. Private airway file: a preset is checked and built with its carinae at the measured division points, bad files are refused with a reason, and a replay names the file by fingerprint only. With a private airway file beside this folder (`../private/`), it must build with all 18 segments; nothing from it is printed.
+11. Deep airways and stiffness: the model generations follow their rule, keep clear of every other airway and keep their segment; the ultrathin reaches most of their mouths and the standard scope few; each preset's stiffness scales with its diameter; a scripted run records its deepest airway.
+12. Training mode: a training run never finishes by itself but notes when the drill was complete, practice still finishes, the tip trace is thinned evenly and re-runs exactly, the mode and the aids shown travel with the summary and the replay, the segment status for the results is right, the outside view letters name the right sides, and the new aid keys and controller actions work without changing recorded frames.
+13. Controls round: the rumble curve, saved curve and grip settings, the upright grip (rolls with the controller upright, same direction as the wheel grip, learns its offset so the drift stops, no jump when the grip changes), and the DualSense connection (opened by itself on plug-in, other devices ignored, unplug handled, stale after 2 s without reports with one reopen and a single report listener).
+14. Reach round: with the tip flexed in the left upper lobe's upper division, 120 degrees of handle roll turns the view at least 60 degrees (3 at the old twist stiffness), Esc before the first move pauses and resumes to ready without starting the clock, and the push-resistance rumble (none well below the slip force, half strength at it, pulsing while the hand slips, on in older saves).
+15. Name as you go and the rumble: the opening on the view axis is the one named, with its sisters at the same carina as the choices; nothing is aimed at from too far or when looking away; a perfect set of answers passes all seven steps, while a wrong first answer, a turned handle at the main carina or a main bronchus not entered fails its step; variant airways score without gaps; an answer before the first move starts the run, answers re-run at their ticks with the same checklist and state; the reach drill takes no answers; the rumble gate fades in 0.15 s with still hands and opens for advancing, turning, or a lever that presses harder; older control settings get Only while moving and a free Square button gets Name; in every variant airway each segment opening has a mark and every card where the airway divides offers at least two choices.
+16. Target drill and standard order: the order rule, a target reached and replayed, wrong turns only from 3 mm (with the depth), backing out of the target just reached is not one, and the order flag in the results.
+17. Lost-scope start: every start airway exists and is named, the scope is placed with nothing recorded or scored, and a replay re-places it exactly.
+18. Controller menus: the menu state carries the right stick, the selection wraps, a held direction repeats after a delay, the right stick's scroll rate, and named openings go last.
+
+Test 8 also checks every file against a private list of words and phrases that must never be published. The list
+holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
+is skipped. Run the tests from the private copy before publishing, and add entries with
+`node tests/tools/privacy-list.mjs add "word or phrase"`.
+
+Fixtures that change on purpose when the physics changes: `node tests/tools/find-reach-scripts.mjs` (reach scripts)
+and `node tests/tools/make-golden.mjs` (golden hashes). DualSense captures from the debug panel go in
+`tests/fixtures/dualsense/`.
+
+To watch the autopilot try a segment, record its attempt as a replay and open it with Watch a replay file in the
+debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (options `--seconds`, `--preset`,
+`--variants`). It prints where the tip was every 5 s and checks that the file plays back exactly.
+
+## Known limits of this version
+
+- Each scope's stiffness (shaft, bending section, twist) and weight are scaled from the standard scope's by its
+  diameter (stiffness with the cube, as for a thin-walled tube whose layers are about as thick in every scope), so
+  the ultrathin is about a fifth as stiff and the therapeutic nearly twice. No published bronchoscope stiffness
+  was found, so these are estimates to judge by feel. The ultrathin now bows more in the trachea and the main
+  bronchi when its tip meets resistance (a tracheal tube is used in practice partly to reduce this, Oki and Saka
+  2020), and the autopilot, tuned on the standard scope, reaches fewer deep targets with it.
+- RB4, LB4 and LB5 (about 4.3 mm) are a little narrower than the standard 4.8 mm scope, so entering them is a light
+  wedge; the autopilot gets in at about 4.3 N at most at the tip. The 6.2 mm therapeutic scope cannot pass eight of
+  the 18 segments.
+- The autopilot still rolls the handle a long way (up to its limit of 229 degrees) rather than flexing down as a
+  bronchoscopist would. On the 0.2 airway that stopped it in the left basal trunk; on the 0.3 airway it enters all
+  18, and since the twist stiffness change in 0.5.3 it enters LB9 and LB10 with its default settings and both LB1+2
+  subsegments as well. A preference for flexing down was tried in 0.4 and left out: the largest rolls were no smaller
+  overall and LB1+2 took four times as long. On the way into the left upper lobe the shaft presses the left main
+  bronchus wall at up to about 11 N while the tip stays under 8 N.
+- The airway walls are firm and stay where they are. In a patient the bronchi give and the lobes move with the scope,
+  so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
+- Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
+  the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
+- Bluetooth DualSense is not supported yet; use a USB cable.
+- Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
+  waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
+  stiffness ratio is taken (conservatively) from a colonoscope measurement.

@@ -1,0 +1,391 @@
+// Debug and tuning panel (backtick toggles it). Live physics values, the seed, every value that is still an
+// estimate (in amber), sliders for the M1 feel questions (rigid tip and bending-section length, approach), Feel
+// (wheel and view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft stiffness, wall,
+// friction, damping, hard limits, hand slip: live, saved, recorded in the replay header), the variants picker,
+// wireframe, DualSense fixture capture, and replay export, load and verification. It only raises events;
+// main.js acts on them.
+import { MARKER_RANGES } from '../input/settings.js';
+
+// Physics sliders: [key, label, min, max, step, what it does in plain words and which way to move it]
+const PHYSICS = [
+  ['insertion_tube_EI_Nmm2', 'Shaft stiffness (N mm²)', 100, 6000, 5,
+    'How hard the long shaft is to bend, away from the steerable tip. Raise it if the shaft bows, loops or curls '
+    + 'when you push against something; lower it if the shaft will not follow a bend and drags the tip out of a bronchus.'],
+  ['bending_section_EI_Nmm2', 'Tip stiffness, lever at neutral (N mm²)', 20, 3000, 5,
+    'How hard the steerable bending section is to bend when the lever is not pulled. Raise it if the tip waves about or '
+    + 'is pushed around by the wall; lower it if the tip will not follow the airway and jams at take-offs.'],
+  ['bending_section_EI_taut_Nmm2', 'Tip stiffness, lever at full (N mm²)', 20, 3000, 5,
+    'The same, with the lever at its stop: pulling the angulation cable stiffens the real tip, so it holds its aim '
+    + 'against the wall. Raise it if a flexed tip is straightened out by the wall instead of holding its curve; '
+    + 'lower it if a flexed tip jams instead of sliding on.'],
+  ['bending_section_lateral_EI_mul', 'Tip sideways stiffness (x lever at full)', 1, 20, 0.5,
+    'How much stiffer the bending section is sideways than in its bending plane (it only bends up and down). Raise it '
+    + 'if a pushed tip bows or crooks sideways; lower it if the tip will not give at all when the wall pushes it sideways.'],
+  ['torsion_GJ_Nmm2', 'Twist stiffness (N mm²)', 200, 30000, 50,
+    'How much the shaft twists before the tip turns with your hand. Raise it if the view turns too late when you '
+    + 'rotate, or not at all with the tip flexed in a narrow bronchus; lower it if the tip snaps round the moment you '
+    + 'turn the handle. Endoscope shafts are built to carry rotation: about 8 times the bending stiffness here.'],
+  ['wall_stiffness_N_per_mm2', 'Wall firmness (N/mm per mm of scope)', 0.2, 3, 0.05,
+    'How hard the airway pushes back at first touch. Raise it for a firmer, more cartilaginous wall; lower it for a '
+    + 'softer wall that gives before it stops you.'],
+  ['contact_stiffen_fraction', 'Soft part of the wall (fraction)', 0.1, 1, 0.05,
+    'How far into the wall it stays soft before firming up, as a fraction of the hard limit. Lower it if the wall '
+    + 'feels spongy and the scope sinks in; raise it if the wall feels like a board.'],
+  ['contact_firm_stiffness_mul', 'Firmness past that point (×)', 1, 30, 1,
+    'How much stiffer the wall becomes past the soft part. Raise it if the scope presses visibly into the wall; '
+    + 'lower it if the forces read high (over a few N) or the tip pings off the wall.'],
+  ['wall_solve_stiffness_mul', 'Wall grip in the solve (×)', 1, 20, 1,
+    'How immovable a node the wall is holding looks to the shaft solver. Keep it low (about 2): higher values let '
+    + 'the shaft kink at the joint behind a held tip instead of sliding along the wall.'],
+  ['friction_static', 'Wall grip, standing still', 0, 0.5, 0.01,
+    'How much sideways force the mucosa takes before the scope starts to slide. Raise it if a wedged scope creeps '
+    + 'when you let go; lower it if the scope feels glued and will not slide along a wall.'],
+  ['friction_kinetic', 'Wall grip, sliding', 0, 0.5, 0.01,
+    'The same once it is sliding. Raise it to slow the scope down against the wall; lower it for a slippier airway.'],
+  ['friction_stick_mm', 'Give before it slides (mm)', 0.02, 0.5, 0.01,
+    'How far the mucosa stretches with the scope before it lets go. Raise it for a softer, stickier feel; lower it '
+    + 'if the scope seems to float a little before it grips.'],
+  ['wall_viscous_N_s_per_mm', 'Mucus drag (N per mm/s)', 0, 0.02, 0.0005,
+    'Thickness of the film between scope and wall: it resists speed, not position. Raise it if the tip snaps across '
+    + 'a carina or pops out of a wedge too fast; lower it if advancing feels like wading.'],
+  ['twist_friction', 'Twist grip on the wall', 0, 0.5, 0.01,
+    'How much the wall resists the shaft twisting inside it. Raise it if roll reaches the tip too readily in a long '
+    + 'bend; lower it if the tip refuses to roll at all once the scope is deep.'],
+  ['linear_damping_per_s', 'Movement damping (/s)', 0, 20, 0.5,
+    'General slowing of the whole shaft. Raise it if the scope wobbles or jiggles after you stop; lower it if '
+    + 'everything feels heavy and slow.'],
+  ['angular_damping_per_s', 'Turning damping (/s)', 0, 40, 1,
+    'The same for turning. Raise it if the tip twitches or buzzes; lower it if the tip answers the lever sluggishly.'],
+  ['bending_damping_s', 'Bending damping time (s)', 0, 0.06, 0.001,
+    'Damping of every change of shape, including the ones the lever asks for, so it also sets the slight lag of the '
+    + 'tip behind the lever. Raise it if the tip buzzes or wobbles after a lever move; lower it if the tip answers '
+    + 'the lever late. For the speed of a release, use Spring-back damping below instead.'],
+  ['release_damping_s', 'Spring-back damping (s)', 0, 0.3, 0.005,
+    'How slowly a bend lets go once the wall stops holding it: the tip sliding off a carina or out of a wedge, the '
+    + 'shaft straightening after a push. It does not slow a free tip following the lever, a quick lever move, or roll. '
+    + 'Raise it if a release still snaps faster than you can follow; lower it if the tip seems to ooze into place '
+    + 'after it comes off a wall, or a pressed tip is slow to settle. 0 turns it off.'],
+  ['contact_hard_limit_mm', 'Deepest into a large airway (mm)', -1.5, -0.1, 0.05,
+    'How far the scope may ever press into the wall of a large airway before it is simply stopped. Nearer zero keeps '
+    + 'the scope out of the wall but makes take-offs harder to turn into; deeper gives more room to lever against.'],
+  ['contact_hard_limit_small_mm', 'Deepest into a small airway (mm)', -2, -0.1, 0.05,
+    'The same for airways under 3 mm radius, which have no cartilage and give more. Keep it at or below the large-airway value.'],
+  ['slip_force_N', 'Hand slips at push (N)', 0.3, 3, 0.05,
+    'How hard you can push the shaft at the mouth before your hand slips on it instead of forcing the scope on. '
+    + 'Lower it if you can force the scope into places it should not go; raise it if a normal advance keeps slipping.'],
+];
+
+// Live values: [key, label, what it means and what to do about it]
+const LIVE = [
+  ['fps', 'Frames per second', 'How often the picture is redrawn. 60 is the target; under about 40 the view feels sticky. '
+    + 'Turn the outside view off (O) or lower the substeps in scopes.json if it is low.'],
+  ['phys', 'Physics per tick (ms)', 'Time one physics step takes. Under about 4 ms leaves plenty of room at 60 frames a second.'],
+  ['ticks', 'Ticks this run', 'Physics steps since the run started: 120 a second.'],
+  ['ins', 'Insertion (mm)', 'How much scope is inside the patient, measured at the mouth.'],
+  ['roll', 'Handle roll (deg)', 'How far you have rotated the handle from neutral. The limit is 240 degrees each way.'],
+  ['lever', 'Tip angulation (deg)', 'Where the tip is flexed to, up positive. The stops are 210 up and 130 down on the standard scope.'],
+  ['tip', 'Tip force, total / frontal (N)', 'Force on the distal 10 mm: all of it, then the part pressing straight ahead. '
+    + 'Above 0.5 N counts as excess force in the summary. If ordinary driving reads high, soften the wall (Wall firmness) '
+    + 'or the firm zone (Firmness past that point).'],
+  ['push', 'Push at the hand (N)', 'How hard you are pushing the shaft at the mouth. Past the slip force your hand slips instead.'],
+  ['rumble', 'Rumble now: tip / push / hard limit / bump / push bump (%)', 'Which rumble is playing, as a share of full strength. Tip follows the tip force sliders '
+    + 'in Controls; push comes from Push resistance (your push at the mouth nearing the 1 N slip force), whatever those sliders say; '
+    + 'hard limit is a full pulse when the tip reaches the wall\'s hard limit; bump is a short knock when the tip force jumps past the bump threshold. With Only while moving on, all four are scaled by the movement gate (last number).'],
+  ['slip', 'Slipping', 'Yes means your hand is sliding on the shaft rather than advancing it: back off and try another angle.'],
+  ['blocked', 'Nodes stopped dead', 'Points on the scope that could not be moved legally this tick, so they were put back. '
+    + 'A few at a wedge is normal; a lot while driving freely means the wall is letting the scope sink in (raise Firmness past that point).'],
+  ['windup', 'Shaft windup (deg)', 'Twist stored between your hand and the tip. A lot of windup means a sudden unwinding is coming.'],
+  ['hard', 'Hard-limit hits (run)', 'Running count of the above since the run started.'],
+  ['nan', 'Numerical resets', 'Times the physics went unstable and the scope was reset. Should stay at 0: if it rises, '
+    + 'something in Physics is set too stiff.'],
+  ['lens', 'Free view ahead (mm)', 'Distance from the lens to the wall straight ahead. Under a millimetre or two is a red-out.'],
+  ['red', 'Red-out (0 to 1)', 'How much of the view is wall. The summary counts time above 0.8.'],
+  ['exp', 'Auto-exposure', 'Brightness the view is using, as a real scope would brighten in a wide airway.'],
+  ['branch', 'Tip in branch', 'Which bronchus the tip is in, by the table\'s own names.'],
+  ['centring', 'Centring (0 = axis)', 'How far off the middle of the lumen the tip is, 0 being dead centre.'],
+  ['gyro', 'Gyro: accel weight, pitch', 'How much the controller\'s gravity reading is being trusted, and how far the '
+    + 'controller is pitched. The weight falls when the controller is being moved about quickly.'],
+  ['seed', 'Seed', 'The run\'s random seed, saved in the replay.'],
+];
+
+const DEG = Math.PI / 180;
+const v = (o) => (o && typeof o === 'object' && 'value' in o ? o.value : o);
+// name-as-you-go marker sliders (saved with the controls, recorded in naming replays): key, label, tip
+const MARKER_SLIDERS = [
+  ['maxMm', 'Ring reach (mm)', 'How far from the lens an opening can be and still get a ring.'],
+  ['maxDeg', 'Ring cone (deg from the centre)', 'How far from the centre of the view an opening can be and still get a ring. The most centred one is the one Name opens.'],
+  ['maxMarks', 'Most rings at once', 'At most this many openings get a ring at the same time, the most centred first (left and right on the card switch only between these).'],
+  ['pastMm', 'Past the mark allowed (mm)', 'How far the tip may have gone into a bronchus past its mark and still name it.'],
+  ['nearRadii', 'Arrow only within (lumen radii)', 'Closer than this to a mark, the ring is left out (it would wrap round the view) and only the arrow shows.'],
+  ['targetRing', 'Most centred ring: opacity', '0 is invisible, 1 solid. The ring Name would open.'],
+  ['targetArrow', 'Most centred arrow: opacity', 'The flat arrow on the ring Name would open.'],
+  ['otherRing', 'Other rings: opacity', 'The other openings in the cone (left and right on the card switch to them).'],
+  ['cardRing', 'Card ring: opacity', 'The ring the choices card is asking about (it pulses).'],
+  ['cardArrow', 'Card arrow: opacity', 'The arrow on the ring the choices card is asking about.'],
+];
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+export class DebugPanel {
+  constructor(root) {
+    this.root = root;
+    this.handlers = {};
+    this.visible = false;
+    this.live = {};
+    root.hidden = true;
+  }
+
+  on(name, fn) { (this.handlers[name] ||= []).push(fn); return this; }
+  emit(name, data) { for (const fn of this.handlers[name] || []) fn(data); }
+
+  toggle(force) {
+    this.visible = force ?? !this.visible;
+    this.root.hidden = !this.visible;
+  }
+
+  /** Build the panel. cfg: { scopes, scoring, presetId, overrides, approach, variants, applicable, seed, gyro, ui } */
+  build(cfg) {
+    const r = this.root;
+    r.textContent = '';
+    const head = el('div', 'dbg-head');
+    head.append(el('h2', null, 'Debug and tuning'), el('span', 'dbg-hint', 'Backtick ( ` ) closes'));
+    r.append(head);
+
+    // live values
+    const live = this._section('Live');
+    const grid = el('dl', 'dbg-live');
+    for (const [k, label, tip] of LIVE) {
+      const dt = el('dt', null, label), dd = el('dd', null, '-');
+      if (tip) { dt.title = tip; dd.title = tip; }
+      this.live[k] = dd;
+      grid.append(dt, dd);
+    }
+    live.append(el('p', 'dbg-note', 'Hover any label here or any slider below for what it means and which way to move it.'));
+    const hashBtn = el('button', 'btn small', 'State hash');
+    this.hashOut = el('code', 'dbg-code', '');
+    hashBtn.addEventListener('click', () => this.emit('hash'));
+    live.append(grid, hashBtn, this.hashOut);
+
+    // scope tuning
+    const scope = this._section('Scope (values in amber are estimates)');
+    const preset = cfg.scopes.presets.find((p) => p.id === cfg.presetId);
+    const rigid0 = cfg.overrides.rigidTipMm ?? v(preset.rigid_tip_mm), bend0 = cfg.overrides.bendingMm ?? v(preset.bending_section_mm);
+    const rigid = this._slider(scope, 'Rigid tip (mm)', 5, 10, 0.5, rigid0, true,
+      'Length of the stiff lens housing at the very end, which cannot bend. Longer means the tip needs more room to '
+      + 'turn into a take-off. Not on any spec sheet: 6 to 9 mm is plausible, so set it by feel against real cases.');
+    const bend = this._slider(scope, 'Bending section (mm)', 15, 40, 1, bend0, true,
+      'Length of the steerable part behind the lens. Shorter gives a tighter curl for the same angle. Also not '
+      + 'published: 22 to 35 mm is plausible.');
+    const appr = this._select(scope, 'Approach', [['head', 'Head end (default)'], ['front', 'Front (facing the patient)']], cfg.approach,
+      'Where you are standing. Head end is the usual bronchoscopy position and puts anterior at 12 o\'clock.');
+    const apply = el('button', 'btn', 'Apply and restart the run');
+    apply.addEventListener('click', () => this.emit('apply-scope', { rigidTipMm: Number(rigid.value), bendingMm: Number(bend.value), approach: appr.value }));
+    const resetBtn = el('button', 'btn small ghost', 'Back to preset values');
+    resetBtn.addEventListener('click', () => this.emit('apply-scope', { rigidTipMm: null, bendingMm: null, approach: appr.value }));
+    scope.append(apply, resetBtn);
+
+    // controller
+    const ctl = this._section('Controller');
+    const gyroOn = this._check(ctl, 'Gyro roll (DualSense)', cfg.gyro.enabled,
+      'Rotate the scope by tilting the controller like a steering wheel. Off: the right stick rotates instead.');
+    gyroOn.addEventListener('change', () => this.emit('gyro', { enabled: gyroOn.checked }));
+    const hold = this._check(ctl, 'Stick lever holds position (L3 toggles)', cfg.gyro.leverHold,
+      'On: the stick moves the lever and the lever stays where you leave it, like the real thumb lever. '
+      + 'Off: the lever springs back to neutral with the stick. On by default; your choice is remembered.');
+    hold.addEventListener('change', () => this.emit('lever-hold', hold.checked));
+    this.holdCheck = hold;
+    const rumble = this._check(ctl, 'Rumble with tip force (levels in Controls)', cfg.gyro.rumble,
+      'Buzz as the tip presses on the wall, with a full pulse when it is stopped dead.');
+    rumble.addEventListener('change', () => this.emit('rumble', rumble.checked));
+    const cap = el('button', 'btn small', 'Capture 1 s of DualSense reports (test fixture)');
+    cap.addEventListener('click', () => this.emit('capture'));
+    ctl.append(cap);
+
+    // feel (saved with the control settings)
+    const feel = this._section('Feel (saved)');
+    const ws = this._slider(feel, 'Mouse wheel smoothing (s)', 0.02, 0.5, 0.01, cfg.feel.wheelS, true,
+      'How long one wheel notch takes to play out. Longer is smoother but less immediate; shorter makes each notch a step.');
+    ws.addEventListener('input', () => this.emit('feel', { wheelS: Number(ws.value) }));
+    const vs = this._slider(feel, 'View smoothing (s, display only)', 0, 0.15, 0.005, cfg.feel.viewS, true,
+      'Low-pass on the camera direction only. Raise it if the picture jitters; the tip, the scoring and the replays '
+      + 'always use the real tip, so this changes nothing but the view.');
+    vs.addEventListener('input', () => this.emit('feel', { viewS: Number(vs.value) }));
+    const kr = this._slider(feel, 'Key acceleration: ramp time (s)', 0, 2, 0.05, cfg.feel.keyRampS, true,
+      'How long a held key takes to reach its full speed (set in Controls, Key speeds). Longer gives finer taps and a '
+      + 'gentler start; 0 turns the acceleration off, so a key moves at full speed at once. This sim ships with 0.5.');
+    kr.addEventListener('input', () => this.emit('feel', { keyRampS: Number(kr.value) }));
+    const ks = this._slider(feel, 'Key acceleration: starting speed', 0.05, 1, 0.05, cfg.feel.keyRampStart, true,
+      'The speed a held key starts at, as a fraction of its full speed. Lower makes a quick tap move the scope less; '
+      + '1 turns the acceleration off. This sim ships with 0.3.');
+    ks.addEventListener('input', () => this.emit('feel', { keyRampStart: Number(ks.value) }));
+    const gain = this._slider(feel, 'Gyro gain', 0.5, 3, 0.1, cfg.gyro.gain, true,
+      'Degrees of scope roll per degree of controller tilt. Raise it to turn further without moving your hands as much.');
+    gain.addEventListener('input', () => this.emit('gyro', { gain: Number(gain.value) }));
+    const dz = this._slider(feel, 'Gyro dead zone (deg)', 0, 5, 0.5, cfg.gyro.deadZoneDeg, true,
+      'Tilt ignored around the centre. Raise it if the scope drifts while you hold the controller still; lower it if '
+      + 'small deliberate turns are ignored.');
+    dz.addEventListener('input', () => this.emit('gyro', { deadZoneDeg: Number(dz.value) }));
+    feel.append(el('p', 'dbg-note', 'View smoothing low-passes the camera direction only: the tip, scoring and replays use the real tip. 0 = off. Key acceleration acts on held keys only (advance, rotate and lever); their top speeds are in Controls.'));
+
+    // name-as-you-go markers (saved with the controls, recorded in the naming drill's replays)
+    if (cfg.markers) {
+      const mk = this._section('Name-as-you-go markers (saved)');
+      for (const [key, label, tip] of MARKER_SLIDERS) {
+        const [lo, hi, step] = MARKER_RANGES[key];
+        const inp = this._slider(mk, label, lo, hi, step, cfg.markers[key], false, tip);
+        inp.addEventListener('input', () => this.emit('markers', { [key]: Number(inp.value) }));
+      }
+      const rs = el('button', 'btn small', 'Reset markers');
+      rs.addEventListener('click', () => this.emit('markers', 'reset'));
+      mk.append(rs, el('p', 'dbg-note', 'Kept between visits, and written into every name-as-you-go replay (header.markers), so the values you settle on can be read back from a saved replay.'));
+    }
+
+    // physics (live, saved, recorded in the run's replay header)
+    const ph = this._section('Physics (live)');
+    ph.append(el('p', 'dbg-note', 'Changes apply at once and are kept between visits. Values that differ from scopes.json are recorded in the run\'s replay header; a run changed part-way is marked, and its replay will not match exactly. Stiffer shaft and bending section: less curling. More damping and mucus drag: less jump, retraction and bounce in tight bronchi.'));
+    for (const [key, label, min, max, step, tip] of PHYSICS) {
+      const val = cfg.physics[key], def = cfg.physicsDefaults[key];
+      if (val == null) continue;
+      const full = `${tip}\n\nThis sim ships with ${def}.`;
+      const inp = this._slider(ph, label, min, max, step, val, true, full);
+      const out = inp.nextSibling;
+      const mark = () => out.classList.toggle('tuned', Number(inp.value) !== def);
+      mark();
+      inp.addEventListener('input', () => { mark(); this.emit('physics', { key, value: Number(inp.value) }); });
+    }
+    const phReset = el('button', 'btn small ghost', 'Back to scopes.json values');
+    phReset.addEventListener('click', () => this.emit('physics-reset'));
+    ph.append(phReset);
+
+    // view
+    const view = this._section('View');
+    const wire = this._check(view, 'Wireframe', false,
+      'Draw the airway as a mesh, so you can see the scope through the wall.');
+    wire.addEventListener('change', () => this.emit('wireframe', wire.checked));
+    for (const [k, label] of [['labels', 'Orifice labels (L)'], ['clock', 'Clock ring (C)'], ['overview', 'Outside view (O)'], ['tracker', 'Segment tracker (T)'], ['where', 'Tip position (P)']]) {
+      const c = this._check(view, label, cfg.ui[k]);
+      c.addEventListener('change', () => this.emit('aid', { name: k, on: c.checked }));
+      this['aid_' + k] = c;
+    }
+
+    // anatomy variants
+    const ana = this._section('Anatomy variants');
+    ana.append(el('p', 'dbg-note', 'Variants with a geometry patch, one pattern per group (ticking one clears the others in its group). The reference tree is the commonest pattern; applying rebuilds the airway and restarts the run.'));
+    const boxes = [];
+    const list = el('div', 'dbg-variants');
+    for (const vr of cfg.applicable) {
+      const lab = el('label', 'dbg-check');
+      const b = el('input'); b.type = 'checkbox'; b.value = vr.id; b.checked = cfg.variants.includes(vr.id);
+      b.dataset.group = vr.group || '';
+      b.addEventListener('change', () => {
+        if (b.checked && b.dataset.group) for (const o of boxes) if (o !== b && o.dataset.group === b.dataset.group) o.checked = false;
+      });
+      const pct = vr.frequency && vr.frequency.percent != null ? ` (${vr.frequency.percent}%)` : '';
+      lab.append(b, document.createTextNode(` ${vr.region ? vr.region + ': ' : ''}${vr.label || vr.id}${pct}`));
+      list.append(lab);
+      boxes.push(b);
+    }
+    const applyVar = el('button', 'btn', 'Apply variants');
+    applyVar.addEventListener('click', () => this.emit('variants', boxes.filter((b) => b.checked).map((b) => b.value)));
+    ana.append(list, applyVar);
+
+    // replay
+    const rep = this._section('Replay');
+    const exp = el('button', 'btn small', 'Download the last run');
+    exp.addEventListener('click', () => this.emit('export-replay'));
+    const load = el('input'); load.type = 'file'; load.accept = '.bsrp,application/octet-stream';
+    load.className = 'dbg-file';
+    load.addEventListener('change', () => { if (load.files[0]) this.emit('load-replay', load.files[0]); load.value = ''; });
+    const loadLab = el('label', 'btn small', 'Watch a replay file');
+    loadLab.append(load);
+    const verify = el('button', 'btn small', 'Re-run the last run and compare');
+    verify.addEventListener('click', () => this.emit('verify-replay'));
+    this.verifyOut = el('div', 'dbg-note', '');
+    rep.append(exp, loadLab, verify, this.verifyOut);
+
+    // estimates
+    const est = this._section('Values still marked estimate');
+    const ul = el('ul', 'dbg-est');
+    const add = (name, o, unit = '') => {
+      if (!o || typeof o !== 'object' || o.basis !== 'estimate') return;
+      const li = el('li');
+      const val = Array.isArray(o.value) ? o.value.join(' to ') : o.value;
+      li.append(el('span', null, name), el('span', 'amber', `${val}${unit}`));
+      ul.append(li);
+    };
+    add('Rigid tip', preset.rigid_tip_mm, ' mm'); add('Bending section', preset.bending_section_mm, ' mm');
+    for (const [k, o] of Object.entries(cfg.scopes.handling)) add(k.replace(/_/g, ' '), o);
+    const phys = cfg.physicsDefaults || cfg.scopes.physics; // this preset's own values
+    for (const k of ['wall_stiffness_N_per_mm', 'slip_force_N', 'friction_static', 'friction_kinetic', 'twist_friction', 'bending_section_EI_Nmm2', 'insertion_tube_EI_Nmm2', 'torsion_GJ_Nmm2'])
+      if (phys[k] != null) add(k.replace(/_/g, ' '), { value: phys[k], basis: 'estimate' });
+    const sc = cfg.scoring;
+    add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
+    add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
+    est.append(ul);
+  }
+
+  _section(title) {
+    const s = el('details', 'dbg-sec');
+    s.open = title === 'Live' || title.startsWith('Scope');
+    s.append(el('summary', null, title));
+    this.root.append(s);
+    return s;
+  }
+  _slider(parent, label, min, max, step, value, amber, tip) {
+    const row = el('label', 'dbg-row');
+    if (tip) row.title = tip;
+    const name = el('span', null, label);
+    const inp = el('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+    const out = el('output', amber ? 'amber' : null, String(value));
+    inp.addEventListener('input', () => { out.textContent = inp.value; });
+    row.append(name, inp, out);
+    parent.append(row);
+    return inp;
+  }
+  _check(parent, label, checked, tip) {
+    const row = el('label', 'dbg-check');
+    if (tip) row.title = tip;
+    const inp = el('input'); inp.type = 'checkbox'; inp.checked = !!checked;
+    row.append(inp, document.createTextNode(' ' + label));
+    parent.append(row);
+    return inp;
+  }
+  _select(parent, label, options, value, tip) {
+    const row = el('label', 'dbg-row');
+    if (tip) row.title = tip;
+    const sel = el('select');
+    for (const [val, text] of options) { const o = el('option', null, text); o.value = val; sel.append(o); }
+    sel.value = value;
+    row.append(el('span', null, label), sel);
+    parent.append(row);
+    return sel;
+  }
+
+  /** Refresh live values (called about 8 times a second while visible). */
+  updateLive(d) {
+    if (!this.visible) return;
+    const L = this.live, rod = d.drill.rod, sc = d.drill.scorer;
+    L.fps.textContent = d.fps.toFixed(0);
+    L.phys.textContent = d.physMs.toFixed(2);
+    L.ticks.textContent = String(d.drill.ticks);
+    L.ins.textContent = rod.insertion.toFixed(1);
+    L.roll.textContent = (rod.roll / DEG).toFixed(1);
+    L.lever.textContent = (rod.leverAngle / DEG).toFixed(1);
+    L.tip.textContent = `${rod.tipForce.toFixed(3)} / ${(rod.tipFrontal ?? 0).toFixed(3)}`;
+    L.push.textContent = rod.axialForce.toFixed(3);
+    L.slip.textContent = rod.slipping ? 'yes' : 'no';
+    const ru = d.rumble;
+    L.rumble.textContent = ru ? `${Math.round(ru.tip * 100)} / ${Math.round(ru.push * 100)} / ${Math.round(ru.hard * 100)} / ${Math.round((ru.bump || 0) * 100)} / ${Math.round((ru.pushBump || 0) * 100)} × ${ru.gate.toFixed(2)}` : '-';
+    L.blocked.textContent = String(rod.blockedNodes);
+    L.windup.textContent = (rod.windup() / DEG).toFixed(1);
+    L.hard.textContent = String(rod.stats.hardHits);
+    L.nan.textContent = String(rod.stats.nanResets);
+    L.lens.textContent = d.drill.lensMm.toFixed(1);
+    L.red.textContent = d.red.toFixed(2);
+    L.exp.textContent = d.exposure.toFixed(2);
+    L.branch.textContent = sc.live.branch || '-';
+    L.centring.textContent = sc.live.centring.toFixed(2);
+    L.gyro.textContent = d.gyro ? `${d.gyro.accWeight.toFixed(2)}, ${(d.gyro.pitch / DEG).toFixed(0)}°` : 'no controller';
+    L.seed.textContent = d.seed;
+  }
+}

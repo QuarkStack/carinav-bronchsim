@@ -1,0 +1,7 @@
+{
+ "note": "SHA-256 of the vendored three.js files (r187, unmodified). Regenerate only when three.js is updated on purpose.",
+ "files": {
+  "vendor/three.module.js": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+  "vendor/three.core.js": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578"
+ }
+}

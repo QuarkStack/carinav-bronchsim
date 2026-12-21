@@ -1,0 +1,4428 @@
+{
+ "schema": "bronch-sim.airway-tree/1",
+ "version": "0.3.0",
+ "built": "2026-12-16",
+ "preset": "reference",
+ "description": "Reference adult airway tree, trachea to the first subsegmental division, commonest branching pattern in each lobe. Lengths and diameters from published CT morphometry where per-branch adult data exist; directions, and lengths and trunk calibres no paper tabulates, from the published airway data of six healthy adults (Montesantos 2016); variants as patches with published frequencies.",
+ "frame": {
+  "axes": "LPS: +X patient left, +Y posterior, +Z superior",
+  "units": "mm, degrees",
+  "origin": "main carina at [0,0,0]"
+ },
+ "definitions": {
+  "length_mm": "centreline length between branch points (carina to carina)",
+  "diameter_mm": "lumen diameter (inner wall to inner wall)",
+  "direction_lps": "unit vector of the branch chord from its origin carina",
+  "branch_angle_deg": "angle between the parent axis and the branch axis",
+  "slot": "the scored segment (one of the 18 of Cold 2020) a branch belongs to; null for trunks above the segments. A branch keeps it when a variant moves or renames it",
+  "variant_groups": "exclusive: the options cover everyone and add to 100%, so one is drawn; feature: each option is present at its own rate, otherwise absent. requires / excludes: the group is drawn only with (or without) those variants",
+  "basis": {
+   "literature": "published per-branch or per-generation adult value",
+   "model": "derived from a published rule (named in the note)",
+   "estimate": "no source yet; placeholder"
+  }
+ },
+ "sources": {
+  "mi2015": {
+   "cite": "Mi W, Zhang C, Wang H, et al. Measurement and analysis of the tracheobronchial tree in Chinese population using computed tomography. PLoS One. 2015;10(4):e0123177.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4404098",
+   "n": "2107 adults (1143 M, 964 F), CT 1.5 mm MPR",
+   "checked": "full text (tables 2-3), 06/12/2026"
+  },
+  "ulusoy2016": {
+   "cite": "Ulusoy M, Uysal II, Kivrak AS, et al. Age and gender related changes in bronchial tree: a morphometric study with multidetector CT. Eur Rev Med Pharmacol Sci. 2016;20:3351-3357.",
+   "url": "https://www.europeanreview.org/wp/wp-content/uploads/3351-3357-Age-and-gender-related-changes-in-bronchial-tree-a-morphometric-study-with-multidedector-CT.pdf",
+   "n": "253 (ages 0-74); bronchial values are adult overall means; MDCT 3 mm + 3D",
+   "checked": "full text, 06/12/2026"
+  },
+  "coskun2023": {
+   "cite": "Coskun ZK, Atalar K, Akar B. Systematic literature study of trachea and bronchus morphology in children and adults. Folia Morphol. 2023;82(3):457-466.",
+   "url": "https://journals.viamedica.pl/folia_morphologica/article/download/FM.a2022.0073/68418",
+   "n": "review of 18 adult studies, 7148 adults",
+   "checked": "full text, 06/12/2026"
+  },
+  "montaudon2007": {
+   "cite": "Montaudon M, Desbarats P, Berger P, et al. Assessment of bronchial wall thickness and lumen diameter in human adults using multi-detector computed tomography: comparison with theoretical models. J Anat. 2007;211(5):579-588.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2375785",
+   "n": "10 healthy adults, 16-slice MDCT 1 mm",
+   "checked": "full text (generation table), 06/12/2026"
+  },
+  "sauret2002": {
+   "cite": "Sauret V, Halson PM, Brown IW, Fleming JS, Bailey AG. Study of the three-dimensional geometry of the central conducting airways in man using computed tomographic (CT) images. J Anat. 2002;200(2):123-134.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1570625",
+   "n": "1 cast + 1 volunteer",
+   "checked": "full text, 06/12/2026"
+  },
+  "montesantos2016": {
+   "cite": "Montesantos S, Katz I, Pichelin M, Caillibotte G. The creation and statistical evaluation of a deterministic model of the human bronchial tree from HRCT images. PLoS One. 2016;11(12):e0168026.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5157997",
+   "licence": "CC BY 4.0",
+   "n": "6 healthy men aged 20 to 31 (subjects H01 to H06 of the S1 data; P04 not used); supine HRCT, slow exhalation after a tidal breath, 0.5 mm slice separation",
+   "checked": "full text (results), 06/12/2026; S1 File (Model Morphology Data.zip) read 16/12/2026 with tools/montesantos_extract.py: segmented airways only, voxel spacing fitted per subject"
+  },
+  "nagashima2015": {
+   "cite": "Nagashima T, Shimizu K, Ohtaki Y, et al. An analysis of variations in the bronchovascular pattern of the right upper lobe using three-dimensional CT angiography and bronchography. Gen Thorac Cardiovasc Surg. 2015;63(6):354-360.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4454828",
+   "n": "263 patients, 214 with analysable bronchi",
+   "checked": "full text (table 1), 06/12/2026"
+  },
+  "nagashima2017": {
+   "cite": "Nagashima T, Shimizu K, Ohtaki Y, et al. Analysis of variation in bronchovascular pattern of the right middle and lower lobes of the lung using three-dimensional CT angiography and bronchography. Gen Thorac Cardiovasc Surg. 2017;65(6):343-349.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5437148",
+   "n": "270 patients",
+   "checked": "full text (supplementary table 5 as reported in text), 06/12/2026; BX7 text 14/12/2026 (when B7 is absent, S7 is supplied by an accessory bronchus from B8, B9 or B10; judged by the artery, from B10 in 10 of 15)"
+  },
+  "he2022": {
+   "cite": "He H, Wang F, Wang PY, et al. Anatomical analysis of variations in the bronchus pattern of the left upper lobe using three-dimensional computed tomography angiography and bronchography. Ann Transl Med. 2022;10(6):305.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9011284",
+   "n": "166 patients",
+   "checked": "full text (table 1), 06/12/2026; 14/12/2026: the trifurcated lingula is shown only in a figure, without naming its three branches"
+  },
+  "javed2023": {
+   "cite": "Javed S, Mei Y, Zhang Y, et al. Multi-slice computed tomographic analysis and identification of remarkable anatomical types of segmental bronchi in bilateral inferior lobes: based on extensive data. Quant Imaging Med Surg. 2023;13(12):7777-7788.",
+   "url": "https://qims.amegroups.org/article/view/118424/html",
+   "n": "10,000 CT (dual-source, 1 mm)",
+   "checked": "full text (tables 1-2), 06/12/2026"
+  },
+  "akdeniz2021": {
+   "cite": "Akdeniz A, Kara E. Determining tracheobronchial tree with anatomical dissection: 204 cases. Turk Thorac J. 2021;22(2):124-129.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8051302",
+   "n": "204 dissections",
+   "checked": "full text (tables 3-5), 06/12/2026"
+  },
+  "shaik2016": {
+   "cite": "Shaik Z, Ramulu VM, Hanimann KS. A study on anatomical dimensions of bronchial tree. Int J Res Med Sci. 2016;4(7):2761-2765.",
+   "url": "https://www.msjonline.org/index.php/ijrms/article/download/1002/966/3937",
+   "n": "20 cadaveric lungs",
+   "checked": "full text, 06/12/2026"
+  },
+  "litfl": {
+   "cite": "Life in the Fast Lane (LITFL). Bronchoscopic anatomy.",
+   "url": "https://litfl.com/bronchoscopic-anatomy/",
+   "n": "educational review",
+   "checked": "page text, 06/12/2026"
+  },
+  "nomenclature": {
+   "cite": "Segmental names follow Jackson CL, Huber JF. Dis Chest 1943;9:319-326 and Boyden EA. Segmental Anatomy of the Lungs (1955); subsegmental a/b/c letters follow the Japanese (Yamashita 1978) system as used in He 2022 and Nagashima 2015/2017.",
+   "url": "",
+   "n": "nomenclature",
+   "checked": "naming checked against He 2022 and Nagashima 2015/2017; the 1943/1955/1978 originals were not re-read this session"
+  },
+  "zhou2023": {
+   "cite": "Zhou D, Gao Y, Wang H, et al. Prevalence and anatomical characteristics of subsuperior segment in lung lower lobe. J Thorac Cardiovasc Surg. 2023;165(3):864-872.",
+   "url": "https://doi.org/10.1016/j.jtcvs.2022.04.006",
+   "n": "2194 CTs (6 centres, 0.6-1.2 mm, 3D reconstruction)",
+   "checked": "full text (tables 1-2), 06/12/2026"
+  },
+  "ghaye2001": {
+   "cite": "Ghaye B, Szapiro D, Fanchamps JM, Dondelinger RF. Congenital bronchial abnormalities revisited. RadioGraphics. 2001;21(1):105-119.",
+   "url": "https://doi.org/10.1148/radiographics.21.1.g01ja06105",
+   "n": "17,500 consecutive CTs (ACB); series of 35 tracheal bronchi",
+   "checked": "abstract and figure legends only (no full-text access), 06/12/2026"
+  },
+  "haskin1982": {
+   "cite": "Haskin PH, Goodman LR. Normal tracheal bifurcation angle: a reassessment. AJR Am J Roentgenol. 1982;139(5):879-882.",
+   "url": "https://doi.org/10.2214/ajr.139.5.879",
+   "n": "100 adults, upright PA inspiratory radiographs",
+   "checked": "full text (table 2), 06/12/2026"
+  },
+  "sheel2009": {
+   "cite": "Sheel AW, Guenette JA, Yuan R, Holy L, Mayo JR, McWilliams AM, Lam S, Coxson HO. Evidence for dysanapsis using computed tomographic imaging of the airways in older ex-smokers. J Appl Physiol. 2009;107(5):1622-1628.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2777797",
+   "n": "50 older ex-smokers (25 men, 25 women; mean age about 57; 46 to 52 pack-years); supine CT at full inspiration, 1 mm slices; lumen area by software at the midpoint between branch points",
+   "checked": "full text (table 3, lumen area of 30 airways in men and women), 14/12/2026"
+  },
+  "diaz2015": {
+   "cite": "Diaz AA, Rahaghi FN, Ross JC, et al. Understanding the contribution of native tracheobronchial structure to lung function: CT assessment of airway morphology in never smokers. Respir Res. 2015;16:23.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4335784",
+   "n": "108 never smokers (COPDGene)",
+   "checked": "full text, 14/12/2026: mean subsegmental to segmental lumen area ratio 0.56 (range 0.42 to 0.72)"
+  },
+  "ichinose2020": {
+   "cite": "Ichinose J, Matsuura Y, Nakao M, Mun M. Bilateral lung cancer resection with preservation of an accessory cardiac lobe. BMJ Case Rep. 2020;13(11):e239604.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7607584",
+   "n": "1 case",
+   "checked": "full text, 14/12/2026: accessory cardiac bronchus from the medial wall of the bronchus intermedius, inner diameter 7 mm, length 22 mm (accessory-lobed type)"
+  }
+ },
+ "branches": [
+  {
+   "id": "TR",
+   "name": "Trachea",
+   "parent": null,
+   "level": "trachea",
+   "lobe": null,
+   "side": "M",
+   "length_mm": {
+    "value": 104.9,
+    "basis": "literature",
+    "refs": [
+     "mi2015"
+    ],
+    "range": [
+     81.9,
+     133.7
+    ],
+    "sd": 13.4,
+    "note": "lower border of cricoid to carina; men 107.8 +/- 13.2, women 101.4 +/- 12.8. Pooled review mean 100.8 (Coskun 2023)."
+   },
+   "diameter_mm": {
+    "value": 17.0,
+    "basis": "literature",
+    "refs": [
+     "mi2015",
+     "montaudon2007"
+    ],
+    "note": "mid-trachea AP 17.1 +/- 3.0, transverse 16.1 +/- 2.5 (pooled, Mi 2015); men AP 19.0, transverse 17.1. Montaudon generation 0 lumen 18.5 +/- 1.6 (9 of 10 male).",
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway trachea)",
+      "lit_value": 18.18,
+      "diff_pct": 7,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.054,
+     0.408,
+     -0.911
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "runs inferiorly and posteriorly following the spine. mean chord direction in 6 healthy adults, RMS spread 4.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "cross_section": {
+    "shape": "D-shaped: C-shaped cartilage anteriorly and laterally, flat posterior membranous wall",
+    "ap_mm": 17.1,
+    "transverse_mm": 16.1,
+    "cartilage_rings": {
+     "value": [
+      16,
+      20
+     ],
+     "basis": "estimate",
+     "refs": [
+      "shaik2016"
+     ],
+     "note": "16 to 20 rings is the usual textbook figure (not re-checked this session); cadaveric study found 10 to 18, mean 12 (Shaik 2016)"
+    },
+    "shape_frequency": {
+     "value": {
+      "round": 68,
+      "oval": 13,
+      "rectangular": 11,
+      "horseshoe": 8
+     },
+     "basis": "literature",
+     "refs": [
+      "ulusoy2016"
+     ],
+     "note": "adult percentages"
+    }
+   },
+   "notes": "Posterior membranous wall shows longitudinal striations (\"racing stripes\"); it is the main orientation cue (LITFL).",
+   "slot": null
+  },
+  {
+   "id": "RMB",
+   "name": "Right main bronchus",
+   "parent": "TR",
+   "level": "main",
+   "lobe": null,
+   "side": "R",
+   "length_mm": {
+    "value": 24.7,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 4.8,
+    "note": "Mi 2015 gives 13.6 +/- 4.3 (to the RUL origin; definitions differ). LITFL: about 2 cm."
+   },
+   "diameter_mm": {
+    "value": 13.4,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 2.0,
+    "note": "Mi 2015: 13.2 to 13.3 pooled; men 14.1",
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway RMB)",
+      "lit_value": 14.67,
+      "diff_pct": 9,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.57,
+     0.093,
+     -0.817
+    ],
+    "basis": "literature",
+    "refs": [
+     "mi2015",
+     "montesantos2016"
+    ],
+    "note": "34.9 +/- 8.0 degrees from the tracheal axis in the coronal plane (Mi 2015; Ulusoy 34.5 +/- 8.1); AP tilt from the mean of six healthy adults (Montesantos 2016)"
+   },
+   "branch_angle_deg": {
+    "value": 34.9,
+    "basis": "literature",
+    "refs": [
+     "mi2015"
+    ],
+    "range": [
+     18.7,
+     51.8
+    ],
+    "sd": 8.0
+   },
+   "slot": null
+  },
+  {
+   "id": "RUL",
+   "name": "Right upper lobe bronchus",
+   "parent": "RMB",
+   "level": "lobar",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.5,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 2.8
+   },
+   "diameter_mm": {
+    "value": 10.0,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 2.2,
+    "note": "Mi 2015: 9.4 +/- 1.8",
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway RUL)",
+      "lit_value": 9.72,
+      "diff_pct": -3,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.954,
+     -0.076,
+     0.289
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "lateral and superior; the orifice lies on the lateral wall of the RMB. mean chord direction in 6 healthy adults, RMS spread 8.4 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "branch_angle_deg": {
+    "value": 60,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "note": "RMB-RUL angle 118 to 122 degrees, so the RUL leaves about 60 degrees off the RMB axis. Mi 2015 right upper bronchial angle 73.7 +/- 15.1 (different reference line)."
+   },
+   "slot": null
+  },
+  {
+   "id": "RB1",
+   "name": "Apical segmental bronchus (RB1)",
+   "parent": "RUL",
+   "level": "segmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.9,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.1,
+    "note": "mean chord from the parent's division to its own, in 6 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs"
+   },
+   "diameter_mm": {
+    "value": 5.71,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.54,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (25.6 mm2; men 28.1 +/- 13.2, women 23.1 +/- 13.9; airway RB1); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -12,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.382,
+     -0.105,
+     0.918
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs. mean chord direction in 6 healthy adults, RMS spread 17.4 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB1"
+  },
+  {
+   "id": "RB2",
+   "name": "Posterior segmental bronchus (RB2)",
+   "parent": "RUL",
+   "level": "segmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 14.0,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.0,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs"
+   },
+   "diameter_mm": {
+    "value": 5.46,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.96,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (23.4 mm2; men 26.9 +/- 8.6, women 19.9 +/- 6.2; airway RB2); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -8,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.841,
+     0.426,
+     0.333
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs. mean chord direction in 6 healthy adults, RMS spread 16.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB2"
+  },
+  {
+   "id": "RB3",
+   "name": "Anterior segmental bronchus (RB3)",
+   "parent": "RUL",
+   "level": "segmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.2,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.7,
+    "note": "mean chord from the parent's division to its own, in 6 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs"
+   },
+   "diameter_mm": {
+    "value": 6.0,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.0,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (28.3 mm2; men 31.7 +/- 10.0, women 24.9 +/- 7.4; airway RB3); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -17,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.625,
+     -0.76,
+     -0.178
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "the chord runs from the RUL division through any short RB1+2 or RB2+3 trunk, as the table's trifurcation needs. mean chord direction in 6 healthy adults, RMS spread 9.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB3"
+  },
+  {
+   "id": "BI",
+   "name": "Bronchus intermedius",
+   "parent": "RMB",
+   "level": "intermediate",
+   "lobe": null,
+   "side": "R",
+   "length_mm": {
+    "value": 24.1,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 5.9,
+    "note": "Mi 2015: 30.8 +/- 6.8"
+   },
+   "diameter_mm": {
+    "value": 12.0,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 1.7,
+    "note": "Mi 2015: 10.3 to 12.2",
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway BRONINT)",
+      "lit_value": 11.36,
+      "diff_pct": -5,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.422,
+     0.045,
+     -0.906
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 4.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "notes": "Anterior wall leads to the RML, posterior wall to the RLL; RB6 arises posteriorly (LITFL).",
+   "slot": null
+  },
+  {
+   "id": "RML",
+   "name": "Right middle lobe bronchus",
+   "parent": "BI",
+   "level": "lobar",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 9.5,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 3.2,
+    "checks": [
+     {
+      "source": "montesantos2016",
+      "what": "mean chord to the RB4/RB5 division in six healthy men",
+      "lit_value": 19.9,
+      "diff_pct": 109,
+      "flag": true
+     }
+    ]
+   },
+   "diameter_mm": {
+    "value": 5.4,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 1.2,
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway RB4+5)",
+      "lit_value": 6.37,
+      "diff_pct": 18,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.528,
+     -0.698,
+     -0.484
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "anterior, lateral and inferior (RML originates anteriorly, LITFL). mean chord direction in 6 healthy adults, RMS spread 8.4 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "branch_angle_deg": {
+    "value": 47.1,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 13.9,
+    "note": "angle between RML and RLL"
+   },
+   "slot": null
+  },
+  {
+   "id": "RB4",
+   "name": "Lateral segmental bronchus (RB4)",
+   "parent": "RML",
+   "level": "segmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 11.6,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.1,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 4.3,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.61,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (14.6 mm2; men 15.8 +/- 4.5, women 13.3 +/- 3.3; airway RB4); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 16,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.857,
+     -0.465,
+     -0.223
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 8.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB4"
+  },
+  {
+   "id": "RB5",
+   "name": "Medial segmental bronchus (RB5)",
+   "parent": "RML",
+   "level": "segmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 12.2,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.3,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 4.97,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.88,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (19.4 mm2; men 21.5 +/- 6.6, women 17.3 +/- 6.5; airway RB5); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 1,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.236,
+     -0.872,
+     -0.429
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 7.2 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB5"
+  },
+  {
+   "id": "RLL",
+   "name": "Right lower lobe bronchus (RC2 to the RB6 origin)",
+   "parent": "BI",
+   "level": "lobar",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 4.0,
+    "basis": "model",
+    "refs": [
+     "ulusoy2016",
+     "montesantos2016"
+    ],
+    "note": "Ulusoy RLL bronchus 11.3 +/- 4.3 split at the segment origin in the Montesantos 2016 proportions (5.7 : 10.6 mm)"
+   },
+   "diameter_mm": {
+    "value": 10.8,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.24,
+    "note": "mean lumen diameter in 6 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009); 13.0 mm capped at 0.9 x the parent (12.0 mm), since the measurement takes in the wide branch point. Ulusoy 2016 gives 6.4 +/- 1.6, which would make the RLL half the BI calibre (daughter/parent 0.53, outside 0.78 to 0.83 in Sauret 2002) and smaller than its own basal trunk",
+    "checks": [
+     {
+      "source": "ulusoy2016",
+      "what": "lumen diameter",
+      "lit_value": 6.4,
+      "diff_pct": 69,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.659,
+     0.428,
+     -0.618
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 12.0 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "RB6",
+   "name": "Superior segmental bronchus (RB6)",
+   "parent": "RLL",
+   "level": "segmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 9.8,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.4,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 6.13,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.68,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (29.6 mm2; men 27.6 +/- 9.1, women 31.5 +/- 20.8; airway RB6); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -18,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -40,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.615,
+     0.789,
+     -0.003
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "posterior. mean chord direction in 6 healthy adults, RMS spread 11.5 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB6"
+  },
+  {
+   "id": "RLL-BT",
+   "name": "Right basal trunk (RB6 origin to RB7 origin)",
+   "parent": "RLL",
+   "level": "trunk",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 7.3,
+    "basis": "model",
+    "refs": [
+     "ulusoy2016",
+     "montesantos2016"
+    ],
+    "note": "second part of Ulusoy RLL bronchus 11.3 +/- 4.3, Montesantos 2016 proportions"
+   },
+   "diameter_mm": {
+    "value": 9.0,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.79,
+    "note": "mean lumen diameter in 6 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009)"
+   },
+   "direction_lps": {
+    "value": [
+     -0.444,
+     0.062,
+     -0.894
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 5.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "RB7",
+   "name": "Medial basal segmental bronchus (RB7)",
+   "parent": "RLL-BT",
+   "level": "segmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 14.4,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.0,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 4.94,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.92,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (19.2 mm2; men 23.2 +/- 19.7, women 15.2 +/- 4.8; airway RB7); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 1,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -25,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.061,
+     -0.313,
+     -0.948
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "medial wall of the basal trunk, runs inferiorly. mean chord direction in 5 healthy adults, RMS spread 10.3 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H01 left out (55 degrees from the others)"
+   },
+   "slot": "RB7"
+  },
+  {
+   "id": "RB8-10",
+   "name": "Right basal trunk after RB7 (RB8 to RB10)",
+   "parent": "RLL-BT",
+   "level": "trunk",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 10.3,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.3,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 7.54,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.56,
+    "note": "mean lumen diameter in 5 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009)"
+   },
+   "direction_lps": {
+    "value": [
+     -0.629,
+     0.182,
+     -0.755
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 5 healthy adults, RMS spread 11.7 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "RB8",
+   "name": "Anterior basal segmental bronchus (RB8)",
+   "parent": "RB8-10",
+   "level": "segmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 17.0,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 5.1,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 4.89,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.74,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (18.8 mm2; men 19.6 +/- 5.4, women 18.0 +/- 5.8; airway RB8); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 2,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -25,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.811,
+     -0.241,
+     -0.534
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "anterolateral and inferior. mean chord direction in 6 healthy adults, RMS spread 9.5 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB8"
+  },
+  {
+   "id": "RB9+10",
+   "name": "Common trunk of RB9 and RB10",
+   "parent": "RB8-10",
+   "level": "trunk",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.7,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.0,
+    "note": "mean chord from the parent's division to its own, in 3 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); three of the six subjects have this trunk"
+   },
+   "diameter_mm": {
+    "value": 5.8,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 0.81,
+    "note": "mean lumen diameter in 3 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009)"
+   },
+   "direction_lps": {
+    "value": [
+     -0.394,
+     0.495,
+     -0.775
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 3 healthy adults, RMS spread 15.1 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "RB9",
+   "name": "Lateral basal segmental bronchus (RB9)",
+   "parent": "RB9+10",
+   "level": "segmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 16.5,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.8,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 4.77,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.79,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (17.9 mm2; men 20.3 +/- 6.3, women 15.5 +/- 4.3; airway RB9); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 5,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -23,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.501,
+     0.24,
+     -0.831
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 14.7 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H03 left out (51 degrees from the others), H01 left out (41 degrees from the others)"
+   },
+   "slot": "RB9"
+  },
+  {
+   "id": "RB10",
+   "name": "Posterior basal segmental bronchus (RB10)",
+   "parent": "RB9+10",
+   "level": "segmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.1,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 4.9,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 5.24,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.89,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (21.6 mm2; men 24.8 +/- 7.9, women 18.4 +/- 5.0; airway RB10); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -5,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -30,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     -0.134,
+     0.729,
+     -0.672
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "posterior and inferior. mean chord direction in 6 healthy adults, RMS spread 19.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "RB10"
+  },
+  {
+   "id": "LMB",
+   "name": "Left main bronchus",
+   "parent": "TR",
+   "level": "main",
+   "lobe": null,
+   "side": "L",
+   "length_mm": {
+    "value": 51.7,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 7.8,
+    "note": "Mi 2015: 48.3 +/- 6.5 (men 50.0)"
+   },
+   "diameter_mm": {
+    "value": 11.0,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 1.9,
+    "note": "Mi 2015: 10.9 to 12.3 pooled",
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway LMB)",
+      "lit_value": 11.98,
+      "diff_pct": 9,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.669,
+     0.141,
+     -0.73
+    ],
+    "basis": "literature",
+    "refs": [
+     "mi2015",
+     "montesantos2016"
+    ],
+    "note": "42.5 +/- 8.9 degrees from the tracheal axis (Mi 2015; Ulusoy 38.1 +/- 8.9); AP tilt from the mean of six healthy adults (Montesantos 2016)"
+   },
+   "branch_angle_deg": {
+    "value": 42.5,
+    "basis": "literature",
+    "refs": [
+     "mi2015"
+    ],
+    "range": [
+     23.7,
+     61.1
+    ],
+    "sd": 8.9
+   },
+   "slot": null
+  },
+  {
+   "id": "LUL",
+   "name": "Left upper lobe bronchus",
+   "parent": "LMB",
+   "level": "lobar",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.3,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 3.6
+   },
+   "diameter_mm": {
+    "value": 8.6,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 1.7,
+    "checks": [
+     {
+      "source": "sheel2009",
+      "what": "lumen diameter, circle of the mean area at mid-branch (airway LUL)",
+      "lit_value": 9.98,
+      "diff_pct": 16,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.911,
+     -0.381,
+     0.155
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "lateral and slightly anterior; entered by rotating about 90 degrees to the left (LITFL). mean chord direction in 5 healthy adults, RMS spread 7.2 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "branch_angle_deg": {
+    "value": 39,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "note": "LMB-LUL angle 140.6 to 142.2 degrees, so about 39 degrees off the LMB axis"
+   },
+   "slot": null
+  },
+  {
+   "id": "LUL-UD",
+   "name": "Upper division bronchus (LB1+2 and LB3)",
+   "parent": "LUL",
+   "level": "trunk",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.0,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.4,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 7.74,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.12,
+    "note": "mean lumen diameter in 5 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009); 7.75 mm capped at 0.9 x the parent (8.6 mm), since the measurement takes in the wide branch point"
+   },
+   "direction_lps": {
+    "value": [
+     0.542,
+     -0.122,
+     0.832
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 5 healthy adults, RMS spread 10.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "LB1+2",
+   "name": "Apicoposterior segmental bronchus (LB1+2)",
+   "parent": "LUL-UD",
+   "level": "segmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 9.7,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.9,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 5.8,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.84,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (26.5 mm2; men 29.8 +/- 7.0, women 23.1 +/- 6.8; airway LB1+2); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -14,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.16,
+     0.342,
+     0.926
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "superior; usually needs near-maximal up-flexion. mean chord direction in 5 healthy adults, RMS spread 9.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "LB1+2"
+  },
+  {
+   "id": "LB3",
+   "name": "Anterior segmental bronchus (LB3)",
+   "parent": "LUL-UD",
+   "level": "segmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 7.9,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.5,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 5.99,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.18,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (28.2 mm2; men 31.8 +/- 12.7, women 24.6 +/- 7.7; airway LB3); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -17,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.592,
+     -0.683,
+     0.427
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 5 healthy adults, RMS spread 10.2 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "LB3"
+  },
+  {
+   "id": "LING",
+   "name": "Lingular bronchus",
+   "parent": "LUL",
+   "level": "trunk",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 14.2,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.7,
+    "note": "mean chord from the parent's division to its own, in 5 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 6.52,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.2,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (33.4 mm2; men 39.9 +/- 13.3, women 26.9 +/- 6.5; airway LB4+5); SD from the pooled area SD"
+   },
+   "direction_lps": {
+    "value": [
+     0.716,
+     -0.472,
+     -0.514
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "anterior, lateral and inferior. mean chord direction in 5 healthy adults, RMS spread 4.8 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "LB4",
+   "name": "Superior lingular segmental bronchus (LB4)",
+   "parent": "LING",
+   "level": "segmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.3,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); only 1 of the Montesantos 2016 subjects end this branch at a measured division"
+   },
+   "diameter_mm": {
+    "value": 4.29,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.87,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (14.5 mm2; men 17.1 +/- 6.3, women 11.8 +/- 3.8; airway LB4); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 17,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.83,
+     -0.558,
+     -0.001
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 6.6 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H02 left out (57 degrees from the others)"
+   },
+   "slot": "LB4"
+  },
+  {
+   "id": "LB5",
+   "name": "Inferior lingular segmental bronchus (LB5)",
+   "parent": "LING",
+   "level": "segmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); only 2 of the Montesantos 2016 subjects end this branch at a measured division"
+   },
+   "diameter_mm": {
+    "value": 4.25,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.79,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (14.2 mm2; men 17.0 +/- 5.2, women 11.4 +/- 3.6; airway LB5); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": 18,
+      "flag": false
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.516,
+     -0.446,
+     -0.731
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 5 healthy adults, RMS spread 11.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "LB5"
+  },
+  {
+   "id": "LLL",
+   "name": "Left lower lobe bronchus (LC1 to the LB6 origin)",
+   "parent": "LMB",
+   "level": "lobar",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 8.6,
+    "basis": "model",
+    "refs": [
+     "ulusoy2016",
+     "montesantos2016"
+    ],
+    "note": "Ulusoy LLL bronchus 18.7 +/- 6.8 split at the segment origin in the Montesantos 2016 proportions (13.8 : 16.3 mm)"
+   },
+   "diameter_mm": {
+    "value": 7.7,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 1.8
+   },
+   "direction_lps": {
+    "value": [
+     0.472,
+     0.456,
+     -0.754
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 6 healthy adults, RMS spread 6.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "branch_angle_deg": {
+    "value": 58.7,
+    "basis": "literature",
+    "refs": [
+     "ulusoy2016"
+    ],
+    "sd": 16.7,
+    "note": "angle between LUL and LLL"
+   },
+   "slot": null
+  },
+  {
+   "id": "LB6",
+   "name": "Superior segmental bronchus (LB6)",
+   "parent": "LLL",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 8.4,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 2.2,
+    "note": "mean chord from the parent's division to its own, in 6 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 6.07,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.97,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (29.0 mm2; men 31.3 +/- 9.2, women 26.6 +/- 8.6; airway LB6); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -18,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -39,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.284,
+     0.957,
+     -0.05
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "posterior. mean chord direction in 6 healthy adults, RMS spread 11.2 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": "LB6"
+  },
+  {
+   "id": "LLL-BT",
+   "name": "Left basal trunk",
+   "parent": "LLL",
+   "level": "trunk",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.1,
+    "basis": "model",
+    "refs": [
+     "ulusoy2016",
+     "montesantos2016"
+    ],
+    "note": "second part of Ulusoy LLL bronchus 18.7 +/- 6.8, Montesantos 2016 proportions"
+   },
+   "diameter_mm": {
+    "value": 6.93,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.26,
+    "note": "mean lumen diameter in 5 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009); 7.85 mm capped at 0.9 x the parent (7.7 mm), since the measurement takes in the wide branch point"
+   },
+   "direction_lps": {
+    "value": [
+     0.562,
+     0.007,
+     -0.827
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 5 healthy adults, RMS spread 4.5 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "LB7+8",
+   "name": "Anteromedial basal trunk (LB7+8)",
+   "parent": "LLL-BT",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 16.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); only 2 of the Montesantos 2016 subjects end this branch at a measured division"
+   },
+   "diameter_mm": {
+    "value": 5.46,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.95,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (23.5 mm2; men 25.1 +/- 10.1, women 21.8 +/- 5.0; airway LB8; the VIDA software names the left anteromedial basal bronchus LB8); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -8,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -32,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.625,
+     -0.419,
+     -0.658
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 14.9 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H06 left out (75 degrees from the others)"
+   },
+   "notes": "Common LB7+8 trunk in 96.4% (Javed 2023, n = 10,000).",
+   "slot": "LB7+8"
+  },
+  {
+   "id": "LB9+10",
+   "name": "Common trunk of LB9 and LB10",
+   "parent": "LLL-BT",
+   "level": "trunk",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.3,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 3.0,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 6.24,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 1.6,
+    "note": "mean lumen diameter in 4 healthy men (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways; VIDA software, as Sheel 2009); 6.96 mm capped at 0.9 x the parent (6.93 mm), since the measurement takes in the wide branch point"
+   },
+   "direction_lps": {
+    "value": [
+     0.383,
+     0.391,
+     -0.837
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 10.3 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "slot": null
+  },
+  {
+   "id": "LB9",
+   "name": "Lateral basal segmental bronchus (LB9)",
+   "parent": "LB9+10",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 14.3,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 6.6,
+    "note": "mean chord from the parent's division to its own, in 4 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 5.17,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 1.35,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (21.0 mm2; men 21.6 +/- 6.1, women 20.4 +/- 14.2; airway LB9); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -3,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -29,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.624,
+     0.155,
+     -0.766
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 12.3 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H01 left out (44 degrees from the others)"
+   },
+   "slot": "LB9"
+  },
+  {
+   "id": "LB10",
+   "name": "Posterior basal segmental bronchus (LB10)",
+   "parent": "LB9+10",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.2,
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "sd": 5.8,
+    "note": "mean chord from the parent's division to its own, in 3 healthy adults (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways)"
+   },
+   "diameter_mm": {
+    "value": 5.39,
+    "basis": "literature",
+    "refs": [
+     "sheel2009"
+    ],
+    "sd": 0.65,
+    "note": "diameter of a circle with the mean lumen area at mid-branch, men and women pooled (22.9 mm2; men 24.8 +/- 5.8, women 20.9 +/- 4.5; airway LB10); SD from the pooled area SD",
+    "checks": [
+     {
+      "source": "montaudon2007",
+      "what": "Weibel generation 4 lumen diameter (segmental bronchi pooled, 5.0 +/- 0.6)",
+      "lit_value": 5.0,
+      "diff_pct": -7,
+      "flag": false
+     },
+     {
+      "source": "zhou2023",
+      "what": "lower-lobe segmental bronchi pooled, software mean along the bronchus (3.69 +/- 0.68)",
+      "lit_value": 3.69,
+      "diff_pct": -32,
+      "flag": true
+     }
+    ]
+   },
+   "direction_lps": {
+    "value": [
+     0.124,
+     0.525,
+     -0.842
+    ],
+    "basis": "literature",
+    "refs": [
+     "montesantos2016"
+    ],
+    "note": "mean chord direction in 4 healthy adults, RMS spread 11.3 degrees (Montesantos 2016 open data: six healthy men, supine HRCT, segmented airways); H06 left out (60 degrees from the others)"
+   },
+   "slot": "LB10"
+  },
+  {
+   "id": "RB1a",
+   "name": "RB1a apical",
+   "parent": "RB1",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.27,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.71 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.276,
+     0.076,
+     0.958
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB1"
+  },
+  {
+   "id": "RB1b",
+   "name": "RB1b anterior",
+   "parent": "RB1",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.27,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.71 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.267,
+     -0.72,
+     0.641
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB1"
+  },
+  {
+   "id": "RB2a",
+   "name": "RB2a posterior",
+   "parent": "RB2",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.7,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.09,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.46 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.39,
+     0.908,
+     0.154
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"posterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB2"
+  },
+  {
+   "id": "RB2b",
+   "name": "RB2b lateral (horizontal)",
+   "parent": "RB2",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.7,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.09,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.46 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.992,
+     -0.1,
+     -0.078
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB2"
+  },
+  {
+   "id": "RB3a",
+   "name": "RB3a lateral",
+   "parent": "RB3",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.49,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.0 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.981,
+     -0.191,
+     -0.045
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB3"
+  },
+  {
+   "id": "RB3b",
+   "name": "RB3b anterior",
+   "parent": "RB3",
+   "level": "subsegmental",
+   "lobe": "RUL",
+   "side": "R",
+   "length_mm": {
+    "value": 13.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.49,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.0 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.009,
+     -1.0,
+     -0.003
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB3"
+  },
+  {
+   "id": "RB4a",
+   "name": "RB4a lateral",
+   "parent": "RB4",
+   "level": "subsegmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 10.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.22,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.3 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.988,
+     0.14,
+     0.067
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB4"
+  },
+  {
+   "id": "RB4b",
+   "name": "RB4b anterior",
+   "parent": "RB4",
+   "level": "subsegmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 10.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.22,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.3 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.367,
+     -0.925,
+     -0.096
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB4"
+  },
+  {
+   "id": "RB5a",
+   "name": "RB5a superior",
+   "parent": "RB5",
+   "level": "subsegmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 11.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.72,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.97 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.253,
+     -0.934,
+     0.252
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB5"
+  },
+  {
+   "id": "RB5b",
+   "name": "RB5b inferior",
+   "parent": "RB5",
+   "level": "subsegmental",
+   "lobe": "RML",
+   "side": "R",
+   "length_mm": {
+    "value": 11.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.72,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.97 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.109,
+     -0.402,
+     -0.909
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"inferior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB5"
+  },
+  {
+   "id": "RB6a+b",
+   "name": "RB6a+b superior and lateral",
+   "parent": "RB6",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 14.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.59,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.13 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.785,
+     0.361,
+     0.503
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002). a posterolateral (a+b) and a posteromedial (c) branch"
+   },
+   "slot": "RB6"
+  },
+  {
+   "id": "RB6c",
+   "name": "RB6c medial",
+   "parent": "RB6",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 14.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.59,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.13 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.036,
+     0.999,
+     -0.004
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"medial\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB6"
+  },
+  {
+   "id": "RB7a",
+   "name": "RB7a anterior",
+   "parent": "RB7",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.7,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.94 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.034,
+     -0.85,
+     -0.525
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB7"
+  },
+  {
+   "id": "RB7b",
+   "name": "RB7b medial",
+   "parent": "RB7",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.7,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.94 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.688,
+     -0.227,
+     -0.689
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"medial\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB7"
+  },
+  {
+   "id": "RB8a",
+   "name": "RB8a lateral",
+   "parent": "RB8",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.3,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.66,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.89 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.997,
+     0.03,
+     0.066
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB8"
+  },
+  {
+   "id": "RB8b",
+   "name": "RB8b basal",
+   "parent": "RB8",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.3,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.66,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.89 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.292,
+     -0.087,
+     -0.952
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"basal\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB8"
+  },
+  {
+   "id": "RB9a",
+   "name": "RB9a lateral",
+   "parent": "RB9",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.1,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.57,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.77 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.94,
+     0.095,
+     -0.327
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB9"
+  },
+  {
+   "id": "RB9b",
+   "name": "RB9b basal",
+   "parent": "RB9",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 11.1,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.57,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.77 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.098,
+     -0.047,
+     -0.994
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"basal\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB9"
+  },
+  {
+   "id": "RB10a",
+   "name": "RB10a posterior",
+   "parent": "RB10",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.92,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.24 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.011,
+     0.998,
+     -0.055
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"posterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB10"
+  },
+  {
+   "id": "RB10b",
+   "name": "RB10b lateral",
+   "parent": "RB10",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.92,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.24 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.74,
+     0.495,
+     -0.456
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB10"
+  },
+  {
+   "id": "RB10c",
+   "name": "RB10c medial",
+   "parent": "RB10",
+   "level": "subsegmental",
+   "lobe": "RLL",
+   "side": "R",
+   "length_mm": {
+    "value": 12.2,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.92,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.24 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.534,
+     0.621,
+     -0.573
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"medial\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "RB10"
+  },
+  {
+   "id": "LB1+2a+b",
+   "name": "LB1+2a+b apical and posterior",
+   "parent": "LB1+2",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.34,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.8 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.086,
+     0.843,
+     0.531
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior posterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002). B1+2a+b with B1+2c is the usual first division (93.98%, He 2022)"
+   },
+   "slot": "LB1+2"
+  },
+  {
+   "id": "LB1+2c",
+   "name": "LB1+2c lateral (horizontal)",
+   "parent": "LB1+2",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.34,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.8 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.9,
+     0.151,
+     0.408
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 55 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB1+2"
+  },
+  {
+   "id": "LB3a",
+   "name": "LB3a lateral",
+   "parent": "LB3",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.48,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.99 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.972,
+     -0.201,
+     0.125
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB3"
+  },
+  {
+   "id": "LB3b+c",
+   "name": "LB3b+c anterior and superior",
+   "parent": "LB3",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 13.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.48,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.99 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.029,
+     -0.701,
+     0.713
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior superior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002). B3a with B3b+c in 83.13% (He 2022)"
+   },
+   "slot": "LB3"
+  },
+  {
+   "id": "LB4a",
+   "name": "LB4a lateral",
+   "parent": "LB4",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.21,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.29 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.994,
+     0.106,
+     0.0
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB4"
+  },
+  {
+   "id": "LB4b",
+   "name": "LB4b anterior",
+   "parent": "LB4",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 10.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.21,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.29 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.277,
+     -0.961,
+     -0.0
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"anterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB4"
+  },
+  {
+   "id": "LB5a",
+   "name": "LB5a superior",
+   "parent": "LB5",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 9.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.18,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.25 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.751,
+     -0.649,
+     -0.122
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB5"
+  },
+  {
+   "id": "LB5b",
+   "name": "LB5b inferior",
+   "parent": "LB5",
+   "level": "subsegmental",
+   "lobe": "LUL",
+   "side": "L",
+   "length_mm": {
+    "value": 9.9,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.18,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (4.25 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.04,
+     -0.034,
+     -0.999
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"inferior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB5"
+  },
+  {
+   "id": "LB6a",
+   "name": "LB6a superior",
+   "parent": "LB6",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 14.1,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.54,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.07 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.227,
+     0.764,
+     0.604
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"superior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB6"
+  },
+  {
+   "id": "LB6b+c",
+   "name": "LB6b+c lateral and medial",
+   "parent": "LB6",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 14.1,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.54,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (6.07 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.239,
+     0.805,
+     -0.543
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 30 degrees toward \"inferior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002). the b and c branches lie on either side of it, so it carries on inferiorly"
+   },
+   "slot": "LB6"
+  },
+  {
+   "id": "LB7",
+   "name": "LB7 medial basal (from LB7+8)",
+   "parent": "LB7+8",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.7,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.09,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.46 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     -0.023,
+     -0.537,
+     -0.843
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"medial\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB7+8"
+  },
+  {
+   "id": "LB8",
+   "name": "LB8 anterior basal (from LB7+8)",
+   "parent": "LB7+8",
+   "level": "segmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.7,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.09,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.46 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.981,
+     -0.105,
+     -0.165
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB7+8"
+  },
+  {
+   "id": "LB9a",
+   "name": "LB9a lateral",
+   "parent": "LB9",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.87,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.17 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.98,
+     0.039,
+     -0.194
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"lateral\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB9"
+  },
+  {
+   "id": "LB9b",
+   "name": "LB9b basal",
+   "parent": "LB9",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.0,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 3.87,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.17 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"basal\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB9"
+  },
+  {
+   "id": "LB10a",
+   "name": "LB10a posterior",
+   "parent": "LB10",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.03,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.39 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.046,
+     0.949,
+     -0.311
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 40 degrees toward \"posterior\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002)"
+   },
+   "slot": "LB10"
+  },
+  {
+   "id": "LB10b+c",
+   "name": "LB10b+c lateral and medial",
+   "parent": "LB10",
+   "level": "subsegmental",
+   "lobe": "LLL",
+   "side": "L",
+   "length_mm": {
+    "value": 12.5,
+    "basis": "model",
+    "refs": [
+     "sauret2002",
+     "montesantos2016"
+    ],
+    "note": "length = 3.1 x diameter (length/diameter ratio 3.09 to 3.14, Sauret 2002; 3.25 +/- 0.52, Montesantos 2016); no per-branch published length at this level"
+   },
+   "diameter_mm": {
+    "value": 4.03,
+    "basis": "model",
+    "refs": [
+     "diaz2015",
+     "sheel2009"
+    ],
+    "note": "0.748 x the parent bronchus (5.39 mm): mean subsegmental to segmental lumen area ratio 0.56, range 0.42 to 0.72 (Diaz 2015). Montaudon 2007 generation 5: 3.6 +/- 0.5 mm."
+   },
+   "direction_lps": {
+    "value": [
+     0.011,
+     0.045,
+     -0.999
+    ],
+    "basis": "model",
+    "refs": [
+     "nomenclature",
+     "sauret2002"
+    ],
+    "note": "parent direction turned 30 degrees toward \"basal\" (named direction of the subsegment; mean branching angle 39 to 43 degrees, Sauret 2002). the b and c branches lie on either side of it"
+   },
+   "slot": "LB10"
+  }
+ ],
+ "carinae": [
+  {
+   "id": "main",
+   "name": "Main carina",
+   "parent": "TR",
+   "children": [
+    "RMB",
+    "LMB"
+   ],
+   "ref": "litfl",
+   "note": "sharp keel; subcarinal angle 75 to 80 degrees (Mi 2015, supine CT); interbronchial angle 59.6 +/- 9.7 degrees, range 35 to 87.5, on upright PA radiographs (Haskin 1982, n = 100, no relation to age or sex)",
+   "interbronchial_deg": {
+    "value": 77.4,
+    "basis": "literature",
+    "refs": [
+     "mi2015"
+    ],
+    "note": "sum of the RMB (34.9) and LMB (42.5) coronal angles to the tracheal axis",
+    "checks": [
+     {
+      "source": "haskin1982",
+      "what": "interbronchial angle, upright PA radiographs",
+      "lit_value": 59.6,
+      "diff_pct": -23,
+      "flag": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "RC1",
+   "name": "Right carina 1 (RUL / BI)",
+   "parent": "RMB",
+   "children": [
+    "RUL",
+    "BI"
+   ],
+   "ref": "litfl"
+  },
+  {
+   "id": "RC2",
+   "name": "Right carina 2 (RML / RLL)",
+   "parent": "BI",
+   "children": [
+    "RML",
+    "RLL"
+   ],
+   "ref": "litfl"
+  },
+  {
+   "id": "LC1",
+   "name": "Left carina 1 (LUL / LLL)",
+   "parent": "LMB",
+   "children": [
+    "LUL",
+    "LLL"
+   ],
+   "ref": "litfl"
+  },
+  {
+   "id": "LC2",
+   "name": "Left carina 2 (upper division / lingula)",
+   "parent": "LUL",
+   "children": [
+    "LUL-UD",
+    "LING"
+   ],
+   "ref": "litfl"
+  }
+ ],
+ "variant_groups": [
+  {
+   "id": "rul.pattern",
+   "label": "Right upper lobe branching",
+   "kind": "exclusive",
+   "total_percent": 100.0
+  },
+  {
+   "id": "trachea.bronchus",
+   "label": "Tracheal bronchus",
+   "kind": "feature",
+   "total_percent": 0.84
+  },
+  {
+   "id": "rml.pattern",
+   "label": "Right middle lobe branching",
+   "kind": "exclusive",
+   "total_percent": 100
+  },
+  {
+   "id": "rll.b6",
+   "label": "Right superior segmental bronchus as two stems",
+   "kind": "feature",
+   "total_percent": 2.2
+  },
+  {
+   "id": "rll.basal",
+   "label": "Right basal branching",
+   "kind": "exclusive",
+   "total_percent": 100.0
+  },
+  {
+   "id": "rll.b7",
+   "label": "Right medial basal bronchus absent",
+   "kind": "feature",
+   "excludes": [
+    "rll.basal_type3"
+   ],
+   "note": "never drawn with an RB7+8 common trunk",
+   "total_percent": 5.6
+  },
+  {
+   "id": "rll.subsuperior",
+   "label": "Right subsuperior bronchus",
+   "kind": "feature",
+   "total_percent": 18.82
+  },
+  {
+   "id": "lul.pattern",
+   "label": "Left upper lobe branching",
+   "kind": "exclusive",
+   "total_percent": 100.0
+  },
+  {
+   "id": "lul.upper_division",
+   "label": "Left upper division branching",
+   "kind": "exclusive",
+   "requires": [
+    "lul.bifurcation"
+   ],
+   "note": "only when the left upper lobe bronchus divides into an upper division and the lingula; frequencies are of the 164 with an upper division",
+   "total_percent": 100.01
+  },
+  {
+   "id": "lul.lingula",
+   "label": "Lingular branching",
+   "kind": "exclusive",
+   "total_percent": 99.99
+  },
+  {
+   "id": "lll.basal",
+   "label": "Left basal branching",
+   "kind": "exclusive",
+   "total_percent": 100.0
+  },
+  {
+   "id": "lll.subsuperior",
+   "label": "Left subsuperior bronchus",
+   "kind": "feature",
+   "total_percent": 15.81
+  },
+  {
+   "id": "bi.acb",
+   "label": "Accessory cardiac bronchus",
+   "kind": "feature",
+   "total_percent": 0.08
+  }
+ ],
+ "variants": [
+  {
+   "id": "rul.trifurcation",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "RB1, RB2, RB3 trifurcation",
+   "default": true,
+   "frequency": {
+    "percent": 54.2,
+    "source": "nagashima2015",
+    "n": 116,
+    "of": 214,
+    "note": "44.1% of all 263"
+   },
+   "patch": []
+  },
+  {
+   "id": "rul.b1+2_b3",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "RB1+2 common trunk and RB3",
+   "frequency": {
+    "percent": 17.8,
+    "source": "nagashima2015",
+    "n": 38,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "insert_trunk",
+     "id": "RB1+2",
+     "parent": "RUL",
+     "children": [
+      "RB1",
+      "RB2"
+     ],
+     "length_mm": 5.6,
+     "diameter_mm": 7.9,
+     "basis": "model",
+     "note": "length: the RB1+2 trunk in 4 of the six Montesantos 2016 subjects (5.6 +/- 3.4 mm); diameter from the daughters' lumen area, at most 0.9 x the RUL"
+    }
+   ]
+  },
+  {
+   "id": "rul.b1+3_b2",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "RB1+3 common trunk and RB2",
+   "frequency": {
+    "percent": 10.7,
+    "source": "nagashima2015",
+    "n": 23,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "insert_trunk",
+     "id": "RB1+3",
+     "parent": "RUL",
+     "children": [
+      "RB1",
+      "RB3"
+     ],
+     "length_mm": 5.6,
+     "diameter_mm": 8.28,
+     "basis": "model",
+     "note": "length: the RB1+2 trunk in 4 of the six Montesantos 2016 subjects (5.6 +/- 3.4 mm); diameter from the daughters' lumen area, at most 0.9 x the RUL"
+    }
+   ]
+  },
+  {
+   "id": "rul.b2+3_b1",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "RB1 and RB2+3 common trunk",
+   "frequency": {
+    "percent": 7.5,
+    "source": "nagashima2015",
+    "n": 16,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "insert_trunk",
+     "id": "RB2+3",
+     "parent": "RUL",
+     "children": [
+      "RB2",
+      "RB3"
+     ],
+     "length_mm": 5.6,
+     "diameter_mm": 8.11,
+     "basis": "model",
+     "note": "length: the RB1+2 trunk in 4 of the six Montesantos 2016 subjects (5.6 +/- 3.4 mm); diameter from the daughters' lumen area, at most 0.9 x the RUL"
+    }
+   ]
+  },
+  {
+   "id": "rul.defective_b1",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "Defective RB1 (S1 supplied by BX1a from RB2 and BX1b from RB3)",
+   "frequency": {
+    "percent": 6.1,
+    "source": "nagashima2015",
+    "n": 13,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB1"
+    },
+    {
+     "op": "reparent",
+     "id": "RB1a",
+     "parent": "RB2",
+     "rename": "BX1a"
+    },
+    {
+     "op": "reparent",
+     "id": "RB1b",
+     "parent": "RB3",
+     "rename": "BX1b"
+    }
+   ]
+  },
+  {
+   "id": "rul.defective_b2",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "Defective RB2 (S2 supplied by BX2a from RB1 and BX2b from RB3)",
+   "frequency": {
+    "percent": 2.8,
+    "source": "nagashima2015",
+    "n": 6,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB2"
+    },
+    {
+     "op": "reparent",
+     "id": "RB2a",
+     "parent": "RB1",
+     "rename": "BX2a"
+    },
+    {
+     "op": "reparent",
+     "id": "RB2b",
+     "parent": "RB3",
+     "rename": "BX2b"
+    }
+   ]
+  },
+  {
+   "id": "rul.quadrivial",
+   "group": "rul.pattern",
+   "region": "RUL",
+   "label": "Quadrivial: RB1a, RB1b, RB2, RB3 arise together",
+   "frequency": {
+    "percent": 0.9,
+    "source": "nagashima2015",
+    "n": 2,
+    "of": 214
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB1"
+    },
+    {
+     "op": "reparent",
+     "id": "RB1a",
+     "parent": "RUL"
+    },
+    {
+     "op": "reparent",
+     "id": "RB1b",
+     "parent": "RUL"
+    }
+   ]
+  },
+  {
+   "id": "trachea.tracheal_bronchus",
+   "group": "trachea.bronchus",
+   "region": "trachea",
+   "label": "Tracheal bronchus (RUL or its apical branch arises from the right tracheal wall)",
+   "frequency": {
+    "percent": 0.84,
+    "source": "mi2015",
+    "of": 2107,
+    "note": "RUL take-off from the trachea 8.4 per 1000. Ghaye 2001 (series of 35 tracheal bronchi): 8 arose from the trachea, 3 from the carina and 24 from the main bronchi; 27 were displaced (a normal branch in an abnormal place) and 8 supernumerary"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "RUL",
+     "parent": "TR",
+     "at_mm_above_carina": 15,
+     "note": "displaced form; supernumerary form adds an extra apical branch instead"
+    }
+   ]
+  },
+  {
+   "id": "rml.single_stem",
+   "group": "rml.pattern",
+   "region": "RML",
+   "label": "RB4 and RB5 from a single RML stem",
+   "default": true,
+   "frequency": {
+    "percent": 100,
+    "source": "nagashima2017",
+    "n": 270,
+    "of": 270,
+    "note": "no variation in this series; Akdeniz 2021 (dissection) reports three RML segments in 14.2%"
+   },
+   "patch": []
+  },
+  {
+   "id": "rll.b6_two_stems",
+   "group": "rll.b6",
+   "region": "RLL",
+   "label": "RB6 arises as two stems",
+   "frequency": {
+    "percent": 2.2,
+    "source": "nagashima2017",
+    "n": 6,
+    "of": 270
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB6"
+    },
+    {
+     "op": "reparent",
+     "id": "RB6a+b",
+     "parent": "RLL"
+    },
+    {
+     "op": "reparent",
+     "id": "RB6c",
+     "parent": "RLL"
+    }
+   ]
+  },
+  {
+   "id": "rll.basal_type1",
+   "group": "rll.basal",
+   "region": "RLL",
+   "label": "RB7, RB8, RB9+10",
+   "default": true,
+   "frequency": {
+    "percent": 71.44,
+    "source": "javed2023",
+    "n": 7144,
+    "of": 10000,
+    "note": "Nagashima 2017: B8 and B9+B10 in 80.4%"
+   },
+   "patch": []
+  },
+  {
+   "id": "rll.basal_type2",
+   "group": "rll.basal",
+   "region": "RLL",
+   "label": "RB7, RB8+9, RB10",
+   "frequency": {
+    "percent": 16.06,
+    "source": "javed2023",
+    "n": 1606,
+    "of": 10000,
+    "note": "Nagashima 2017: B8+B9 and B10 in 15.2%"
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB9+10"
+    },
+    {
+     "op": "insert_trunk",
+     "id": "RB8+9",
+     "parent": "RB8-10",
+     "children": [
+      "RB8",
+      "RB9"
+     ],
+     "length_mm": 7.4,
+     "diameter_mm": 6.79,
+     "basis": "literature",
+     "note": "the RB8+9 trunk in 3 of the six Montesantos 2016 subjects: 7.4 +/- 2.5 mm long, lumen at most 0.9 x the trunk above"
+    },
+    {
+     "op": "reparent",
+     "id": "RB10",
+     "parent": "RB8-10"
+    }
+   ]
+  },
+  {
+   "id": "rll.basal_type3",
+   "group": "rll.basal",
+   "region": "RLL",
+   "label": "RB7+8, RB9+10",
+   "frequency": {
+    "percent": 7.4,
+    "source": "javed2023",
+    "n": 740,
+    "of": 10000
+   },
+   "patch": [
+    {
+     "op": "insert_trunk",
+     "id": "RB7+8",
+     "parent": "RLL-BT",
+     "children": [
+      "RB7",
+      "RB8"
+     ],
+     "length_mm": 6,
+     "diameter_mm": 6.95,
+     "basis": "model",
+     "note": "length estimated; diameter from the lumen area of RB7 and RB8, at most 0.9 x the basal trunk"
+    }
+   ]
+  },
+  {
+   "id": "rll.basal_type4",
+   "group": "rll.basal",
+   "region": "RLL",
+   "label": "RB7, RB8+9+10 (basal trifurcation after RB7)",
+   "frequency": {
+    "percent": 5.1,
+    "source": "javed2023",
+    "n": 510,
+    "of": 10000
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB9+10"
+    },
+    {
+     "op": "reparent",
+     "id": "RB9",
+     "parent": "RB8-10"
+    },
+    {
+     "op": "reparent",
+     "id": "RB10",
+     "parent": "RB8-10"
+    }
+   ]
+  },
+  {
+   "id": "rll.b7_absent",
+   "group": "rll.b7",
+   "region": "RLL",
+   "label": "RB7 absent: an accessory BX7 from RB10 supplies the medial basal segment",
+   "frequency": {
+    "percent": 5.6,
+    "source": "nagashima2017",
+    "n": 15,
+    "of": 270,
+    "note": "S7 supplied by an accessory bronchus from B8, B9 or B10; judged by the artery, from B10 in 10 of 15, so RB10 is used"
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "RB7",
+     "with_children": true
+    },
+    {
+     "op": "add",
+     "branch": {
+      "id": "BX7",
+      "name": "Accessory medial basal bronchus (BX7)",
+      "parent": "RB10",
+      "level": "subsegmental",
+      "slot": "RB7",
+      "direction_hint": "medial and anterior",
+      "length_mm": 12.2,
+      "diameter_mm": 3.92,
+      "basis": "model",
+      "refs": [
+       "nagashima2017",
+       "diaz2015",
+       "sauret2002"
+      ],
+      "note": "subsegment-sized branch of RB10 (0.75 x RB10; length 3.1 x diameter); counts as the RB7 segment for scoring"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rll.subsuperior",
+   "group": "rll.subsuperior",
+   "region": "RLL",
+   "label": "Subsuperior bronchus (B*) present",
+   "frequency": {
+    "percent": 18.82,
+    "source": "zhou2023",
+    "n": 413,
+    "of": 2194,
+    "note": "Nagashima 2017: 20.4% (55/270). Origin: between the first and second branches of the basal trunk after RB7 62.7%, between RB7 and that first branch 23.3%, between RB6 and RB7 14.0%. Points posterolaterally"
+   },
+   "patch": [
+    {
+     "op": "add",
+     "branch": {
+      "id": "RB*",
+      "name": "Subsuperior bronchus (B*)",
+      "parent": [
+       "RB9+10",
+       "RB8-10"
+      ],
+      "level": "segmental",
+      "direction_hint": "posterior and lateral, below RB6",
+      "length_mm": 7.8,
+      "diameter_mm": 2.53,
+      "basis": "literature",
+      "refs": [
+       "zhou2023",
+       "sauret2002"
+      ],
+      "note": "diameter 2.53 +/- 0.61 mm (Zhou 2023); length by the 3.1 x diameter rule; commonest origin (type III) used, or the basal trunk after RB7 where there is no RB9+10 trunk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lul.bifurcation",
+   "group": "lul.pattern",
+   "region": "LUL",
+   "label": "Upper division and lingula",
+   "default": true,
+   "frequency": {
+    "percent": 98.8,
+    "source": "he2022",
+    "n": 164,
+    "of": 166
+   },
+   "patch": []
+  },
+  {
+   "id": "lul.b1+2_b3+4+5",
+   "group": "lul.pattern",
+   "region": "LUL",
+   "label": "LB1+2 and a common LB3+lingula trunk",
+   "frequency": {
+    "percent": 0.6,
+    "source": "he2022",
+    "n": 1,
+    "of": 166
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB1+2",
+     "parent": "LUL"
+    },
+    {
+     "op": "reparent",
+     "id": "LB3",
+     "parent": "LING"
+    },
+    {
+     "op": "remove",
+     "id": "LUL-UD"
+    }
+   ]
+  },
+  {
+   "id": "lul.trifurcation",
+   "group": "lul.pattern",
+   "region": "LUL",
+   "label": "LB1+2, LB3 and lingula arise together",
+   "frequency": {
+    "percent": 0.6,
+    "source": "he2022",
+    "n": 1,
+    "of": 166,
+    "note": "Akdeniz 2021 (dissection, different definitions) reports a trifurcate pattern in 15.1%"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB1+2",
+     "parent": "LUL"
+    },
+    {
+     "op": "reparent",
+     "id": "LB3",
+     "parent": "LUL"
+    },
+    {
+     "op": "remove",
+     "id": "LUL-UD"
+    }
+   ]
+  },
+  {
+   "id": "lul.ud_b1+2_b3",
+   "group": "lul.upper_division",
+   "region": "LUL",
+   "label": "Upper division: LB1+2 and LB3",
+   "default": true,
+   "frequency": {
+    "percent": 62.2,
+    "source": "he2022",
+    "n": 102,
+    "of": 164,
+    "note": "61.44% of all 166"
+   },
+   "patch": []
+  },
+  {
+   "id": "lul.ud_trifurcated",
+   "group": "lul.upper_division",
+   "region": "LUL",
+   "label": "Upper division trifurcates: LB1+2a+b, LB1+2c, LB3",
+   "frequency": {
+    "percent": 29.27,
+    "source": "he2022",
+    "n": 48,
+    "of": 164,
+    "note": "28.92% of all 166"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB1+2a+b",
+     "parent": "LUL-UD"
+    },
+    {
+     "op": "reparent",
+     "id": "LB1+2c",
+     "parent": "LUL-UD"
+    },
+    {
+     "op": "remove",
+     "id": "LB1+2"
+    }
+   ]
+  },
+  {
+   "id": "lul.ud_b1+2ab_b1+2c+b3",
+   "group": "lul.upper_division",
+   "region": "LUL",
+   "label": "Upper division: LB1+2a+b and a common LB1+2c and LB3 trunk",
+   "frequency": {
+    "percent": 3.66,
+    "source": "he2022",
+    "n": 6,
+    "of": 164,
+    "note": "3.61% of all 166"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB1+2a+b",
+     "parent": "LUL-UD"
+    },
+    {
+     "op": "insert_trunk",
+     "id": "LB1+2c+3",
+     "parent": "LUL-UD",
+     "children": [
+      "LB1+2c",
+      "LB3"
+     ],
+     "length_mm": 5,
+     "diameter_mm": 6.97,
+     "basis": "model",
+     "note": "length estimated; diameter from the lumen area of LB1+2c and LB3, at most 0.9 x the upper division"
+    },
+    {
+     "op": "remove",
+     "id": "LB1+2"
+    }
+   ]
+  },
+  {
+   "id": "lul.ud_b1+2_b3a_b3bc",
+   "group": "lul.upper_division",
+   "region": "LUL",
+   "label": "Upper division: LB1+2, LB3a, LB3b+c",
+   "frequency": {
+    "percent": 4.88,
+    "source": "he2022",
+    "n": 8,
+    "of": 164,
+    "note": "4.82% of all 166"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB3a",
+     "parent": "LUL-UD"
+    },
+    {
+     "op": "reparent",
+     "id": "LB3b+c",
+     "parent": "LUL-UD"
+    },
+    {
+     "op": "remove",
+     "id": "LB3"
+    }
+   ]
+  },
+  {
+   "id": "lul.lingula_b4_b5",
+   "group": "lul.lingula",
+   "region": "LUL",
+   "label": "Lingula: LB4 and LB5",
+   "default": true,
+   "frequency": {
+    "percent": 77.71,
+    "source": "he2022",
+    "n": 129,
+    "of": 166
+   },
+   "patch": []
+  },
+  {
+   "id": "lul.lingula_b4a_b4b+b5",
+   "group": "lul.lingula",
+   "region": "LUL",
+   "label": "Lingula: LB4a and a common LB4b and LB5 trunk",
+   "frequency": {
+    "percent": 18.67,
+    "source": "he2022",
+    "n": 31,
+    "of": 166
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB4a",
+     "parent": "LING"
+    },
+    {
+     "op": "insert_trunk",
+     "id": "LB4b+5",
+     "parent": "LING",
+     "children": [
+      "LB4b",
+      "LB5"
+     ],
+     "length_mm": 5,
+     "diameter_mm": 5.33,
+     "basis": "model",
+     "note": "length estimated; diameter from the lumen area of LB4b and LB5, at most 0.9 x the lingular bronchus"
+    },
+    {
+     "op": "remove",
+     "id": "LB4"
+    }
+   ]
+  },
+  {
+   "id": "lul.lingula_trifurcated",
+   "group": "lul.lingula",
+   "region": "LUL",
+   "label": "Lingula trifurcates: LB4a, LB4b and LB5 arise together",
+   "frequency": {
+    "percent": 3.61,
+    "source": "he2022",
+    "n": 6,
+    "of": 166,
+    "note": "the paper shows this form only in a figure; LB4a, LB4b and LB5 arising together is assumed (the form its discussion cites from a cadaver series at the same frequency)"
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB4a",
+     "parent": "LING"
+    },
+    {
+     "op": "reparent",
+     "id": "LB4b",
+     "parent": "LING"
+    },
+    {
+     "op": "remove",
+     "id": "LB4"
+    }
+   ]
+  },
+  {
+   "id": "lll.basal_type1",
+   "group": "lll.basal",
+   "region": "LLL",
+   "label": "LB7+8, LB9+10",
+   "default": true,
+   "frequency": {
+    "percent": 82.89,
+    "source": "javed2023",
+    "n": 8289,
+    "of": 10000
+   },
+   "patch": []
+  },
+  {
+   "id": "lll.basal_type2",
+   "group": "lll.basal",
+   "region": "LLL",
+   "label": "LB7+8, LB9, LB10 (basal trifurcation)",
+   "frequency": {
+    "percent": 13.53,
+    "source": "javed2023",
+    "n": 1353,
+    "of": 10000
+   },
+   "patch": [
+    {
+     "op": "remove",
+     "id": "LB9+10"
+    },
+    {
+     "op": "reparent",
+     "id": "LB9",
+     "parent": "LLL-BT"
+    },
+    {
+     "op": "reparent",
+     "id": "LB10",
+     "parent": "LLL-BT"
+    }
+   ]
+  },
+  {
+   "id": "lll.basal_type3",
+   "group": "lll.basal",
+   "region": "LLL",
+   "label": "Separate LB7, an LB8+9 trunk and LB10",
+   "frequency": {
+    "percent": 2.88,
+    "source": "javed2023",
+    "n": 288,
+    "of": 10000
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB7",
+     "parent": "LLL-BT"
+    },
+    {
+     "op": "insert_trunk",
+     "id": "LB8+9",
+     "parent": "LLL-BT",
+     "children": [
+      "LB8",
+      "LB9"
+     ],
+     "length_mm": 5,
+     "diameter_mm": 6.24,
+     "basis": "model",
+     "note": "length estimated; diameter from the lumen area of LB8 and LB9, at most 0.9 x the basal trunk"
+    },
+    {
+     "op": "reparent",
+     "id": "LB10",
+     "parent": "LLL-BT"
+    },
+    {
+     "op": "remove",
+     "id": "LB7+8"
+    },
+    {
+     "op": "remove",
+     "id": "LB9+10"
+    }
+   ]
+  },
+  {
+   "id": "lll.basal_type4",
+   "group": "lll.basal",
+   "region": "LLL",
+   "label": "Separate LB7 and an LB8+9+10 trunk",
+   "frequency": {
+    "percent": 0.7,
+    "source": "javed2023",
+    "n": 70,
+    "of": 10000
+   },
+   "patch": [
+    {
+     "op": "reparent",
+     "id": "LB7",
+     "parent": "LLL-BT"
+    },
+    {
+     "op": "insert_trunk",
+     "id": "LB8-10",
+     "parent": "LLL-BT",
+     "children": [
+      "LB8",
+      "LB9",
+      "LB10"
+     ],
+     "length_mm": 5,
+     "diameter_mm": 6.24,
+     "basis": "model",
+     "note": "length estimated; diameter from the lumen area of LB8, LB9 and LB10, at most 0.9 x the basal trunk"
+    },
+    {
+     "op": "remove",
+     "id": "LB7+8"
+    },
+    {
+     "op": "remove",
+     "id": "LB9+10"
+    }
+   ]
+  },
+  {
+   "id": "lll.subsuperior",
+   "group": "lll.subsuperior",
+   "region": "LLL",
+   "label": "Left subsuperior bronchus (B*)",
+   "frequency": {
+    "percent": 15.81,
+    "source": "zhou2023",
+    "n": 347,
+    "of": 2194,
+    "note": "after the first branch of the basal trunk (LB7+8) 85.0%, between LB6 and that branch 15.0%; bilateral in 2.6% of people. Akdeniz 2021 (dissection, narrower definition): 1.5% (3/204). Points posterolaterally"
+   },
+   "patch": [
+    {
+     "op": "add",
+     "branch": {
+      "id": "LB*",
+      "name": "Left subsuperior bronchus (B*)",
+      "parent": [
+       "LB9+10",
+       "LLL-BT"
+      ],
+      "level": "segmental",
+      "direction_hint": "posterior and lateral, below LB6",
+      "length_mm": 7.8,
+      "diameter_mm": 2.53,
+      "basis": "literature",
+      "refs": [
+       "zhou2023",
+       "sauret2002"
+      ],
+      "note": "diameter 2.53 +/- 0.61 mm (Zhou 2023); length by the 3.1 x diameter rule; commonest origin (type II) used, or the basal trunk where there is no LB9+10 trunk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "accessory_cardiac_bronchus",
+   "group": "bi.acb",
+   "region": "BI",
+   "label": "Accessory cardiac bronchus from the medial wall of the BI",
+   "frequency": {
+    "percent": 0.08,
+    "source": "ghaye2001",
+    "n": 14,
+    "of": 17500,
+    "note": "blind pouch or ventilating a small accessory lobule; arises from the medial wall of the BI or right main bronchus and runs toward the pericardium"
+   },
+   "patch": [
+    {
+     "op": "add",
+     "branch": {
+      "id": "ACB",
+      "name": "Accessory cardiac bronchus",
+      "parent": "BI",
+      "at_mm_from_start": 3,
+      "level": "accessory",
+      "slot": null,
+      "direction_hint": "medial and inferior",
+      "length_mm": 12,
+      "diameter_mm": 5,
+      "basis": "estimate",
+      "refs": [
+       "ghaye2001",
+       "ichinose2020"
+      ],
+      "note": "arises opposite the RUL origin and runs medially and down toward the pericardium (Ghaye 2001); size estimated (one accessory-lobed case measured 7 mm by 22 mm, Ichinose 2020); blind-ending here"
+     }
+    }
+   ]
+  }
+ ],
+ "open_items": [
+  {
+   "id": "segmental-diameters",
+   "text": "Segment and lingular diameters come from Sheel 2009 (50 older ex-smokers, lumen area at mid-branch, men and women pooled); subsegments are 0.75 x their segment (Diaz 2015). Sheel's lower-lobe trunk rows are not used (labels unclear); those trunks and the upper division take the Montesantos 2016 means (six young men, so a little large), at most 0.9 x their parent. Zhou 2023 gives 3.69 +/- 0.68 mm for lower-lobe segmental bronchi as a mean along the whole bronchus, about a quarter below the mid-branch values; see the flags. Jing 2025 was checked and not used (inconsistent tables)."
+  },
+  {
+   "id": "carina-angle",
+   "text": "Main carina: the table (Mi 2015, supine CT) gives about 77 degrees between the main bronchi; upright PA radiographs give 59.6 (Haskin 1982). Position and projection explain most of the gap; the supine CT value is kept because the sim patient is supine."
+  },
+  {
+   "id": "directions",
+   "text": "Directions of the trachea, lobar bronchi, trunks and segments are the mean chord directions of six healthy men aged 20 to 31 (Montesantos 2016 open data; supine HRCT after a tidal breath, so a smaller lung volume than a full-inspiration CT). The RMS spread between subjects is 4 to 20 degrees (in each note). The main bronchi keep the Mi 2015 coronal angles (2107 adults) with the Montesantos AP tilt. Subsegment directions follow the named-direction rule, since no source tabulates them per branch. Lengths come from the same data where at least three subjects end the branch at a measured division."
+  },
+  {
+   "id": "rll-diameter",
+   "text": "RLL lumen: Ulusoy 2016 (6.4 mm) conflicts with daughter/parent ratios and with Montesantos 2016 (13.0 mm over its short first part). The Montesantos value is used, capped at 0.9 x the bronchus intermedius (10.8 mm)."
+  },
+  {
+   "id": "rml-length",
+   "text": "RML length: Ulusoy 2016 gives 9.5 +/- 3.2 mm, Montesantos 2016 19.9 +/- 2.9 mm (chord to the RB4/RB5 division, six young men). The Ulusoy value (253 subjects) is kept."
+  },
+  {
+   "id": "variant-shapes",
+   "text": "Every variant now has a geometry patch. Shapes that are assumed rather than published: the trifurcated lingula (LB4a, LB4b and LB5 together), BX7 from RB10 when RB7 is absent, and the size and take-off of the accessory cardiac bronchus; common trunks made by a variant have estimated lengths."
+  }
+ ]
+}
