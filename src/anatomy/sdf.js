@@ -18,6 +18,9 @@ export class AirwaySDF {
     this.kSister = opts.kSister ?? 0.3;      // daughter-daughter join, mm
     this.ridgeWidth = opts.ridgeWidth ?? 2.0; // mm over which the fillet fades near a carina
     this.membrane = opts.membrane ?? 0.14;   // posterior flattening of the D-shaped airways (fraction of radius)
+    // mm over which the flattening eases in and out at the ends of a branch. 0 for the physics, where it stops short
+    // at the ends; the drawn mesh eases it, or a ledge of up to 1 mm shows across the back wall at each end
+    this.membraneEase = opts.membraneEase ?? 0;
     this.margin = opts.margin ?? 4;
     const B = airway.branches;
     this.n = B.length;
@@ -99,7 +102,11 @@ export class AirwaySDF {
     let r = this.r0[i] + (this.r1[i] - this.r0[i]) * u * u * (3 - 2 * u);
     if (this.flat[i] && d > 1e-6 && t > 0 && t < 1) {
       const c = (dx * this.post[o] + dy * this.post[o + 1] + dz * this.post[o + 2]) / d;
-      if (c > 0) r *= 1 - this.membrane * c * c;
+      if (c > 0) {
+        let f = this.membrane * c * c;
+        if (this.membraneEase > 0) f *= smoothstep(0, this.membraneEase, Math.min(t, 1 - t) * Math.sqrt(this.baLen2[i]));
+        r *= 1 - f;
+      }
     }
     this._t[i] = t;
     return d - r;
@@ -200,6 +207,120 @@ export class AirwaySDF {
     if (best < 0) return null;
     const phiB = this.capsule(best, p);
     return { index: best, branch: this.airway.branches[best], t: this._t[best], phi: phiB, inside: phiB < 0 };
+  }
+
+  /**
+   * For the look of the wall (mesh.js, not the physics): which branch owns the wall at p, how far p is from the
+   * next branch's territory, and where the nearest carina is. Fills and returns out:
+   *   index   the branch (as locate), or -1
+   *   margin  mm to the boundary with the next branch (0 on it, whichever side p is on; up to 9)
+   *   edge    mm off the thin edge between two sister lumens (0 on it; up to 9)
+   *   web     distance from the nearest carina's web (up to 9), in units of the carina's size: 0 on the edge, growing
+   *           down the daughters' walls, and up the parent's wall from the two ends of the edge
+   *   web2    the same for the next nearest (up to 9)
+   *   across, up   the place on that web, same units: across it (signed, 0 on the edge and on the line that carries
+   *           it on up the parent's wall) and how far up the parent's wall (0 on the daughters')
+   */
+  surface(p, out) {
+    const cand = this.candidates(p), ph = this._phi;
+    out.index = -1; out.margin = 9; out.edge = 9; out.web = 9; out.web2 = 9; out.across = 9; out.up = 0;
+    let bestV = Infinity;
+    for (let j = 0; j < cand.length; j++) {
+      const i = cand[j];
+      ph[i] = this.capsule(i, p);
+      const v = ph[i] / Math.max(this.r0[i], 0.5);
+      if (v < bestV) { bestV = v; out.index = i; }
+    }
+    if (out.index < 0) return out;
+    const rb = Math.max(this.r0[out.index], 0.5);
+    for (let j = 0; j < cand.length; j++) {
+      const i = cand[j];
+      if (i === out.index) continue;
+      const ri = Math.max(this.r0[i], 0.5), m = (ph[i] / ri - bestV) * 0.5 * (ri + rb);
+      if (m < out.margin) out.margin = m;
+    }
+    // the junctions this wall can belong to: at the end of its branch, at its start, and one further back
+    const par = this.parentIdx[out.index];
+    this._webAt(this._kids(out.index), p, out);
+    if (par >= 0) {
+      this._webAt(this._kids(par), p, out);
+      if (this.parentIdx[par] >= 0) this._webAt(this._kids(this.parentIdx[par]), p, out);
+    }
+    return out;
+  }
+
+  _kids(i) {
+    if (!this._kidIdx) this._kidIdx = this.airway.branches.map((b) => b.children.map((id) => this.index[id]));
+    return this._kidIdx[i];
+  }
+
+  /** Bring out.edge and out.web (see surface) down to those of the carinas between these sisters. */
+  _webAt(kids, p, out) {
+    if (kids.length < 2) return;
+    const ph = this._phi;
+    for (const i of kids) ph[i] = this.capsule(i, p);
+    for (let a = 0; a < kids.length; a++)
+      for (let b = a + 1; b < kids.length; b++) {
+        const i = kids[a], s = kids[b];
+        const outside = Math.max(0, Math.min(ph[i], ph[s])), diff = ph[s] - ph[i]; // > 0 on the side of i
+        if (Math.abs(diff) + outside < out.edge) out.edge = Math.abs(diff) + outside;
+        const c = this._carina(i, s);
+        const qx = p[0] - c.J[0], qy = p[1] - c.J[1], qz = p[2] - c.J[2];
+        const z = qx * c.m[0] + qy * c.m[1] + qz * c.m[2], x = qx * c.w[0] + qy * c.w[1] + qz * c.w[2], y = qx * c.v[0] + qy * c.v[1] + qz * c.v[2];
+        // past the point where the daughters start: off the edge itself. Before it, on the parent's wall: off the
+        // plane that carries the edge on upward from its end on this side
+        const below = smoothstep(0, 1.5 * c.k, Math.min(z * c.cos + x * c.sin, z * c.cos - x * c.sin));
+        const gap = below * outside + (1 - below) * (y > 0 ? c.gapUp : c.gapDown);
+        const across = (below * diff / (2 * c.cos) + (1 - below) * (x - c.x)) / c.k, up = Math.max(0, -z) / c.k;
+        const web = Math.abs(across) / (1 + 0.5 * up) + 0.5 * up + gap / c.k;
+        if (web < out.web) { out.web2 = out.web; out.web = web; out.across = Math.max(-9, Math.min(9, across)); out.up = Math.min(9, up); }
+        else if (web < out.web2) out.web2 = web;
+      }
+  }
+
+  /**
+   * The carina between sister branches i and s, in the frame of the point J they start from: m the direction between
+   * them, w from s toward i, v across (along the edge); x: how far off the middle the ends of the edge lie when one
+   * lumen is larger; k its size against a lobar carina; gapUp, gapDown: 9 where a third sister opens on that side,
+   * so there is no wall for the web to run up.
+   */
+  _carina(i, s) {
+    const key = i * this.n + s;
+    if (!this._carinas) this._carinas = new Map();
+    let c = this._carinas.get(key);
+    if (c) return c;
+    const unit = (j) => [0, 1, 2].map((k) => this.ba[j * 3 + k] / Math.sqrt(this.baLen2[j]));
+    const ui = unit(i), us = unit(s), ri = this.r0[i], rs = this.r0[s];
+    const m = norm(ui.map((q, k) => q + us[k])), w = norm(sub(ui, us)), v = cross(m, w), cos = dot(ui, m);
+    const x = (ri > rs ? -1 : 1) * Math.sqrt(Math.abs(ri * ri - rs * rs)) / (2 * cos);
+    const J = [0, 1, 2].map((k) => this.a[i * 3 + k]);
+    const gap = (side) => {
+      const end = J.map((q, k) => q + x * w[k] + side * Math.min(ri, rs) * v[k]);
+      let g = 0;
+      for (const t of this.sisters[i]) if (t !== s) g = Math.max(g, 9 * (1 - smoothstep(-0.8, 0.4, this.capsule(t, end))));
+      return g;
+    };
+    c = { J, m, w, v, cos, sin: dot(ui, w), x, k: Math.min(1.25, Math.max(0.45, (ri + rs) / 9)), gapUp: gap(1), gapDown: gap(-1) };
+    this._carinas.set(key, c);
+    return c;
+  }
+
+  /**
+   * Position along and around branch i, for the surface pattern: arc (mm from the branch's start, not clamped to its
+   * ends), and the direction from the axis as c (toward the posterior wall) and s (the side), a unit vector.
+   */
+  around(i, p, out) {
+    const o = i * 3, l = Math.sqrt(this.baLen2[i]);
+    const ux = this.ba[o] / l, uy = this.ba[o + 1] / l, uz = this.ba[o + 2] / l;
+    const dx = p[0] - this.a[o], dy = p[1] - this.a[o + 1], dz = p[2] - this.a[o + 2];
+    const arc = dx * ux + dy * uy + dz * uz;
+    const rx = dx - ux * arc, ry = dy - uy * arc, rz = dz - uz * arc;
+    const qx = this.post[o], qy = this.post[o + 1], qz = this.post[o + 2];
+    const c = rx * qx + ry * qy + rz * qz;
+    const s = rx * (uy * qz - uz * qy) + ry * (uz * qx - ux * qz) + rz * (ux * qy - uy * qx);
+    const rl = Math.sqrt(c * c + s * s) || 1;
+    out.arc = arc; out.c = c / rl; out.s = s / rl;
+    return out;
   }
 
   /** Sphere-trace along unit direction d from p; distance to the first wall hit (or maxDist). */

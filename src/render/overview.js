@@ -22,13 +22,13 @@ export class OverviewView {
     dl.position.set(-60, -200, 120);
     this.scene.add(dl);
     this.rodGeom = new THREE.BufferGeometry();
-    this.rodPos = new Float32Array(100 * 3);
-    this.rodGeom.setAttribute('position', new THREE.BufferAttribute(this.rodPos, 3));
+    this._rodRoom(128);
     this.rod = new THREE.Line(this.rodGeom, new THREE.LineBasicMaterial({ color: 0x2ee6ff, depthTest: false, transparent: true }));
     this.rod.renderOrder = 10;
     this.rod.frustumCulled = false;
     this.scene.add(this.rod);
-    this.tip = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe14d, depthTest: false }));
+    // transparent: drawn after the see-through airways, or they tint it and it is lost where several overlap
+    this.tip = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe14d, depthTest: false, transparent: true }));
     this.tip.renderOrder = 11;
     this.scene.add(this.tip);
     this.highlight = null;
@@ -130,8 +130,18 @@ export class OverviewView {
     this._focus = null; this._cam = null;
   }
 
+  /** Room for n nodes in the shaft line. The scope's node count depends on the start: the mouth start has more. */
+  _rodRoom(n) {
+    if (this.rodPos && this.rodPos.length >= n * 3) return;
+    this.rodGeom.dispose(); // frees the old GPU buffer before the longer one replaces it
+    this.rodPos = new Float32Array(n * 3);
+    this.rodGeom.setAttribute('position', new THREE.BufferAttribute(this.rodPos, 3));
+  }
+
+  /** Draw the shaft through every node in the airway, ending at the tip (the last node), whatever the node count. */
   updateRod(rod) {
-    const n = Math.min(rod.n, 100);
+    const n = rod.n;
+    this._rodRoom(n);
     let k = 0;
     for (let i = 0; i < n; i++) {
       if (!rod.dynamic[i] && i < n - 1 && !rod.dynamic[i + 1]) continue;

@@ -263,11 +263,8 @@ export class DebugPanel {
       'Draw the airway as a mesh, so you can see the scope through the wall.');
     wire.addEventListener('change', () => this.emit('wireframe', wire.checked));
     const drops = this._check(view, 'Lens drops and smears', cfg.look ? cfg.look.lensDrops : true,
-      'Water and mucus left on the lens when the tip touches the wall, out of focus as on a real scope; more in the upper airway.');
+      'Water and mucus left on the lens when the tip touches the wall, out of focus as on a real scope; more in the upper airway. They stay for up to a minute: slide the lens gently along the wall for a second or two to wipe them off.');
     drops.addEventListener('change', () => this.emit('lens-drops', drops.checked));
-    const look = this._check(view, 'Wet look in the upper airway', cfg.look ? cfg.look.upperLook : true,
-      'The mouth start\'s mucosa: texture, vessels and wet glints. Untick to compare with the plain look.');
-    look.addEventListener('change', () => this.emit('upper-look', look.checked));
     const splash = el('button', 'btn small ghost', 'Splash the lens (test)');
     splash.title = 'Leave a handful of drops and a smear on the lens now, to see how they look.';
     splash.addEventListener('click', () => this.emit('lens-splash'));

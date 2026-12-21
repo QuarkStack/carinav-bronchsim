@@ -253,7 +253,7 @@ let meshWorker = null, meshSeq = 0;
 function buildMesh(table, variants, upperData = null) {
   const local = () => {
     const airway = airwayFromTable(table, variants);
-    return buildAirwayMesh(new AirwaySDF(airway, { upper: upperData ? new UpperAirway(airway, upperData) : null }), { cell: 0.5 });
+    return buildAirwayMesh(new AirwaySDF(airway, { upper: upperData ? new UpperAirway(airway, upperData) : null, membraneEase: 6 }), { cell: 0.5, split: true });
   };
   return new Promise((resolve) => {
     if (meshWorker === false) { resolve(local()); return; }
@@ -431,7 +431,7 @@ function rebuildDebug() {
     markers: settings.markers,
     physics: { ...presetPhysics(scopes, app.presetId), ...(app.overrides.physics || {}) }, physicsDefaults: presetPhysics(scopes, app.presetId),
     ui: app.ui,
-    look: { lensDrops: app.lensDrops, upperLook: scopeView.material.uniforms.uUpperLook.value > 0 },
+    look: { lensDrops: app.lensDrops },
   });
 }
 
@@ -1175,7 +1175,6 @@ function wireDebug() {
   debug.on('wireframe', (on) => scopeView.setWireframe(on));
   debug.on('lens-drops', (on) => { app.lensDrops = on; if (!on) lensFx.clear(); });
   debug.on('lens-splash', () => lensFx.splash(1, true));
-  debug.on('upper-look', (on) => scopeView.setUpperLook(on));
   debug.on('aid', ({ name, on }) => setAid(name, on));
   debug.on('variants', async (ids) => {
     app.anatomy = { mode: ids.length ? 'custom' : 'reference', used: false };
@@ -1320,9 +1319,12 @@ function draw(dt) {
   const redTarget = 1 - smooth(1.0, Math.max(1.5, app.dof[0]), d.lensMm);
   app.red += (redTarget - app.red) * Math.min(1, dt / 0.05);
   scopeView.red = app.red;
-  // water and mucus on the lens after the tip touches the wall, wetter in the upper airway (visual only)
-  if (app.lensDrops) lensFx.update(dt, app.red, d.upperSteps && d.upperSteps.region ? 1 : 0.5);
-  scopeView.setLens(app.lensDrops ? lensFx : null);
+  // water and mucus on the lens after the tip touches the wall, wetter in the upper airway, and the gentle wipe
+  // that clears them (visual only; the clock stands still behind a menu)
+  const lensDt = app.overlay || app.dialog ? 0 : dt * (app.mode === 'replay' ? app.replaySpeed : 1);
+  lensFx.update(lensDt, { red: app.red, wet: d.upperSteps && d.upperSteps.region ? 1 : 0.3, lens, gap: d.lensMm });
+  if (!app.lensDrops) { lensFx.drops = []; lensFx.smear = 0; }
+  scopeView.setLens(lensFx);
   scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
   if (app.ui.overview) {

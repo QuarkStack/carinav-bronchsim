@@ -9,6 +9,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry } from './airway-material.js';
+import { smoothstep } from '../math.js';
 
 const postVertex = /* glsl */ `
 varying vec2 vUv;
@@ -29,6 +30,8 @@ uniform vec4 uDrops[12];
 uniform int uDropN;
 uniform float uSmear;
 uniform vec2 uSmearDir;
+uniform float uBlanch;
+uniform vec2 uSlid;
 uniform float uGlare;
 varying vec2 vUv;
 
@@ -113,10 +116,20 @@ void main() {
   }
   c *= uExposure;
   c = aces(c);
+  // light scattered in the lens and off the wall behind it: the depths are never quite black
+  c += vec3(0.0075, 0.0085, 0.0100) * (1.0 - c);
   // red-out: clear -> pink haze -> opaque red as the lens closes on the mucosa
-  vec3 pink = vec3(0.92, 0.55, 0.52);
+  // (wall texture, far out of focus, that glides past as the lens slides over it); pressed too hard the mucosa
+  // blanches from the middle of the view outward
+  vec3 pink = vec3(0.92, 0.55, 0.48);
   vec3 red = vec3(0.55, 0.06, 0.05);
   float glow = 0.85 + 0.15 * (1.0 - rho);
+  if (uRed > 0.02) {
+    vec2 wall = q * 2.5 + uSlid;
+    glow *= 0.86 + 0.28 * n2(wall * 0.8) + 0.10 * (n2(wall * 2.3 + 9.0) - 0.5);
+    float pale = uBlanch * (1.0 - smoothstep(0.35, 1.0, rho));
+    red = mix(red, vec3(0.72, 0.52, 0.44), pale); pink = mix(pink, vec3(0.84, 0.68, 0.60), pale);
+  }
   c = mix(c, pink * glow, smoothstep(0.0, 0.65, uRed) * 0.75);
   c = mix(c, red * glow, smoothstep(0.55, 1.0, uRed));
   // drops catch the scope's own light: milky discs with a brighter rim, plainest on a dark background
@@ -128,7 +141,7 @@ void main() {
     c = mix(c, c * 0.55 + vec3(0.78, 0.68, 0.64) * 0.5, 0.75 * m);
   }
   // lens vignette
-  c *= mix(1.0, 0.45, smoothstep(0.55, 1.0, rho));
+  c *= mix(1.0, 0.72, smoothstep(0.6, 1.0, rho));
   c = toSRGB(c) * edge + vec3(0.02, 0.02, 0.025) * (1.0 - edge);
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -155,6 +168,7 @@ export class EndoscopeView {
         uExposure: { value: 1 }, uRed: { value: 0 }, uTime: { value: 0 },
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uSmear: { value: 0 }, uSmearDir: { value: new THREE.Vector2(1, 0) }, uGlare: { value: 1 },
+        uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
       },
       depthTest: false, depthWrite: false,
     });
@@ -232,15 +246,17 @@ export class EndoscopeView {
 
   setWireframe(on) { this.material.wireframe = !!on; }
 
-  /** Drops and smear on the lens from a LensFX (lens-fx.js), or null for a clean lens. */
+  /** Drops and smear on the lens, and the wall under it when it touches, from a LensFX (lens-fx.js). */
   setLens(fx) {
     const u = this.postMat.uniforms;
-    const drops = fx ? fx.drops : [];
+    const drops = fx.drops;
     const n = Math.min(drops.length, u.uDrops.value.length);
     for (let i = 0; i < n; i++) u.uDrops.value[i].set(drops[i].x, drops[i].y, drops[i].r, drops[i].a);
     u.uDropN.value = n;
-    u.uSmear.value = fx ? fx.smear : 0;
-    if (fx) u.uSmearDir.value.set(fx.smearDir[0], fx.smearDir[1]);
+    u.uSmear.value = fx.smear;
+    u.uSmearDir.value.set(fx.smearDir[0], fx.smearDir[1]);
+    u.uBlanch.value = fx.blanch;
+    u.uSlid.value.set(fx.slid[0], fx.slid[1]);
   }
 
   /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
@@ -250,15 +266,13 @@ export class EndoscopeView {
     if (A) u.uLarynxUp.value.set(A[0], A[1], A[2]);
   }
 
-  /** The wet look of the mouth start's upper airway (1) or the plain one (0), to compare. */
-  setUpperLook(on) { this.material.uniforms.uUpperLook.value = on ? 1 : 0; }
-
   /** Lens pose: position, forward (d3) and up (d2) in the LPS mm frame. */
   setPose(pos, fwd, up) {
     this.camera.position.set(pos[0], pos[1], pos[2]);
     this.camera.up.set(up[0], up[1], up[2]);
     this.camera.lookAt(pos[0] + fwd[0], pos[1] + fwd[1], pos[2] + fwd[2]);
     this.material.uniforms.uLight.value.set(pos[0], pos[1], pos[2]);
+    this.material.uniforms.uBeam.value.set(fwd[0], fwd[1], fwd[2]).normalize();
   }
 
   _ensureTarget(size) {
@@ -298,6 +312,7 @@ export class EndoscopeView {
 
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
   updateExposure(sdf, pos, fwd, up, dt) {
+    this.material.uniforms.uInWall.value = smoothstep(-0.6, -0.3, sdf.phi(pos)); // the lens is on or in the wall
     const right = [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]];
     const g = this.material.uniforms.uGain.value, d0 = this.material.uniforms.uD0.value;
     let sum = 0, n = 0;

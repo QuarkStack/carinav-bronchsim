@@ -3,8 +3,24 @@
 // edge crossings); every grid edge that crosses the wall gets a quad joining the four cells around it. A cell
 // outside the sampled blocks is filled in on demand, so the mesh is closed. Faces point into the lumen, because
 // the camera is always inside. Pure function: runs in Node tests and in the mesh worker.
+//
+// Carinas (22/12/2026): the mean of the edge crossings would cut the thin edge between two daughters into steps, so
+// a cell that holds one puts its vertex on the edge itself (where the tangent planes of the crossings meet, as in
+// dual contouring) and the quads there split along the edge.
+//
+// Surface pattern: each vertex carries its place along and around one branch (rings and folds are drawn from it in
+// the material). With opts.split, a triangle that spans two branches gets its own copies of the vertices, all placed
+// on one branch, because a pattern stretched between two branches' coordinates came out as jagged black lines.
+// The copies share position and normal, so the surface looks the same; without split the mesh stays closed.
+
+import { smoothstep } from '../math.js';
 
 const BLOCK = 8; // cells per block side
+// how strongly the cartilage shows through: rings in the trachea, plates that fade out toward the segments
+const RINGS = { trachea: 1, main: 0.8, intermediate: 0.55, lobar: 0.4, trunk: 0.3, accessory: 0.25, segmental: 0.18 };
+// and how plain the lengthwise folds of the back wall are: the membrane of the trachea and main bronchi, carried on
+// into the intermediate bronchus and fading outward
+const FOLDS = { trachea: 1, main: 1, intermediate: 0.9, lobar: 0.7, trunk: 0.6, accessory: 0.5, segmental: 0.5 };
 
 export function buildAirwayMesh(sdf, opts = {}) {
   const h = opts.cell ?? 0.5;
@@ -57,6 +73,9 @@ export function buildAirwayMesh(sdf, opts = {}) {
 
   // 3. one vertex per straddling cell
   const pos = [];
+  const edge = [], web = [], margin = [], owner = []; // per vertex, see AirwaySDF.surface (web: across, up, share)
+  const surf = {};
+  const cells = []; // per vertex: its cell
   const vIndex = new Map();
   const corner = new Float64Array(8);
   const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -79,9 +98,38 @@ export function buildAirwayMesh(sdf, opts = {}) {
       cnt++;
     }
     const idx = pos.length / 3;
-    pos.push((ci + sx / cnt) * h, (cj + sy / cnt) * h, (ck + sz / cnt) * h);
+    p[0] = (ci + sx / cnt) * h; p[1] = (cj + sy / cnt) * h; p[2] = (ck + sz / cnt) * h;
+    sdf.surface(p, surf);
+    if (surf.edge < 2 * h && onEdge(ci, cj, ck)) sdf.surface(p, surf);
+    pos.push(p[0], p[1], p[2]); cells.push(ci, cj, ck);
+    edge.push(surf.edge); web.push(surf.across, surf.up, webShare(surf)); margin.push(surf.margin); owner.push(surf.index);
     vIndex.set(key, idx);
     return idx;
+  }
+  // Move p from the mean of this cell's crossings to where their tangent planes meet, if that is inside the cell
+  // (least squares, with a light pull to the mean so the vertex does not slide along the edge). Uses corner[], the
+  // field at the cell's corners.
+  function onEdge(ci, cj, ck) {
+    const m0 = p[0], m1 = p[1], m2 = p[2];
+    let xx = 0.05, yy = 0.05, zz = 0.05, xy = 0, xz = 0, yz = 0, bx = 0, by = 0, bz = 0;
+    for (const [a, b] of EDGES) {
+      const fa = corner[a], fb = corner[b];
+      if ((fa < 0) === (fb < 0)) continue;
+      const t = fa / (fa - fb);
+      const q = [0, 1, 2].map((k) => ([ci, cj, ck][k] + CO[a][k] + (CO[b][k] - CO[a][k]) * t) * h);
+      const g = sdf.grad(q, 0.02);
+      const d = g[0] * (q[0] - m0) + g[1] * (q[1] - m1) + g[2] * (q[2] - m2);
+      xx += g[0] * g[0]; yy += g[1] * g[1]; zz += g[2] * g[2]; xy += g[0] * g[1]; xz += g[0] * g[2]; yz += g[1] * g[2];
+      bx += g[0] * d; by += g[1] * d; bz += g[2] * d;
+    }
+    const c0 = yy * zz - yz * yz, c1 = xz * yz - xy * zz, c2 = xy * yz - xz * yy, det = xx * c0 + xy * c1 + xz * c2;
+    const x = m0 + (c0 * bx + c1 * by + c2 * bz) / det;
+    const y = m1 + (c1 * bx + (xx * zz - xz * xz) * by + (xy * xz - xx * yz) * bz) / det;
+    const z = m2 + (c2 * bx + (xy * xz - xx * yz) * by + (xx * yy - xy * xy) * bz) / det;
+    const e = 0.05 * h;
+    if (!(x > ci * h - e && x < (ci + 1) * h + e && y > cj * h - e && y < (cj + 1) * h + e && z > ck * h - e && z < (ck + 1) * h + e)) return false;
+    p[0] = x; p[1] = y; p[2] = z;
+    return true;
   }
   for (const [bx, by, bz] of blocks)
     for (let k = 0; k < BLOCK; k++)
@@ -93,7 +141,10 @@ export function buildAirwayMesh(sdf, opts = {}) {
   let missing = 0;
   const quad = (a, b, c, d, flip) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) { missing++; return; }
-    if (flip) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
+    // at a carina, split along whichever diagonal lies closer to its edge
+    if (edge[b] + edge[d] < edge[a] + edge[c] - 0.02) {
+      if (flip) idx.push(b, c, d, b, d, a); else idx.push(b, d, c, b, a, d);
+    } else if (flip) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
   };
   for (const [bx, by, bz] of blocks)
     for (let k = 0; k < BLOCK; k++)
@@ -118,63 +169,111 @@ export function buildAirwayMesh(sdf, opts = {}) {
   const nv = pos.length / 3;
   const position = new Float32Array(pos);
   const normal = new Float32Array(nv * 3);
-  const aBranch = new Float32Array(nv), aAxial = new Float32Array(nv), aPost = new Float32Array(nv), aCart = new Float32Array(nv);
-  const aAng = new Float32Array(nv); // angle around the branch axis from its posterior direction (rad)
   // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, up to 2 the white of a vocal fold, 3 epiglottis
   // (mouth start only)
   const aTis = new Float32Array(nv);
   const upper = sdf.upper || null;
-  // arc length from the top of the trachea to the start of each branch
-  const arc0 = new Map();
-  for (const b of airway.branches) arc0.set(b.id, b.parent ? arc0.get(b.parent) + airway.byId[b.parent].length : 0);
-  const e = 0.05;
-  for (let v = 0; v < nv; v++) {
-    const x = position[v * 3], y = position[v * 3 + 1], z = position[v * 3 + 2];
-    p[0] = x + e; p[1] = y; p[2] = z; const gx1 = sdf.phi(p); p[0] = x - e; const gx0 = sdf.phi(p); p[0] = x;
+  const slope = (e) => {
+    const x = p[0], y = p[1], z = p[2];
+    p[0] = x + e; const gx1 = sdf.phi(p); p[0] = x - e; const gx0 = sdf.phi(p); p[0] = x;
     p[1] = y + e; const gy1 = sdf.phi(p); p[1] = y - e; const gy0 = sdf.phi(p); p[1] = y;
     p[2] = z + e; const gz1 = sdf.phi(p); p[2] = z - e; const gz0 = sdf.phi(p); p[2] = z;
-    let nx = -(gx1 - gx0), ny = -(gy1 - gy0), nz = -(gz1 - gz0);
-    const l = Math.hypot(nx, ny, nz) || 1;
-    normal[v * 3] = nx / l; normal[v * 3 + 1] = ny / l; normal[v * 3 + 2] = nz / l;
+    return [gx0 - gx1, gy0 - gy1, gz0 - gz1];
+  };
+  const setNormal = (v, e) => {
+    p[0] = position[v * 3]; p[1] = position[v * 3 + 1]; p[2] = position[v * 3 + 2];
+    const g = slope(e), l = Math.hypot(g[0], g[1], g[2]) || 1;
+    normal[v * 3] = g[0] / l; normal[v * 3 + 1] = g[1] / l; normal[v * 3 + 2] = g[2] / l;
+  };
+  for (let v = 0; v < nv; v++) {
+    // on the edge of a carina the normal is taken over a wider span, so the edge is lit as a rounded cord and not
+    // as two walls whose shading flips from one triangle to the next
+    setNormal(v, 0.05 + 0.4 * (1 - smoothstep(0.1, 1.0, edge[v])));
     if (upper && upper.inBounds(p)) {
       const pu = upper.phi(p, null), piece = upper.lastPiece;
       if (pu < sdf._phiTree(p) + 0.5) {
         // under the cricoid the larynx tube and the trachea share a wall: fade into the trachea's look there
         const w = piece === 'larynx' ? upper.styleWeight(p) : 1;
-        if (w >= 1) {
-          aTis[v] = piece === 'vocal fold' ? 1 + upper.cordWhite(p) : piece === 'epiglottis' ? 3 : 1;
-          aBranch[v] = -1;
-          continue;
-        }
-        aTis[v] = w;
+        aTis[v] = w < 1 ? w : piece === 'vocal fold' ? 1 + upper.cordWhite(p) : piece === 'epiglottis' ? 3 : 1;
+        if (w >= 1) owner[v] = -1;
       }
     }
-    const loc = sdf.locate(p);
-    if (loc) {
-      const b = loc.branch;
-      aBranch[v] = loc.index;
-      aAxial[v] = arc0.get(b.id) + loc.t * b.length;
-      aCart[v] = b.cartilage ? 1 : 0;
-      // posterior membrane: radial direction against the branch's posterior direction
-      const o = loc.index * 3;
-      const ax = sdf.a[o] + sdf.ba[o] * loc.t, ay = sdf.a[o + 1] + sdf.ba[o + 1] * loc.t, az = sdf.a[o + 2] + sdf.ba[o + 2] * loc.t;
-      let rx = x - ax, ry = y - ay, rz = z - az;
-      const rl = Math.hypot(rx, ry, rz) || 1;
-      const cp = (rx * sdf.post[o] + ry * sdf.post[o + 1] + rz * sdf.post[o + 2]) / rl;
-      aPost[v] = sdf.flat[loc.index] ? cp : 0;
-      // side = axis x posterior
-      const bl = Math.sqrt(sdf.baLen2[loc.index]);
-      const ux = sdf.ba[o] / bl, uy = sdf.ba[o + 1] / bl, uz = sdf.ba[o + 2] / bl;
-      const sx = uy * sdf.post[o + 2] - uz * sdf.post[o + 1], sy = uz * sdf.post[o] - ux * sdf.post[o + 2], sz = ux * sdf.post[o + 1] - uy * sdf.post[o];
-      aAng[v] = Math.atan2((rx * sx + ry * sy + rz * sz) / rl, cp);
+  }
+  // the upper airway's own sharp edges (cords, epiglottis, folds), found where neighbouring normals part: the same
+  // treatment, or they too are drawn as steps
+  if (upper) {
+    const sharp = new Set();
+    for (let t = 0; t < idx.length; t += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = idx[t + k], b = idx[t + (k + 1) % 3];
+        if (owner[a] >= 0 || owner[b] >= 0) continue;
+        if (normal[a * 3] * normal[b * 3] + normal[a * 3 + 1] * normal[b * 3 + 1] + normal[a * 3 + 2] * normal[b * 3 + 2] < 0.8) { sharp.add(a); sharp.add(b); }
+      }
+    for (const v of sharp) {
+      const ci = cells[v * 3], cj = cells[v * 3 + 1], ck = cells[v * 3 + 2];
+      for (let c = 0; c < 8; c++) corner[c] = F(ci + CO[c][0], cj + CO[c][1], ck + CO[c][2]);
+      p[0] = position[v * 3]; p[1] = position[v * 3 + 1]; p[2] = position[v * 3 + 2];
+      if (onEdge(ci, cj, ck)) { position[v * 3] = p[0]; position[v * 3 + 1] = p[1]; position[v * 3 + 2] = p[2]; setNormal(v, 0.35); }
     }
   }
-  const index = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
-  return {
-    position, normal, index, aBranch, aAxial, aPost, aCart, aAng, aTis,
-    stats: { blocks: blocks.length, vertices: nv, triangles: idx.length / 3, missingQuads: missing, ms: Date.now() - t0, cell: h },
+
+  // 6. place on the branch, for the surface pattern. src: the vertex each drawn vertex copies; own: its branch
+  const src = Array.from({ length: nv }, (_, v) => v), own = owner.slice();
+  if (opts.split) {
+    const copies = new Map();
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = own[idx[t]], b = own[idx[t + 1]], c = own[idx[t + 2]];
+      if ((a === b && b === c) || a < 0 || b < 0 || c < 0) continue;
+      const one = b === c ? b : a; // the branch two of them share, or the first one's
+      for (let k = 0; k < 3; k++) {
+        const v = idx[t + k];
+        if (own[v] === one) continue;
+        const key = v * 4096 + one;
+        let q = copies.get(key);
+        if (q === undefined) { q = src.length; src.push(src[v]); own.push(one); copies.set(key, q); }
+        idx[t + k] = q;
+      }
+    }
+  }
+  const nd = src.length;
+  const out = {
+    position: new Float32Array(nd * 3), normal: new Float32Array(nd * 3), aTis: new Float32Array(nd), aBranch: new Float32Array(nd),
+    aAround: new Float32Array(nd * 4), // along the branch (mm from the top of the trachea), direction from its axis (posterior, side), its radius
+    aWall: new Float32Array(nd * 4),   // cartilage 0..1, folds 0..1, 1 where there is a posterior membrane, mm to the next branch
+    aCarina: new Float32Array(nd * 3), // place on the nearest carina's web, across and up (AirwaySDF.surface), and its share 0..1
   };
+  // arc length from the top of the trachea to the start of each branch
+  const arc0 = new Map();
+  for (const b of airway.branches) arc0.set(b.id, b.parent ? arc0.get(b.parent) + airway.byId[b.parent].length : 0);
+  const at = { arc: 0, c: 1, s: 0 };
+  for (let q = 0; q < nd; q++) {
+    const v = src[q], i = own[q];
+    for (let k = 0; k < 3; k++) { out.position[q * 3 + k] = p[k] = position[v * 3 + k]; out.normal[q * 3 + k] = normal[v * 3 + k]; }
+    out.aTis[q] = aTis[v]; out.aBranch[q] = i;
+    for (let k = 0; k < 3; k++) out.aCarina[q * 3 + k] = web[v * 3 + k];
+    if (i < 0) { out.aAround.set([0, 1, 0, 8], q * 4); out.aWall.set([0, 0, 0, 9], q * 4); continue; }
+    const b = airway.branches[i];
+    sdf.around(i, p, at);
+    out.aAround.set([arc0.get(b.id) + at.arc, at.c, at.s, b.r0], q * 4);
+    out.aWall.set([RINGS[b.level] || 0, FOLDS[b.level] || 0.4, sdf.flat[i], margin[v]], q * 4);
+  }
+  out.index = nd > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
+  out.stats = { blocks: blocks.length, vertices: nv, copies: nd - nv, triangles: idx.length / 3, missingQuads: missing, ms: Date.now() - t0, cell: h };
+  return out;
 }
+
+/**
+ * How much a point shows the look of the nearest carina's web: 1 on it, fading out beyond its reach, and also where
+ * the next carina is as near, since the place on the web jumps from one to the other there (not where the two webs
+ * themselves meet, as at a trifurcation).
+ */
+function webShare(s) {
+  const alone = smoothstep(0, 0.8, s.web2 - s.web), on = 1 - smoothstep(0.3, 0.9, s.web);
+  return (1 - smoothstep(1.4, 2.6, s.web)) * Math.max(alone, on);
+}
+
+/** The mesh's typed arrays (for handing them over from the worker). */
+export const meshArrays = (m) => [m.position, m.normal, m.index, m.aBranch, m.aTis, m.aAround, m.aWall, m.aCarina];
 
 /** Edge topology check: boundary edges (used once) and non-manifold edges (used more than twice). */
 export function meshTopology(index) {

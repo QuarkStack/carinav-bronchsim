@@ -1,12 +1,14 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.8.0-m3) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.9.2-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
-frequencies, a private airway file option read on your own computer, and two drills: enter all 18 bronchopulmonary
-segments and come back to the trachea, or name each opening on the way down (scored on the steps of a published
-inspection checklist), in practice mode or training mode (every aid hidden until the results). There is no physiology yet (no breathing, cough, secretions or bleeding).
+frequencies, a private airway file option read on your own computer, and three drills: enter all 18 bronchopulmonary
+segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
+inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
+results). A run can start in the trachea or at the mouth. Water and mucus collect on the lens and can be wiped off on
+the wall. There is no physiology yet (no breathing, cough, secretions or bleeding).
 
 ## Run it
 
@@ -199,14 +201,32 @@ The upper airway has its own look (0.9.1), tuned by eye against published laryng
 (nothing taken from them; every texture is computed in the shader): cream-pink mucosa, pinker in the pharynx and
 creamier in the larynx, with blotchy redness and fine branching capillaries, ivory cords with a smooth, pearly
 highlight, a pale epiglottis, and a wet film whose beads and ripples break the light into small sharp glints, with
-a soft glare round blown highlights. The trachea and bronchi keep their earlier look for now.
+a soft glare round blown highlights.
+
+The trachea and bronchi have theirs since 0.9.2, tuned the same way (by eye, with the colours matched at each
+brightness to a published figure of normal airways): rose to beige mucosa, cartilage rings that wander and differ in
+strength and break up into faint plates toward the segments, lengthwise folds on the back wall and in the smaller
+bronchi, fine capillaries, and a thin clear film that stands in threads and beads and only shows where it catches the
+light. Every carina is a web: a thin, pale, taut edge between the two openings that spreads in strands onto the walls
+at both ends. The rings and folds are drawn along each branch and fade out where it meets the next, so nothing runs
+across a boundary (up to 0.9.1 a triangle that spanned two bronchi drew the pattern many times over, which showed as
+jagged black lines).
 
 Water and mucus on the lens: when the tip presses the wall and lifts off, it carries some of the film away as a few
 out-of-focus drops (blurred, flipped discs with a milky rim lit by the scope's own light), more and larger in the
-upper airway, and after a long, deep press there a milky smear over part of the view. Drops thin out over 4 to 12 s
-and the smear in about 3.5 s. Spray (step 1c) and secretions (part 2) will add to them. They are visual only and
-never touch the scoring; a replay leaves the same drops. The debug panel's View section turns them off, splashes the
-lens to show them, and turns the upper airway's wet look off to compare.
+upper airway, and after a long, deep press there a milky smear over part of the view. Left alone, drops stay for 30 to
+65 s and a smear for up to 18 s.
+
+To clear them, use the **gentle mucosal wipe**: in the trachea or a main bronchus, bend the tip onto a smooth stretch of
+wall until the view turns pink to red, slide it across the mucosa for a second or two (turn the handle, or advance a
+little), then go back to neutral and withdraw a few millimetres. About 3 mm of sliding is enough, and the red-out
+streams past while you slide. Too much pressure does not wipe: the mucosa blanches (the view pales from the middle), and
+held there it smears the lens. How hard you press is read from the gap between the lens and the wall, not from the tip
+force. In the trachea about half lever is right and full lever is too much.
+
+Drops, smears and wipes are visual only and never touch the scoring, except that a wipe is a wall contact like any
+other (see the known limits). A replay leaves the same drops. The debug panel's View section turns them off, or splashes
+the lens to show them. Saline flush and suction, fog, blood and secretions are still to come.
 
 The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
 ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
@@ -392,7 +412,7 @@ controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSen
 bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
 damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
 header, and marked when changed part-way through a run), view options (wireframe, lens drops and smears, a test
-splash, the upper airway's wet look), anatomy variants, and replays: download
+splash), anatomy variants, and replays: download
 the last run, watch a replay file, or re-run one headlessly and compare the result.
 
 **Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
@@ -526,7 +546,9 @@ The full run takes a few minutes (most of it the containment test). The files co
 19. Segment stats: a finished target run adds tries, reaches, best and last time per segment under the key Bubblesheet reads; runs that never started or are not target drills change nothing, and junk reads as empty.
 20. Learning points: every airway down to the segments has its points, and a subsegment or deeper airway shows its segment's points with the letters explained.
 21. Upper airway and mouth start: 120 mm from the incisors to the cords, all of it open and joined to the trachea; the glottis is a gap widest at the back and the pockets are blind; regions come in order; without it the tree is unchanged; a steady drive passes steps 1 to 3 with every scope, pushing straight on goes down the oesophageal inlet (a wrong turn), and a replay re-runs to the same state.
-22. Lens drops: drops only once the lens lifts off the wall, more and larger where the wall is wetter, fading within about 12 s, a smear after a long deep press in the upper airway that clears in a few seconds, at most 12 drops, and the same seed leaves the same drops.
+22. Lens drops and the wipe: drops only once the lens lifts off the wall, more and larger where the wall is wetter; left alone they stay for at least 30 s; sliding gently over the wall takes them off and the lens comes away clean; lying still or lifting straight off does not; pressed flat it blanches the wall, does not wipe and smears; at most 12 drops, and the same seed leaves the same ones.
+23. Outside view: the drawn shaft ends at the tip marker, whatever the number of nodes in the scope.
+24. Wall look: no triangle of the drawn mesh is stretched between two branches, the thin edge of a carina is drawn on the edge and faces the parent, and its web runs on up the parent's wall and is gone in mid-trachea.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -562,6 +584,10 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
 - Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
+- Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
+  gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
+- The drawn back wall of the trachea and main bronchi is smoothed by up to about 1 mm near the ends of a branch; the
+  wall the scope feels is unchanged.
 - The upper airway (mouth start) is a fixed, low-detail model: the tongue, jaw and epiglottis do not move, the cords
   stay open, and the walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
   this table's trachea and subglottis), shorter than the 251 mm (women) and 271 mm (men) measured with a
