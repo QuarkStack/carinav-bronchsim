@@ -146,6 +146,12 @@ practice and in training) or with Esc, then Finish. Practice keeps every aid on;
 ones you used. The results give each target's time (from the previous target, the first from your first move),
 its wrong turns and its peak frontal tip force, then the usual measures. The replay keeps the list of targets.
 
+A link can open the start screen with the target drill set: `?drill=target&targets=RB2` (write LB1+2 as `LB1%2B2`;
+`LB8` means LB7+8). Bubblesheet's CT route questions link here after you answer, with `&from=bubblesheet`, which
+adds a note on the start screen. Every finished target drill also adds to a per-segment tally in this browser
+(localStorage `carinav.segments`: tries, reached, best and last time, last wrong turns and peak force, per segment
+code; nothing else), which Bubblesheet, on the same site, shows as a "sim" line in its CT segment tiles.
+
 ### Lost-scope start
 
 Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random

@@ -18,7 +18,7 @@ import { SLOTS } from '../anatomy/tree.js';
 import { dsin, dcos } from '../dmath.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 
-export const SIM_VERSION = '0.8.0-m3';
+export const SIM_VERSION = '0.8.1-m3';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];

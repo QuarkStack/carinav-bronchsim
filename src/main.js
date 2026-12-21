@@ -19,6 +19,7 @@ import { GamepadInput } from './input/gamepad.js';
 import { DualSenseHID } from './input/dualsense-hid.js';
 import { ReachDrill, LOST_STARTS, LOST_SKIP, LOST_NAMES, ReplaySource, rerunReplay, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
 import { readReplay, saveRun, loadReplay, loadRunSummaries } from './debug/replay.js';
+import { saveTargetRun } from './drills/segment-stats.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
@@ -419,6 +420,7 @@ async function onFinished() {
   app.last = { buffer: d.replay, summary: d.summary, header: d.header, hash: d.rod.stateHash() };
   showSummary(d.summary, {});
   if (d.summary.started) {
+    if (d.summary.targets) saveTargetRun(d.summary);
     try { await saveRun(`run-${Date.now().toString(36)}`, d.summary, d.header, d.replay); }
     catch (err) { console.warn('could not save the run', err); }
   }
@@ -675,6 +677,12 @@ function buildStart() {
   if (tgtSel.options.length === 4) for (const s of SLOTS) tgtSel.append(new Option(`${s} only`, s));
   tgtSel.value = app.targetChoice;
   $('start-where').value = app.startWhere || 'trachea';
+  const fromNote = $('start-from');
+  if (fromNote && app.from === 'bubblesheet' && SLOTS.includes(app.targetChoice) && !app.fromShown) {
+    fromNote.hidden = false;
+    fromNote.textContent = `From your Bubblesheet route question: reach ${app.targetChoice}. The result is kept in this browser and shows in the Bubblesheet CT segment tiles.`;
+    app.fromShown = true;
+  } else if (fromNote) fromNote.hidden = true;
   if (!tgtSel.value) tgtSel.value = 'random3';
   const modeNote = () => {
     const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target';
@@ -1415,7 +1423,10 @@ async function main() {
   app.runMode = (params.get('mode') || prefs.mode) === 'training' ? 'training' : 'practice';
   const drillPref = params.get('drill') || prefs.drill;
   app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : drillPref === 'target' ? 'target' : 'segment-reach';
-  app.targetChoice = params.get('targets') || prefs.targets || 'random3';
+  // '+' in a query string reads as a space (LB1+2, LB7+8); Bubblesheet's CT atlas calls LB7+8 'LB8'
+  const tq = params.get('targets');
+  app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';
+  app.from = params.get('from') === 'bubblesheet' ? 'bubblesheet' : null;
   app.startWhere = (params.get('start') || prefs.startWhere) === 'lost' ? 'lost' : 'trachea';
   app.sideFirst = (params.get('side') || prefs.sideFirst) === 'L' ? 'L' : 'R';
   try {
