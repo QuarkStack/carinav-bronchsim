@@ -1,0 +1,62 @@
+# Notices and credits
+
+Carinav is an education prototype for practising airway navigation. It is not a medical device, not a validated
+assessment tool, and not clinical advice. It is provided as is, to the extent Australian law (including the
+Australian Consumer Law) allows.
+
+## Third-party software
+
+- **three.js** r187 (`vendor/`), copyright 2010-2026 three.js authors, MIT licence (`vendor/three-LICENSE.txt`),
+  unmodified build files.
+
+## Third-party data under a licence
+
+- **Montesantos S, Katz I, Pichelin M, Caillibotte G.** The creation and statistical evaluation of a deterministic
+  model of the human bronchial tree from HRCT images. PLoS ONE 2016;11(12):e0168026.
+  <https://doi.org/10.1371/journal.pone.0168026>. Supporting information S1 (airway data of six healthy adults) is
+  licensed under CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>). Changes: the branch directions,
+  lengths and trunk calibres in `data/anatomy/airway-tree.v0.3.json` were summarised from it (means across the six
+  subjects) and combined with the other sources below. The original authors do not endorse this project.
+
+## Published sources for the airway table
+
+Values taken from these papers are cited in the table itself (`sources`, and each value's `refs`). Only facts and
+measurements are used; no text, figures or tables are reproduced.
+
+- Mi W, Zhang C, Wang H, et al. Measurement and analysis of the tracheobronchial tree in Chinese population using computed tomography. PLoS One. 2015;10(4):e0123177. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4404098>
+- Ulusoy M, Uysal II, Kivrak AS, et al. Age and gender related changes in bronchial tree: a morphometric study with multidetector CT. Eur Rev Med Pharmacol Sci. 2016;20:3351-3357. <https://www.europeanreview.org/wp/wp-content/uploads/3351-3357-Age-and-gender-related-changes-in-bronchial-tree-a-morphometric-study-with-multidedector-CT.pdf>
+- Coskun ZK, Atalar K, Akar B. Systematic literature study of trachea and bronchus morphology in children and adults. Folia Morphol. 2023;82(3):457-466. <https://journals.viamedica.pl/folia_morphologica/article/download/FM.a2022.0073/68418>
+- Montaudon M, Desbarats P, Berger P, et al. Assessment of bronchial wall thickness and lumen diameter in human adults using multi-detector computed tomography: comparison with theoretical models. J Anat. 2007;211(5):579-588. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2375785>
+- Sauret V, Halson PM, Brown IW, Fleming JS, Bailey AG. Study of the three-dimensional geometry of the central conducting airways in man using computed tomographic (CT) images. J Anat. 2002;200(2):123-134. <https://pmc.ncbi.nlm.nih.gov/articles/PMC1570625>
+- Montesantos S, Katz I, Pichelin M, Caillibotte G. The creation and statistical evaluation of a deterministic model of the human bronchial tree from HRCT images. PLoS One. 2016;11(12):e0168026. <https://pmc.ncbi.nlm.nih.gov/articles/PMC5157997>
+- Nagashima T, Shimizu K, Ohtaki Y, et al. An analysis of variations in the bronchovascular pattern of the right upper lobe using three-dimensional CT angiography and bronchography. Gen Thorac Cardiovasc Surg. 2015;63(6):354-360. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4454828>
+- Nagashima T, Shimizu K, Ohtaki Y, et al. Analysis of variation in bronchovascular pattern of the right middle and lower lobes of the lung using three-dimensional CT angiography and bronchography. Gen Thorac Cardiovasc Surg. 2017;65(6):343-349. <https://pmc.ncbi.nlm.nih.gov/articles/PMC5437148>
+- He H, Wang F, Wang PY, et al. Anatomical analysis of variations in the bronchus pattern of the left upper lobe using three-dimensional computed tomography angiography and bronchography. Ann Transl Med. 2022;10(6):305. <https://pmc.ncbi.nlm.nih.gov/articles/PMC9011284>
+- Javed S, Mei Y, Zhang Y, et al. Multi-slice computed tomographic analysis and identification of remarkable anatomical types of segmental bronchi in bilateral inferior lobes: based on extensive data. Quant Imaging Med Surg. 2023;13(12):7777-7788. <https://qims.amegroups.org/article/view/118424/html>
+- Akdeniz A, Kara E. Determining tracheobronchial tree with anatomical dissection: 204 cases. Turk Thorac J. 2021;22(2):124-129. <https://pmc.ncbi.nlm.nih.gov/articles/PMC8051302>
+- Shaik Z, Ramulu VM, Hanimann KS. A study on anatomical dimensions of bronchial tree. Int J Res Med Sci. 2016;4(7):2761-2765. <https://www.msjonline.org/index.php/ijrms/article/download/1002/966/3937>
+- Life in the Fast Lane (LITFL). Bronchoscopic anatomy. <https://litfl.com/bronchoscopic-anatomy/>
+- Segmental names follow Jackson CL, Huber JF. Dis Chest 1943;9:319-326 and Boyden EA. Segmental Anatomy of the Lungs (1955); subsegmental a/b/c letters follow the Japanese (Yamashita 1978) system as used in He 2022 and Nagashima 2015/2017.
+- Zhou D, Gao Y, Wang H, et al. Prevalence and anatomical characteristics of subsuperior segment in lung lower lobe. J Thorac Cardiovasc Surg. 2023;165(3):864-872. <https://doi.org/10.1016/j.jtcvs.2022.04.006>
+- Ghaye B, Szapiro D, Fanchamps JM, Dondelinger RF. Congenital bronchial abnormalities revisited. RadioGraphics. 2001;21(1):105-119. <https://doi.org/10.1148/radiographics.21.1.g01ja06105>
+- Haskin PH, Goodman LR. Normal tracheal bifurcation angle: a reassessment. AJR Am J Roentgenol. 1982;139(5):879-882. <https://doi.org/10.2214/ajr.139.5.879>
+- Sheel AW, Guenette JA, Yuan R, Holy L, Mayo JR, McWilliams AM, Lam S, Coxson HO. Evidence for dysanapsis using computed tomographic imaging of the airways in older ex-smokers. J Appl Physiol. 2009;107(5):1622-1628. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2777797>
+- Diaz AA, Rahaghi FN, Ross JC, et al. Understanding the contribution of native tracheobronchial structure to lung function: CT assessment of airway morphology in never smokers. Respir Res. 2015;16:23. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4335784>
+- Ichinose J, Matsuura Y, Nakao M, Mun M. Bilateral lung cancer resection with preservation of an accessory cardiac lobe. BMJ Case Rep. 2020;13(11):e239604. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7607584>
+
+## Scoring, drills and scope mechanics
+
+- Colt HG. Published ten-point bronchoscopic inspection checklist. Bronchoscopy International, 2010. The
+  name-as-you-go drill scores this sim's own wording of checklist steps 4 to 10; the published form is not
+  reproduced.
+- Cold KM, et al. J Thorac Dis 2020;12:6797 (diagnostic completeness, structured progress and mean
+  intersegmental time).
+- Cold KM, et al. J Vis Exp 2023;e65358 (the four landmarks approach).
+- Ost D, et al. 2001 (simulator measures of procedure time, segments seen, red-out and wall contact).
+- Hellier D, et al. 2018 and Wehrmeyer JA, et al. 1998 (flexible endoscope torsional and bending stiffness).
+- Deasy 2023 (bending section lengths), Oki M, et al. 2015 and Oki M, Saka H. J Thorac Dis 2020 (thin and
+  ultrathin scopes), Sakaguchi T, Slebos DJ. Int J Chron Obstruct Pulmon Dis 2025 (angulation and reach), and
+  PMID 32243275 (lateral force in rigid bronchoscopy).
+
+Full references for these are given where each is used in README.md. Segment names follow Jackson and Huber (1943) and Boyden (1955). Every physical value not tied to a source above
+is an estimate and is marked so in the data files.

@@ -2,6 +2,7 @@
   "name": "carinav-bronchsim",
   "version": "0.8.0-m3",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "description": "Carinav, a bronchoscopy simulator (M3 training build). No build step: serve this folder and open index.html.",
   "engines": { "node": ">=22" },

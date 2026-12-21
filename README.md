@@ -505,3 +505,12 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
 - Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
   waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
   stiffness ratio is taken (conservatively) from a colonoscope measurement.
+
+## Licence and credits
+
+Carinav is for non-commercial use. The code is under the PolyForm Noncommercial License 1.0.0 (`LICENSE`); the data
+in `data/` and this documentation are under CC BY-NC 4.0 (`LICENSE-DATA.md`); three.js in `vendor/` keeps its MIT
+licence. Airway data adapted from Montesantos et al. 2016 (PLoS ONE, CC BY 4.0) stays under CC BY 4.0 for the
+original authors' material. Every published source, and what was taken from it, is listed in `NOTICE.md`. This is an
+education prototype, not a medical device or a validated assessment.
+
