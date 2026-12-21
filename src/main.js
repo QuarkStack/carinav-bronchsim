@@ -20,6 +20,7 @@ import { DualSenseHID } from './input/dualsense-hid.js';
 import { ReachDrill, LOST_STARTS, LOST_SKIP, LOST_NAMES, ReplaySource, rerunReplay, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
 import { readReplay, saveRun, loadReplay, loadRunSummaries } from './debug/replay.js';
 import { saveTargetRun } from './drills/segment-stats.js';
+import { learningFor } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
@@ -45,7 +46,7 @@ const app = {
   presetId: 'standard', overrides: {}, approach: 'head', seed: '',
   drill: null, mode: 'live', replay: null, replaySpeed: 1, replayHeader: null,
   inject: null, overlay: 'start',
-  ui: { labels: true, clock: true, overview: true, tracker: true, where: true },
+  ui: { labels: true, clock: true, overview: true, tracker: true, where: true, learn: true },
   // run mode: 'practice' (aids on, the run ends itself back in the trachea after all 18) or 'training' (every aid
   // hidden until the results, the trainee chooses Finish). uiMode: the mode the aids were last set for.
   runMode: 'practice', uiMode: null,
@@ -173,6 +174,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') setAid('clock', !app.ui.clock);
   if (e.code === 'KeyT') setAid('tracker', !app.ui.tracker);
   if (e.code === 'KeyP') setAid('where', !app.ui.where);
+  if (e.code === 'KeyI') setAid('learn', !app.ui.learn);
   if (e.code === 'BracketLeft') overview.angle -= 30 * DEG;
   if (e.code === 'BracketRight') overview.angle += 30 * DEG;
   if (e.code === 'Equal') overview.zoomBy(1.4);
@@ -447,7 +449,7 @@ function aidUseSummary() {
 }
 
 // ---------------------------------------------------------------- name as you go: the choices card
-const GIVEAWAY_AIDS = ['labels', 'tracker', 'where'];
+const GIVEAWAY_AIDS = ['labels', 'tracker', 'where', 'learn'];
 
 function namingLive() {
   const d = app.drill;
@@ -457,7 +459,7 @@ function namingLive() {
 /** Name (N, Square or the side panel button): open the choices for the opening the view is aimed at. */
 function openNamer() {
   if (app.namer || !namingLive()) return;
-  if (GIVEAWAY_AIDS.some((n) => app.ui[n])) { toast('Hide the labels, the segment tracker and the tip position first: they give the names away.'); return; }
+  if (GIVEAWAY_AIDS.some((n) => app.ui[n])) { toast('Hide the labels, the segment tracker, the tip position and the learning points first: they give the names away.'); return; }
   const d = app.drill, cands = d.aimCandidates().filter((c) => d.nameOptions(c.branch).length);
   if (!cands.length) { toast(`Aim the view at an opening, within about ${Math.round(NAME_AIM.maxMm / 10)} cm, then press Name.`); return; }
   // every opening in the aim cone can be asked about: the most centred first, left and right switch (20/12/2026)
@@ -1261,6 +1263,7 @@ function draw(dt) {
   if (app.ui.overview) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
   const ro = d.readout();
+  if (app.ui.learn && app.learning) hud.setLearn(learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
@@ -1406,6 +1409,7 @@ async function main() {
     getJSON(TABLE_FILE), getJSON('data/scopes.json'), getJSON('data/scoring.json'),
   ]);
   app.data = { table, scopes, scoring };
+  getJSON('data/learning-points.json').then((lp) => { app.learning = lp; hud._learnId = undefined; }).catch(() => { /* optional */ });
   const params = new URLSearchParams(location.search);
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('bronchsim.prefs') || '{}'); } catch { /* none */ }

@@ -37,6 +37,8 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .hud-status[data-phase="paused"] { color: var(--amber); }
 .hud-counts { display: flex; gap: 14px; font-size: 13px; }
 .hud-counts b { font-size: 15px; }
+.hud-learn h3 { margin-bottom: 4px; }
+.hud-learn .learn-list { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.4; color: #c9d4de; display: grid; gap: 4px; }
 .hud-where { margin-top: 4px; font-size: 13px; color: var(--teal); min-height: 18px; }
 .hud-slots { display: flex; flex-wrap: wrap; gap: 10px; }
 .slot-col { flex: 1 1 120px; }

@@ -152,6 +152,16 @@ adds a note on the start screen. Every finished target drill also adds to a per-
 (localStorage `carinav.segments`: tries, reached, best and last time, last wrong turns and peak force, per segment
 code; nothing else), which Bubblesheet, on the same site, shows as a "sim" line in its CT segment tiles.
 
+### Learning points
+
+An aid (I, or the Learning points button), on by default in practice, hidden in training like the others and
+counted when used. The bottom of the side panel gives two or three lines on the airway the tip is in: how to
+recognise it, what branches next and how to get there, and common variants with their rates from the anatomy
+table. In a subsegment or deeper it explains the a, b and c letters (the Japanese system: each letter names the
+part of the segment supplied) and repeats the segment's line. The text is our own wording, in
+`data/learning-points.json`, with its sources listed there and in NOTICE.md. It gives names away, so name as you
+go asks for it to be hidden, like the labels.
+
 ### Lost-scope start
 
 Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random

@@ -1,0 +1,145 @@
+{
+  "schema": "carinav.learning-points",
+  "version": "0.1.0",
+  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md).",
+  "refs": {
+    "nomenclature": "Jackson and Huber, Dis Chest 1943; Boyden, Segmental Anatomy of the Lungs, 1955; subsegment letters as in Yamashita 1978",
+    "litfl": "Life in the Fast Lane, Bronchoscopic anatomy (educational review)",
+    "table": "Carinav anatomy table v0.3 (sizes and variant rates, with their sources)"
+  },
+  "subsegment": {
+    "title": "Subsegments and their letters",
+    "points": [
+      "Subsegment letters follow the Japanese (Yamashita) system: each letter names the part of the segment that branch supplies, and the name after the letter says which part.",
+      "As a rough rule, a goes to the upper or outer part of the segment (often the part it is named after), b to the anterior, basal or lower part, and c, where there is one, to the medial part. There are exceptions (LB3c is superior), so learn each by its name.",
+      "A joined label such as RB6a+b means the two subsegments leave as one stem here, as they often do."
+    ],
+    "refs": ["nomenclature"]
+  },
+  "airways": {
+    "TR": { "points": [
+      "Rings stand out on the front and side walls; the back wall is flat, the membranous trachea, with fine lengthwise muscle bands. That flat wall is posterior: use it to keep your bearings before the carina.",
+      "The main carina is a sharp ridge running front to back. The left main bronchus is the narrower, longer opening at the steeper angle; the right carries on more in line with the trachea.",
+      "About 1 in 120 people has a tracheal bronchus: an upper lobe bronchus (or its apical branch) from the right tracheal wall above the carina."
+    ], "refs": ["litfl", "table"] },
+    "RMB": { "points": [
+      "Short (about 2.5 cm) and wide. The right upper lobe opening comes off the lateral wall almost at once, at a steep angle, so you often see it only after a little roll and flexion to the right lateral wall.",
+      "The lengthwise muscle bands of the posterior wall carry on into both main bronchi; on the right they lead along the back wall towards the bronchus intermedius."
+    ], "refs": ["litfl", "table"] },
+    "RUL": { "points": [
+      "Look for three openings close together, RB1 (apical), RB2 (posterior) and RB3 (anterior): a clean trifurcation in about half of people, the only lobar bronchus that usually splits three ways. In most of the rest two of the three share a stem first.",
+      "To enter it, roll so the opening sits in the direction of your up-flexion, then flex hard. The apical segment needs the most flexion of any, and its subsegments are narrower than a standard scope."
+    ], "refs": ["table", "litfl"] },
+    "RB1": { "points": [
+      "Apical segment: runs straight up towards the lung apex from the RUL division. Needs near-full up-flexion. Subsegments: a (apical) and b (anterior)."
+    ], "refs": ["nomenclature", "table"] },
+    "RB2": { "points": [
+      "Posterior segment: runs backwards and up from the RUL division. Subsegments: a (posterior) and b (lateral, nearly horizontal)."
+    ], "refs": ["nomenclature", "table"] },
+    "RB3": { "points": [
+      "Anterior segment: runs forwards from the RUL division, often the easiest RUL segment to enter. Subsegments: a (lateral) and b (anterior)."
+    ], "refs": ["nomenclature", "table"] },
+    "BI": { "points": [
+      "The bronchus intermedius starts at the ridge (RC1) below the right upper lobe opening and runs about 2.5 cm to the middle and lower lobes.",
+      "At its far end the middle lobe opening is anterior and the lower lobe carries straight on; the middle lobe opening is clearly the smaller.",
+      "Follow the plane of the middle lobe and lower lobe ridge back up the wall: it lines up with the RUL opening, a guide used to place right-sided double-lumen tubes.",
+      "Rare: an accessory cardiac bronchus, a short blind pouch from the medial wall (about 1 in 1,250 CTs)."
+    ], "refs": ["litfl", "table"] },
+    "RML": { "points": [
+      "The middle lobe opening is anterior, opposite the RB6 opening on the back wall of the lower lobe bronchus: with the two in view you know you are at the end of the bronchus intermedius.",
+      "It splits into RB4 (lateral) and RB5 (medial), which can be hard to tell apart from inside; the medial one is sometimes clearly larger."
+    ], "refs": ["litfl", "table"] },
+    "RB4": { "points": [
+      "Lateral segment of the middle lobe. Subsegments: a (lateral) and b (anterior). Narrow (about 4 mm): with a standard scope you often wedge at its mouth."
+    ], "refs": ["nomenclature", "table"] },
+    "RB5": { "points": [
+      "Medial segment of the middle lobe, running forwards and towards the heart border. Subsegments: a (superior) and b (inferior)."
+    ], "refs": ["nomenclature", "table"] },
+    "RLL": { "points": [
+      "The lower lobe bronchus: RB6 (superior segment) leaves its back wall at once, then the basal trunk carries on downwards.",
+      "The right lower lobe has five segments (RB6 to RB10); the left has four, as its anterior and medial basal share a stem (LB7+8)."
+    ], "refs": ["litfl", "nomenclature"] },
+    "RB6": { "points": [
+      "Superior segment: the first branch of the lower lobe, straight back from the posterior wall, roughly level with or just below the middle lobe opening. Roll so posterior is in your up-flexion and flex.",
+      "Subsegments: a+b (superior and lateral, often one stem) and c (medial). In about 1 in 5 people a subsuperior bronchus leaves the basal trunk further down, also posterior."
+    ], "refs": ["nomenclature", "table"] },
+    "RLL-BT": { "points": [
+      "The basal trunk, below RB6. RB7 (medial basal) usually leaves first from the medial wall; the rest (RB8, RB9, RB10) continue straight down.",
+      "Going round the trunk: RB7 medial, RB8 anterior, RB9 lateral, RB10 posterior. The commonest pattern is RB7, RB8, then a shared RB9+10 stem (about 7 in 10)."
+    ], "refs": ["table", "nomenclature"] },
+    "RB7": { "points": [
+      "Medial basal segment: from the medial wall of the basal trunk, towards the heart. Absent in about 1 in 20 (its segment is then supplied from RB10). Subsegments: a (anterior) and b (medial)."
+    ], "refs": ["table", "nomenclature"] },
+    "RB8-10": { "points": [
+      "The basal trunk after RB7: RB8 (anterior basal) goes forwards and down, and RB9 (lateral) and RB10 (posterior) usually share a stem behind it."
+    ], "refs": ["table"] },
+    "RB8": { "points": [
+      "Anterior basal segment: forwards and down. Subsegments: a (lateral) and b (basal)."
+    ], "refs": ["nomenclature"] },
+    "RB9+10": { "points": [
+      "The shared stem of RB9 (lateral basal) and RB10 (posterior basal). RB10 is the most posterior and the deepest of the right basals."
+    ], "refs": ["table"] },
+    "RB9": { "points": [
+      "Lateral basal segment: down and out. Subsegments: a (lateral) and b (basal)."
+    ], "refs": ["nomenclature"] },
+    "RB10": { "points": [
+      "Posterior basal segment: down and back, the deepest point of the right lung. Subsegments: a (posterior), b (lateral) and c (medial)."
+    ], "refs": ["nomenclature"] },
+    "LMB": { "points": [
+      "Long (about 5 cm) and narrower than the right, angled more steeply from the trachea, passing under the aortic arch. No branches until its end.",
+      "At its end it divides into upper and lower lobes, the two openings of about equal size. The lower lobe is the posterior one: follow the lengthwise muscle bands along the posterior wall and they lead into it."
+    ], "refs": ["litfl", "table"] },
+    "LUL": { "points": [
+      "The left upper lobe divides into the upper division (LB1+2 and LB3) and the lingula (LB4 and LB5), in almost everyone.",
+      "The lingula is the lower, anterior branch; its two segments usually show at once, before those of the upper division."
+    ], "refs": ["table", "litfl"] },
+    "LUL-UD": { "points": [
+      "Upper division: LB1+2 (apicoposterior) runs up and back, LB3 (anterior) forwards. In about 3 in 10 people it splits three ways (LB1+2a+b, LB1+2c, LB3).",
+      "LB1+2 needs the most up-flexion on the left; the apical subsegments are narrower than a standard scope."
+    ], "refs": ["table", "nomenclature"] },
+    "LB1+2": { "points": [
+      "Apicoposterior segment: the left's apical and posterior segments share one bronchus. Subsegments: a+b (apical and posterior, often one stem) and c (lateral, nearly horizontal)."
+    ], "refs": ["nomenclature", "table"] },
+    "LB3": { "points": [
+      "Anterior segment of the left upper lobe: forwards from the upper division. Subsegments: a (lateral), and b and c (anterior and superior)."
+    ], "refs": ["nomenclature"] },
+    "LING": { "points": [
+      "Lingula: forwards and down from the LUL. It splits into LB4 (superior) and LB5 (inferior), the left's counterpart of the middle lobe."
+    ], "refs": ["nomenclature", "table"] },
+    "LB4": { "points": [
+      "Superior lingular segment. Subsegments: a (lateral) and b (anterior); in about 1 in 5 people LB4b shares a stem with LB5. Narrow: a standard scope often wedges here."
+    ], "refs": ["nomenclature", "table"] },
+    "LB5": { "points": [
+      "Inferior lingular segment: forwards and down. Subsegments: a (superior) and b (inferior)."
+    ], "refs": ["nomenclature"] },
+    "LLL": { "points": [
+      "Left lower lobe bronchus: LB6 leaves its posterior wall almost at once, then the basal trunk runs on downwards.",
+      "Four segments: LB6, LB7+8 (anteromedial basal), LB9 (lateral) and LB10 (posterior)."
+    ], "refs": ["nomenclature", "litfl"] },
+    "LB6": { "points": [
+      "Superior segment: straight back from the lower lobe bronchus, with branches visible soon after its mouth. Roll so posterior is in your up-flexion. Subsegments: a (superior) and b+c (lateral and medial)."
+    ], "refs": ["nomenclature", "litfl"] },
+    "LLL-BT": { "points": [
+      "Left basal trunk: usually splits into LB7+8 (anteromedial, in front) and an LB9+10 stem (behind), in about 8 in 10 people. About 1 in 7 has LB7+8, LB9 and LB10 separately.",
+      "A left subsuperior bronchus (from the back wall of the trunk) is present in about 1 in 6."
+    ], "refs": ["table"] },
+    "LB7+8": { "points": [
+      "Anteromedial basal: the left anterior and medial basal segments share this bronchus, which is why the left lower lobe has four segments, not five. It then splits into LB7 (medial) and LB8 (anterior)."
+    ], "refs": ["nomenclature"] },
+    "LB7": { "points": [
+      "Medial basal part of the anteromedial basal segment, towards the heart. Seldom a separate segment on the left."
+    ], "refs": ["nomenclature"] },
+    "LB8": { "points": [
+      "Anterior basal part of the anteromedial basal segment: forwards and down."
+    ], "refs": ["nomenclature"] },
+    "LB9+10": { "points": [
+      "The shared stem of LB9 (lateral basal) and LB10 (posterior basal), behind LB7+8."
+    ], "refs": ["table"] },
+    "LB9": { "points": [
+      "Lateral basal segment: down and out. Subsegments: a (lateral) and b (basal)."
+    ], "refs": ["nomenclature"] },
+    "LB10": { "points": [
+      "Posterior basal segment: down and back, the deepest point of the left lung. Subsegments: a (posterior), and b and c (lateral and medial)."
+    ], "refs": ["nomenclature"] }
+  }
+}

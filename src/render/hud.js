@@ -25,7 +25,7 @@ export const LABEL_NAMES = {
 /** Training aids, in the order of their buttons: [name, button text, key]. */
 export const AIDS = [
   ['labels', 'Labels', 'L'], ['clock', 'Clock', 'C'], ['overview', 'Outside view', 'O'],
-  ['tracker', 'Segments', 'T'], ['where', 'Tip position', 'P'],
+  ['tracker', 'Segments', 'T'], ['where', 'Tip position', 'P'], ['learn', 'Learning points', 'I'],
 ];
 export const AID_TITLES = {
   labels: 'Orifice labels on the view',
@@ -33,6 +33,7 @@ export const AID_TITLES = {
   overview: 'Outside view of the tree with the scope in it',
   tracker: 'Segment tracker: which segments you have seen and entered, with the counts',
   where: 'Tip position: the airway the tip is in, and its segment on the tracker',
+  learn: 'Learning points: how to recognise the airway the tip is in, and tips for moving on from it',
 };
 
 export function fmtTime(s) {
@@ -63,6 +64,9 @@ export class Hud {
     this.whereOn = !!ui.where;
     this.root.classList.toggle('no-tracker', !ui.tracker);
     this.root.classList.toggle('no-where', !ui.where);
+    this.learnOn = !!ui.learn;
+    this.learnEl.hidden = !ui.learn;
+    if (!ui.learn) this._learnId = undefined;
     this.modeEl.hidden = !training && !naming && !this.targetText;
     this.naming = !!naming;
     this.training = !!training;
@@ -256,10 +260,28 @@ export class Hud {
     this.connectBtn = el('button', 'btn small', 'Connect DualSense (USB)');
     this.devNote = el('div', 'dev-note', '');
     dev.append(el('h3', null, 'Controls'), this.devList, this.connectBtn, this.devNote);
-    r.append(run, aids, slots, met, g, forces, dev);
+    // learning points (practice aid), last in the panel
+    const learn = el('section', 'hud-learn');
+    learn.hidden = true;
+    this.learnTitle = el('h3', null, 'Learning points');
+    this.learnList = el('ul', 'learn-list');
+    learn.append(this.learnTitle, this.learnList);
+    this.learnEl = learn;
+    r.append(run, aids, slots, met, g, forces, dev, learn);
   }
 
   /** Per-frame update from drill.readout() plus UI state. */
+  /** Learning points for the airway the tip is in: { id, title, points } or null (redrawn only on change). */
+  setLearn(lp) {
+    const id = lp ? lp.id : null;
+    if (id === this._learnId) return;
+    this._learnId = id;
+    this.learnTitle.textContent = lp ? `Learning points: ${lp.title}` : 'Learning points';
+    this.learnList.textContent = '';
+    if (!lp) { this.learnList.append(el('li', 'muted', 'Move the tip into an airway.')); return; }
+    for (const t of lp.points) this.learnList.append(el('li', null, t));
+  }
+
   update(ro, drill, ui) {
     this.timer.textContent = fmtTime(ro.t);
     const phaseText = {
