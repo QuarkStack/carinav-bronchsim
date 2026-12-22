@@ -30,7 +30,7 @@ import { ControlsDialog } from './ui/controls-dialog.js';
 import { GraphicsDialog } from './ui/graphics-dialog.js';
 import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
 import { PadMenu } from './ui/pad-menu.js';
-import { LensFX } from './render/lens-fx.js';
+import { Legend } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
 
 const STEP = 1 / 120;
@@ -38,7 +38,6 @@ const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
 const v = (o) => (o && typeof o === 'object' && 'value' in o ? o.value : o);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
 const app = {
   data: null, airway: null, sdf: null, variants: [], meshReady: false,
@@ -59,7 +58,6 @@ const app = {
   drillType: 'segment-reach', sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
-  red: 0,
   dialog: null, // 'controls', 'graphics' or 'confirm' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
@@ -85,20 +83,12 @@ try {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 scopeView = new EndoscopeView(renderer);
 overview = new OverviewView(renderer);
-// water and mucus on the lens (visual only; lens-fx.js), seeded per run so a replay leaves the same drops
-const lensFx = new LensFX(1);
-app.lensFx = lensFx;
-/** A 32-bit number from a run's seed string (FNV-1a), for the lens drops' generator. */
-function seedNumber(seed) {
-  let h = 0x811c9dc5;
-  for (const ch of String(seed ?? '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h || 1;
-}
 
 // ---------------------------------------------------------------- HUD, debug panel, inputs
 const hud = new Hud($('hud'));
 const resultsMap = new ResultsMap($('sum-map'));
 const debug = new DebugPanel($('debug'));
+const legend = new Legend($('legend'), $('btn-menu'));
 const composer = new ControlComposer();
 const kbm = composer.add(new KeyboardMouse());
 const touch = composer.add(new TouchControls());
@@ -111,7 +101,13 @@ function applySettings() {
   if (!settings.gyro.signs && ds.gyro.known) ds.gyro.relearn();
   overview.autoZoom = !!settings.map.autoZoom;
   hud.setNameKeys(nameKeysLabel());
+  showLegend();
 }
+
+/** The naming drill is on: its Name control is worth showing. */
+const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
+/** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
+function showLegend() { legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled }); }
 
 /** The keys and controller buttons for Name, as the side panel shows them (feedback 19/12/2026): "N, or Square". */
 function nameKeysLabel() {
@@ -120,11 +116,11 @@ function nameKeysLabel() {
   return { keys, pads }; // the side panel shows the set for the device used last
 }
 
-/** The device used last (feedback 20/12/2026): keys and mouse here, the controller in the tick. */
-function noteInput(kind) { if (app.inputKind !== kind) { app.inputKind = kind; hud.setInputKind(kind); } }
+/** The device used last (feedback 20/12/2026): keys and mouse ('keys') and touch here, the controller ('pad') in the tick. */
+function noteInput(kind) { if (app.inputKind !== kind) { app.inputKind = kind; hud.setInputKind(kind); showLegend(); } }
 window.addEventListener('keydown', () => noteInput('keys'), true);
 window.addEventListener('wheel', () => noteInput('keys'), { capture: true, passive: true });
-window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') noteInput('keys'); }, true);
+window.addEventListener('pointerdown', (e) => noteInput(e.pointerType === 'touch' ? 'touch' : 'keys'), true);
 noteInput('keys'); // until the controller is used
 applySettings();
 // L3 (or the debug panel) switching the stick lever's mode is remembered, and both pads follow it
@@ -172,7 +168,6 @@ function applyGraphics(picture = gfx) {
   scopeView.setQuality(picture);
   overview.samples = picture.edges;
   debug.setLensDrops(gfx.drops);
-  if (!gfx.drops) lensFx.clear();
   $('fps').hidden = !gfx.showFps;
 }
 const graphics = new GraphicsDialog($('graphics'), {
@@ -207,6 +202,7 @@ kbm.onToggle = (name) => { if (name === 'debug') debug.toggle(); };
 touch.attach($('touch'), canvas);
 const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 setTouch(coarse);
+if (coarse) noteInput('touch');
 canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouch(true); });
 function setTouch(on) { touch.show(on); document.body.classList.toggle('touch', on); }
 
@@ -261,6 +257,7 @@ function refreshDevices() {
   setConnectButton(hud.connectBtn);
   setConnectButton($('start-connect'));
   hud.setDevices(list, note);
+  showLegend();
 }
 
 /** The connect buttons show the state: Connect, Connected (no action), or Reconnect after a stale connection. */
@@ -423,9 +420,6 @@ function newRun() {
   }
   const preset = app.drill.preset;
   scopeView.setFov(v(preset.fov_deg) || 120);
-  app.dof = v(preset.depth_of_field_mm) || [3, 100];
-  app.red = 0;
-  lensFx.reset(seedNumber(app.seed));
   $('replay-bar').hidden = true;
   rebuildDebug();
 }
@@ -717,8 +711,6 @@ function startReplay(buffer) {
     hud.setTarget(null);
     closeNamer();
     scopeView.setFov(v(app.drill.preset.fov_deg) || 120);
-    app.dof = v(app.drill.preset.depth_of_field_mm) || [3, 100];
-    lensFx.reset(seedNumber(h.seed));
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
     app.uiMode = null;
@@ -952,6 +944,18 @@ function showResults(s, opts) {
   requestAnimationFrame(() => { resultsMap.angle = 0; resultsMap.set(app.airway, app.drill ? app.drill.path : [], status); });
 }
 
+/** The results' rows on the lens and the suction (runs recorded before v0.10.0 have none). */
+function lensRows(c) {
+  if (!c) return [];
+  const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
+  return [
+    ['Saline flushed', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
+    ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
+    ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
+    ...(gfx.drops ? [['Lens cleared', by.length ? by.join(', ') : c.dirtyS ? 'Not cleared' : '-'], ['Time with the lens dirty', `${c.dirtyS.toFixed(1)} s`]] : []),
+  ];
+}
+
 function showSummary(s, opts) {
   const box = $('summary-body');
   box.textContent = '';
@@ -970,6 +974,7 @@ function showSummary(s, opts) {
     ['Excess force events', String(s.excessForce)],
     ['Peak frontal tip force', s.frontalMaxN == null ? '-' : `${s.frontalMaxN.toFixed(2)} N`],
     [`Time with the frontal tip force over ${s.traumaN ?? 0.8} N (the range reported for mucosal trauma)`, s.frontalOverS == null ? '-' : `${s.frontalOverS.toFixed(1)} s`],
+    ...lensRows(s.lensCare),
     ['Centred while moving (central half of the lumen)', s.centringGoodPct == null ? '-' : `${s.centringGoodPct.toFixed(0)}% of moving time`],
     ['Mean angle between view and bronchus', s.axisAngleDeg == null ? '-' : `${s.axisAngleDeg.toFixed(0)}°`],
     ['View steadiness while holding still', s.stabilityDegS == null ? '-' : `${s.stabilityDegS.toFixed(1)}°/s RMS`],
@@ -1137,7 +1142,8 @@ function setAid(name, on, quiet = false) {
   if (name === 'labels') hud.labelsOn = !!on;
   if (name === 'clock') hud.clockOn = !!on;
   const live = app.drill && app.mode === 'live';
-  hud.setAids(app.ui, app.drill ? app.drill.mode === 'training' && live : app.runMode === 'training', app.drill ? !!(app.drill.naming && live) : app.drillType === 'name-as-you-go');
+  hud.setAids(app.ui, app.drill ? app.drill.mode === 'training' && live : app.runMode === 'training', namingOn());
+  showLegend();
   const c = debug['aid_' + name];
   if (c) c.checked = !!on;
   const d = app.drill;
@@ -1209,7 +1215,7 @@ function wireDebug() {
   });
   debug.on('wireframe', (on) => scopeView.setWireframe(on));
   debug.on('lens-drops', (on) => { gfx.drops = on; saveGraphics(gfx); applyGraphics(); });
-  debug.on('lens-splash', () => lensFx.splash(1, true));
+  debug.on('lens-dirty', (what) => { if (app.drill) app.drill.care.dirty(what); });
   debug.on('aid', ({ name, on }) => setAid(name, on));
   debug.on('variants', async (ids) => {
     app.anatomy = { mode: ids.length ? 'custom' : 'reference', used: false };
@@ -1291,12 +1297,13 @@ function tick() {
   // test hook: frames pushed into app.inject (from the console or the headless check) drive the scope instead
   if (app.inject && app.inject.length) {
     const g = app.inject.shift();
-    frame = { advance: quant(g.advance), roll: quant(g.roll), lever: quant(g.lever), suction: 0, buttons: 0 };
+    frame = { advance: quant(g.advance), roll: quant(g.roll), lever: quant(g.lever), suction: quant(g.suction || 0), buttons: g.buttons || 0 };
     injected = true;
   }
   d.tick(frame);
   gateTick(d, frame);
   targetTick(d);
+  lensNotes(d);
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
   if (injected && !app.inject.length) {
     app.injectDone = { hash: d.rod.stateHash(), ticks: d.ticks };
@@ -1340,6 +1347,11 @@ function resize() {
   overlay.style.width = W + 'px'; overlay.style.height = H + 'px';
 }
 window.addEventListener('resize', resize);
+// the bar takes as many rows as the legend needs; the panels stand on it and the canvases stop above it
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--bar', `${$('bottom').offsetHeight}px`);
+  resize();
+}).observe($('bottom'));
 
 function draw(dt) {
   const d = app.drill;
@@ -1350,16 +1362,8 @@ function draw(dt) {
   if (!d || !app.meshReady) { renderer.setClearColor(0x0b0d10, 1); renderer.clear(); return; }
   const lens = smoothedLens(d.lens, dt);
   scopeView.setPose(lens.pos, lens.fwd, lens.up);
+  scopeView.setCare(d.care, gfx.drops); // the saline, the suction and what is on the lens
   scopeView.updateExposure(app.sdf, lens.pos, lens.fwd, lens.up, dt);
-  const redTarget = 1 - smooth(1.0, Math.max(1.5, app.dof[0]), d.lensMm);
-  app.red += (redTarget - app.red) * Math.min(1, dt / 0.05);
-  scopeView.red = app.red;
-  // water and mucus on the lens after the tip touches the wall, wetter in the upper airway, and the gentle wipe
-  // that clears them (visual only; the clock stands still behind a menu)
-  const lensDt = app.overlay || app.dialog ? 0 : dt * (app.mode === 'replay' ? app.replaySpeed : 1);
-  lensFx.update(lensDt, { red: app.red, wet: d.upperSteps && d.upperSteps.region ? 1 : 0.3, lens, gap: d.lensMm });
-  if (!gfx.drops) { lensFx.drops = []; lensFx.smear = 0; }
-  scopeView.setLens(lensFx);
   scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
   if (app.ui.overview) {
@@ -1376,6 +1380,7 @@ function draw(dt) {
   if (app.ui.overview) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
   const ro = d.readout();
+  if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
   if (app.ui.learn && app.learning) hud.setLearn(learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
@@ -1437,6 +1442,22 @@ function namingMarkers(d, dt) {
   return out;
 }
 
+/** What the lens and the suction tell the trainee as they happen (lens-care.js). */
+const LENS_NOTES = {
+  mark: 'Suction held on the wall has left petechiae. Let go, draw back a little and use short bursts.',
+  bleed: 'The wall is bleeding onto the lens. Let go of the suction, then flush.',
+  stubborn: 'Still not clear after three tries. It is quicker to take the scope right out and wipe the tip with gauze: withdraw fully and hold.',
+  gauze: 'Tip wiped with saline gauze.',
+};
+/** Shows them in practice; training keeps all but the gauze for the results. */
+function lensNotes(d) {
+  for (const e of d.care.take()) {
+    const aboutLens = e === 'gauze' || e === 'stubborn';
+    if (aboutLens && !gfx.drops) continue; // nothing on the lens is drawn (Graphics)
+    if (e === 'gauze' || d.mode !== 'training') toast(LENS_NOTES[e], e === 'gauze' ? 2500 : 6000);
+  }
+}
+
 /** One running tick for the rumble's movement gate. */
 function gateTick(d, frame) {
   if (d.phase !== 'running') return;
@@ -1488,7 +1509,7 @@ function loop(now) {
   dbgAcc += dt;
   if (dbgAcc > 0.125 && app.drill) {
     dbgAcc = 0;
-    debug.updateLive({ drill: app.drill, fps, physMs, red: app.red, exposure: scopeView.exposure, seed: app.seed, gyro: ds.connected ? ds.gyro : null, rumble: app.rumbleParts });
+    debug.updateLive({ drill: app.drill, fps, physMs, red: scopeView.red, exposure: scopeView.exposure, seed: app.seed, gyro: ds.connected ? ds.gyro : null, rumble: app.rumbleParts });
   }
 }
 
@@ -1574,7 +1595,8 @@ async function main() {
   composer.fineFactor = v(scopes.handling.fine_mode_factor) ?? 0.25;
   composer.rollLimit = (v(scopes.handling.handle_roll_hard_limit_deg) ?? 240) * DEG;
   kbm.advMax = v(scopes.handling.advance_speed_max_mm_s) ?? 20;
-  $('version').textContent = `v${SIM_VERSION} · anatomy ${table.version} · scopes ${scopes.version} · scoring ${scoring.version}`;
+  $('version').textContent = `v${SIM_VERSION}`;
+  $('version').title = `Simulator ${SIM_VERSION}, anatomy ${table.version}, scopes ${scopes.version}, scoring ${scoring.version}`;
   resize();
   wireOverlays();
   wireDebug();

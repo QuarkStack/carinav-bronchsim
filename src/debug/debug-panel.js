@@ -5,6 +5,7 @@
 // wireframe, DualSense fixture capture, and replay export, load and verification. It only raises events;
 // main.js acts on them.
 import { MARKER_RANGES } from '../input/settings.js';
+import { CARE } from '../scope/lens-care.js';
 
 // Physics sliders: [key, label, min, max, step, what it does in plain words and which way to move it]
 const PHYSICS = [
@@ -262,14 +263,27 @@ export class DebugPanel {
     const wire = this._check(view, 'Wireframe', false,
       'Draw the airway as a mesh, so you can see the scope through the wall.');
     wire.addEventListener('change', () => this.emit('wireframe', wire.checked));
-    const drops = this._check(view, 'Lens drops and smears', cfg.look ? cfg.look.lensDrops : true,
-      'Water and mucus left on the lens when the tip touches the wall, out of focus as on a real scope; more in the upper airway. They stay for up to a minute: slide the lens gently along the wall for a second or two to wipe them off.');
+    const drops = this._check(view, 'Drops, mucus, blood and fog on the lens', cfg.look ? cfg.look.lensDrops : true,
+      'Out of focus, as on a real scope. Water and mucus come from touching the wall, more in the upper airway. Drops stay for up to a minute: slide the lens gently along the wall for a second or two, or flush and suck.');
     drops.addEventListener('change', () => this.emit('lens-drops', drops.checked));
     this.dropsCheck = drops;
-    const splash = el('button', 'btn small ghost', 'Splash the lens (test)');
-    splash.title = 'Leave a handful of drops and a smear on the lens now, to see how they look.';
-    splash.addEventListener('click', () => this.emit('lens-splash'));
-    view.append(splash);
+    // put something on the lens, to see it and to practise clearing it
+    const dirt = el('div', 'dbg-row-btns');
+    dirt.append(el('span', 'dbg-note', 'Put on the lens: '));
+    for (const [what, label, tip] of [
+      ['drops', 'Drops', 'Water: a wipe or a flush clears it.'],
+      ['mucus', 'Mucus', 'Thin mucus: a wipe or a flush clears it.'],
+      ['thick', 'Thick mucus', 'Half of it has stuck, and halves with each flush and suction.'],
+      ['blood', 'Blood', 'Fresh blood: flush it, a wipe only spreads it.'],
+      ['clot', 'Clot', 'Half of it has set: two or three flushes, or gauze.'],
+      ['fog', 'Fog', 'A cold lens in warm air: a wipe or a flush clears it, or half a minute of waiting.'],
+    ]) {
+      const b = el('button', 'btn tiny ghost', label);
+      b.title = tip;
+      b.addEventListener('click', () => this.emit('lens-dirty', what));
+      dirt.append(b);
+    }
+    view.append(dirt);
     for (const [k, label] of [['labels', 'Orifice labels (L)'], ['clock', 'Clock ring (C)'], ['overview', 'Outside view (O)'], ['tracker', 'Segment tracker (T)'], ['where', 'Tip position (P)']]) {
       const c = this._check(view, label, cfg.ui[k]);
       c.addEventListener('change', () => this.emit('aid', { name: k, on: c.checked }));
@@ -329,6 +343,7 @@ export class DebugPanel {
     const sc = cfg.scoring;
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
+    for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running off by itself, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
     est.append(ul);
   }
 

@@ -3,8 +3,9 @@
 // are quantised to 1/1024 so replays are exact. Devices add their input to an accumulator; the composer owns
 // the lever and roll state so devices can be mixed freely.
 
-// Replays keep the low 8 bits only; the bits above them (clock, tracker, where, name) never reach the physics.
-export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024 };
+// A replay keeps the low seven bits and flush (replay.js); the page's own buttons (clock, tracker, where, name) are
+// left out, as nothing in a run depends on them.
+export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024, flush: 2048 };
 export const Q = 1024;
 /**
  * The choices card's controls read straight from the controller, whatever Controls maps the buttons to (asked for

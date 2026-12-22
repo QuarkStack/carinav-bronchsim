@@ -1,6 +1,6 @@
 // Keyboard and mouse. Default keys: Up/Down advance (hold), Left/Right rotate, W/S move the lever and it stays,
-// Space eases it back to neutral, Shift = fine, Q = suction, R = recentre roll, L labels, O overview, Esc pause
-// (all reassignable in Controls). The mouse wheel advances smoothly: each notch adds a distance that is played
+// Space eases it back to neutral, Shift = fine, Q = suction, F = saline flush, R = recentre roll, L labels,
+// O overview, Esc pause (all reassignable in Controls). The mouse wheel advances smoothly: each notch adds a distance that is played
 // out over the smoothing time, so several notches run together into one movement instead of pulsing. A sideways
 // left-drag rotates the scope; a right-drag up or down moves the lever.
 // Held keys move at the speeds set in Controls (a fraction of the fastest) and accelerate while held: a key starts
@@ -147,6 +147,7 @@ export class KeyboardMouse {
     this._dragLever = 0;
     if (this._neutral) { acc.leverNeutral = true; this._neutral = false; }
     if (this._held('suction')) acc.suction = Math.max(acc.suction, 1);
+    if (this._held('flush')) acc.held |= BTN.flush;
     acc.pressed |= this.edges;
     this.edges = 0;
   }

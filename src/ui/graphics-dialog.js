@@ -67,7 +67,7 @@ export class GraphicsDialog {
     this.edges = this._select(pic, 'Edge smoothing', [[4, 'Best'], [2, 'Some'], [0, 'Off']],
       'Smooths the edges of carinas and openings. Off leaves small steps along them. A small to medium gain on a laptop.', (v) => { g.edges = Number(v); });
     this.glare = this._check(pic, 'Glare round bright highlights', 'A small gain.', (v) => { g.glare = v; });
-    this.drops = this._check(pic, 'Water and mucus on the lens', 'A small gain, only while there is something on the lens. Off also means there is nothing to wipe away.', (v) => { g.drops = v; });
+    this.drops = this._check(pic, 'Drops, mucus, blood and fog on the lens', 'A small gain, only while there is something on the lens. Off also means there is nothing to clear. Saline and suction still work.', (v) => { g.drops = v; });
 
     // frame rate
     const rate = this._sec(card, 'Frame rate');

@@ -4,7 +4,7 @@
 // dialog edits it. Settings are not recorded in replays: they shape the control frames, and the frames are.
 
 export const SETTINGS_KEY = 'bronchsim.controls';
-export const SETTINGS_VERSION = 5;
+export const SETTINGS_VERSION = 6;
 
 /** Actions a controller button or a key can be given. Held actions act while down; the rest act on the press. */
 export const ACTIONS = {
@@ -23,6 +23,7 @@ export const ACTIONS = {
   tipDown: { label: 'Lever: tip down', held: true },
   leverNeutral: { label: 'Lever to neutral' },
   suction: { label: 'Suction', held: true },
+  flush: { label: 'Saline flush', held: true },
   advance: { label: 'Advance', held: true },
   withdraw: { label: 'Withdraw', held: true },
   rollLeft: { label: 'Rotate anticlockwise', held: true },
@@ -41,11 +42,11 @@ export const PAD_BUTTONS = [
 
 /** Keyboard actions, in the order the dialog lists them. */
 export const KEY_ACTIONS = ['advance', 'withdraw', 'rollLeft', 'rollRight', 'tipUp', 'tipDown', 'leverNeutral', 'fine',
-  'suction', 'recentre', 'labels', 'overview', 'pause', 'name'];
+  'suction', 'flush', 'recentre', 'labels', 'overview', 'pause', 'name'];
 
 /** Keys the page keeps for itself (clock ring, segment tracker, tip position, outside view turning, debug panel, start). */
 export const RESERVED_KEYS = {
-  KeyC: 'clock ring', KeyT: 'segment tracker', KeyP: 'tip position', BracketLeft: 'outside view', BracketRight: 'outside view', Minus: 'outside view zoom', Equal: 'outside view zoom',
+  KeyC: 'clock ring', KeyT: 'segment tracker', KeyP: 'tip position', KeyI: 'learning points', BracketLeft: 'outside view', BracketRight: 'outside view', Minus: 'outside view zoom', Equal: 'outside view zoom',
   Backquote: 'debug panel', Enter: 'start',
   Digit1: 'naming choices', Digit2: 'naming choices', Digit3: 'naming choices', Digit4: 'naming choices',
 };
@@ -202,7 +203,7 @@ export function defaultSettings() {
     swapSticks: false,           // lever on the right stick, advance and stick roll on the left
     buttons: {
       cross: 'recentre', circle: 'leverNeutral', square: 'name', triangle: 'labels',
-      l1: 'clutch', r1: 'fine', l2: 'suction', r2: 'none',
+      l1: 'clutch', r1: 'fine', l2: 'suction', r2: 'flush',
       create: 'none', options: 'pause', l3: 'leverHold', r3: 'none',
       dpadUp: 'tipDown', dpadDown: 'tipUp', dpadLeft: 'none', dpadRight: 'none',
       ps: 'none', touchpad: 'overview', mute: 'none',
@@ -210,7 +211,7 @@ export function defaultSettings() {
     keys: {
       advance: ['ArrowUp'], withdraw: ['ArrowDown'], rollLeft: ['ArrowLeft'], rollRight: ['ArrowRight'],
       tipUp: ['KeyW'], tipDown: ['KeyS'], leverNeutral: ['Space'], fine: ['ShiftLeft', 'ShiftRight'],
-      suction: ['KeyQ'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
+      suction: ['KeyQ'], flush: ['KeyF'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
     },
     // controller sticks: response curve, dead zone, and the stick lever's mode. Hold (the lever stays where the
     // stick leaves it, like the real lever) is the default since feedback of 08/12/2026; L3 switches to spring-back
@@ -264,6 +265,12 @@ export function mergeSettings(saved) {
   // version 5 (20/12/2026) widened the marker cone's default from 40 to 50 degrees (asked for); a save still at 40
   // takes the new one
   if (isObj(saved) && (saved.version ?? 1) < 5 && s.markers.maxDeg === 40) s.markers.maxDeg = MARKER_RANGES.maxDeg[3];
+  // version 6 (22/12/2026) added the saline flush, on R2 and F: an R2 that was still free gets it, and F does unless
+  // it had been given to something else (then the flush has no key until one is chosen)
+  if (isObj(saved) && (saved.version ?? 1) < 6) {
+    if (s.buttons.r2 === 'none' && !Object.values(s.buttons).includes('flush')) s.buttons.r2 = 'flush';
+    if (KEY_ACTIONS.some((a) => a !== 'flush' && (s.keys[a] || []).includes('KeyF'))) s.keys.flush = [];
+  }
   s.version = SETTINGS_VERSION;
   s.sticks.sensitivity = Math.min(3, Math.max(0.3, s.sticks.sensitivity));
   s.sticks.deadZone = Math.min(0.4, Math.max(0, s.sticks.deadZone));
@@ -363,6 +370,7 @@ export function mapButtons(s, state, prev, BTN) {
       case 'clutch': if (down) { out.held |= BTN.clutch; out.clutch = true; } break;
       case 'fine': if (down) out.held |= BTN.fine; break;
       case 'suction': out.suction = Math.max(out.suction, val); break;
+      case 'flush': if (down) out.held |= BTN.flush; break;
       case 'tipUp': if (down) out.lever += 1; break;
       case 'tipDown': if (down) out.lever -= 1; break;
       case 'advance': if (down) out.advance += 1; break;

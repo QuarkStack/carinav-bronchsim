@@ -42,10 +42,10 @@
 </div>
 
 <footer id="bottom" class="bottom">
-  <button id="btn-menu" class="btn small">Menu (Esc)</button>
+  <button id="btn-menu" class="btn small">Menu</button>
   <button id="btn-controls" class="btn small ghost">Controls</button>
   <button id="btn-help" class="btn small ghost">Help</button>
-  <span class="keys">Default keys: &#x2191; &#x2193; advance &#xB7; &#x2190; &#x2192; or drag: rotate &#xB7; S / W lever (down = tip up) &#xB7; Space: lever to neutral &#xB7; Shift: fine &#xB7; R recentre &#xB7; L labels &#xB7; C clock &#xB7; O outside view &#xB7; T segments &#xB7; P tip position &#xB7; I learning points &#xB7; ` debug</span>
+  <div id="legend" class="legend" aria-label="What each control does"></div>
   <span id="version" class="version"></span>
 </footer>
 
@@ -208,7 +208,7 @@
 
 <div id="help" class="help" hidden>
   <div class="help-head"><h2>Controls</h2><button id="help-close" class="btn tiny ghost" aria-label="Close">&#x2715;</button></div>
-  <p class="muted">The default layout. Every key and controller button can be changed in Controls. Every input follows the real thumb lever by default: the direction that goes down flexes the tip up. Each one can be inverted on its own.</p>
+  <p class="muted">The default layout. The legend along the bottom follows the device you used last and shows the keys or buttons as they are set now. Every key and controller button can be changed in Controls. Every input follows the real thumb lever by default: the direction that goes down flexes the tip up. Each one can be inverted on its own.</p>
   <h3>Keyboard and mouse</h3>
   <dl>
     <dt>Advance, withdraw</dt><dd>&#x2191; and &#x2193; (hold), or the mouse wheel: 2 mm a notch, played out smoothly</dd>
@@ -218,7 +218,9 @@
     <dt>Key speeds</dt><dd>Held keys move at 40% of the fastest speed by default and speed up while held, so a tap nudges and a hold travels. Set each speed in Controls (Keyboard); the acceleration is in the debug panel (Feel).</dd>
     <dt>Fine control</dt><dd>Hold Shift (a quarter of the speed)</dd>
     <dt>Recentre the roll</dt><dd>R</dd>
-    <dt>Suction</dt><dd>Q (no effect until the physiology milestone)</dd>
+    <dt>Suction</dt><dd>Hold Q. It takes the water of a flush out of the airway. Held against the wall it pulls the wall in: a small bronchus shuts over the lens within half a second, and in a larger one the wall comes further across the view the longer you hold on. After about 1.5 s it leaves petechiae, after about 3 s blood on the lens (both times are estimates). Let go and draw back a little; use short bursts.</dd>
+    <dt>Saline flush</dt><dd>F: a tap gives 2 mL, holding it gives up to 5 mL. The view whites out, then clears over about a second; brief suction takes the water off and leaves the lens clean, without it drops stay behind.</dd>
+    <dt>Clearing the lens</dt><dd>Fog, drops and thin mucus: slide the lens gently along the wall for a second or two. Blood, thick mucus and bubbles: flush, with short bursts of suction (a wipe only spreads blood). What has stuck halves with each flush. If two or three tries fail, take the scope right out and hold withdraw: the tip is wiped with saline gauze, and the clock runs on.</dd>
     <dt>Training aids</dt><dd>L labels, C clock ring (where anterior is), O outside view ( [ and ] turn it, - and = zoom it; the buttons on it change its size and turn auto-zoom on or off; R, L, A and P at its edges show which way it faces), T segment tracker (and the counts), P tip position (the airway the tip is in), I learning points (how to recognise the airway the tip is in, and tips for moving on, at the bottom of the side panel). The same six are buttons on the side panel.</dd>
     <dt>Training mode</dt><dd>Start screen, Mode. Every aid starts hidden; turn any one on if you need it, and the results list what you used and for how long. The run does not end by itself: press Esc, then Finish, to see which segments you entered, in what order, and your path on a map of the tree.</dd>
     <dt>Name as you go</dt><dd>Start screen, Drill. Aim the view at an opening, within about 5 cm (the debug panel sets the reach and the see-through levels): a ring appears in its mouth and the Name button lights up. Up to four openings within about 50 degrees of the centre get a ring: the most centred one is less see-through and is the one Name asks about. Press N (or Square), then choose its name: up and down (arrow keys, D-pad or left stick), then N, Enter, Square or Cross; left and right switch to another ring; Esc or Circle closes (Circle no longer resets the lever). The legend shows the controller's buttons or the keys, whichever you used last. A bright ring with a flat '>' arrow down the bronchus, turned to face you, marks the one you are naming, and the airway walls hide whatever part of it lies behind them; a number key or a click also picks a name. The labels, segment tracker and tip position must be off while you name. An opening you have named turns blue and comes last when you switch rings. Practice tells you at once whether you were right; training keeps it for the results, which score checklist steps 4 to 10.</dd>
@@ -234,11 +236,11 @@
     <dt>Lever by D-pad</dt><dd>D-pad down tips up, D-pad up tips down; the lever stays where you leave it. Circle eases it back to neutral.</dd>
     <dt>Rotate</dt><dd>Tilt the controller like a steering wheel. The angle is measured against gravity, so levelling the controller always brings the scope back. Holding it upright? Choose the upright grip in Controls, which follows the turn from the gyro (Cross recentres any drift). Hold L1 to freeze rotation while you re-grip (clutch), or set Controls so that rotation follows only while L1 is held. Cross recentres.</dd>
     <dt>Connecting</dt><dd>Connect once; after that the controller reconnects by itself when plugged in. If it stops responding (for example while Steam holds it), the button offers Reconnect.</dd>
-    <dt>Other</dt><dd>Menus (start, pause, results, Help, Controls, Graphics): D-pad or left stick to move, left and right to change a drop-down, Cross to press, Circle to close, right stick to scroll. R1 fine, L2 suction, Triangle labels, Square name the opening (name-as-you-go: then the D-pad, left stick or right stick chooses, Cross or Square selects, Circle closes, D-pad left and right switch the ring), touchpad click outside view, Options pause. The clock ring, segment tracker and tip position can be given to any free button in Controls. The controller rumbles as the force at the tip rises, along the curve set in Controls, and by default only while you move the scope or press the lever further; bumps add a short pulse when the force at the tip jumps (threshold in Controls).</dd>
+    <dt>Other</dt><dd>Menus (start, pause, results, Help, Controls, Graphics): D-pad or left stick to move, left and right to change a drop-down, Cross to press, Circle to close, right stick to scroll. R1 fine, L2 suction, R2 saline flush (both held), Triangle labels, Square name the opening (name-as-you-go: then the D-pad, left stick or right stick chooses, Cross or Square selects, Circle closes, D-pad left and right switch the ring), touchpad click outside view, Options pause. The clock ring, segment tracker and tip position can be given to any free button in Controls. The controller rumbles as the force at the tip rises, along the curve set in Controls, and by default only while you move the scope or press the lever further; bumps add a short pulse when the force at the tip jumps (threshold in Controls).</dd>
   </dl>
   <h3>Touch</h3>
   <dl>
-    <dt>Controls</dt><dd>Lever slider on the left (stays), advance slider on the right (springs back), rotation dial at the bottom right or a two-finger twist on the view, and buttons for recentre, fine, labels, map and pause.</dd>
+    <dt>Controls</dt><dd>Lever slider on the left (stays), advance slider on the right (springs back), rotation dial at the bottom right or a two-finger twist on the view, buttons to hold for suction and the saline flush, and buttons for recentre, fine, labels, map and pause.</dd>
   </dl>
 </div>
 </body>

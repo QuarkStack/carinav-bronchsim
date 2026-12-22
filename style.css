@@ -96,9 +96,20 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .ov-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .ov-ctl button { pointer-events: auto; }
 .ov-ctl .btn.toggle.on { background: #17504d; border-color: var(--teal); }
-.bottom { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; height: var(--bar); display: flex; align-items: center; gap: 10px; padding: 0 10px;
+.bottom { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; min-height: 36px; display: flex; align-items: center; gap: 10px; padding: 5px 10px;
   background: rgba(14, 18, 23, 0.97); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-.bottom .keys { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* what each control does, for the device used last: up to as many rows as it needs (the page sets --bar to match) */
+.legend { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 15px; font-size: 14px; color: var(--text); }
+.leg { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.leg-text { margin-left: 4px; }
+.leg-or { margin-left: 3px; color: var(--muted); font-size: 13px; }
+.bottom .cap { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 25px; height: 25px; padding: 0 6px; border: 1px solid #4a5260; border-radius: 5px;
+  background: #1b2028; color: #e8eaee; font-size: 14px; font-weight: 600; line-height: 1; }
+.bottom .cap svg { width: 17px; height: 17px; }
+.bottom .cap.pad-x { color: #8fb8ff; } .bottom .cap.pad-o { color: #ff8080; }
+.bottom .cap.pad-sq { color: #f2a0d4; } .bottom .cap.pad-tri { color: #7fd8b8; }
+#btn-menu .cap { height: 20px; min-width: 20px; margin-left: 6px; font-size: 12px; }
+#btn-menu .cap svg { width: 14px; height: 14px; }
 .bottom .version { font-size: 11px; opacity: 0.7; white-space: nowrap; }
 .replay-bar { position: fixed; z-index: 9; top: 12px; left: calc((100% - var(--hudw)) / 2); transform: translateX(-50%); display: flex; gap: 6px; align-items: center;
   background: rgba(20, 26, 33, 0.92); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
@@ -118,6 +129,7 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .dbg-row output { font-family: ui-monospace, Consolas, monospace; text-align: right; }
 .dbg-check { display: block; margin: 4px 0; }
 .dbg-note { color: var(--muted); margin: 4px 0 6px; }
+.dbg-row-btns { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 8px; }
 .dbg-variants { max-height: 220px; overflow-y: auto; margin-bottom: 6px; }
 .dbg-code { display: block; margin: 4px 0; font-size: 12px; color: var(--teal); }
 .dbg-file { display: none; }
@@ -175,6 +187,8 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .tc-buttons { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; display: flex; gap: 6px; }
 .tc-buttons button { background: rgba(22, 29, 37, 0.9); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
 .tc-buttons button.on { background: #17504d; border-color: var(--teal); }
+.tc-buttons.tc-hold { bottom: 56px; gap: 10px; touch-action: none; }
+.tc-hold button { padding: 12px 18px; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; }
 
 /* narrow screens: the HUD becomes a strip along the top with the run only */
 @media (max-width: 899px) {
@@ -182,7 +196,7 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
   .hud { left: 0; right: 0; bottom: auto; width: auto; max-height: 30vh; border-left: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; }
   .hud-slots, .hud-gauges, .hud-devices, .hud-metrics { display: none; }
   .hud-timer { font-size: 22px; }
-  .bottom .keys { display: none; }
+  .legend { display: none; }
   .debug { width: 100%; }
 }
 

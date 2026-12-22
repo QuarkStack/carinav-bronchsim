@@ -1,8 +1,8 @@
 // Touch controls. Each control is its own element with touch-action: none and reads only its own axis, so
 // advancing never rotates the scope by accident. Lever slider on the left edge (stays where it is left),
 // advance slider on the right edge (springs to centre, sets speed), rotation dial at the bottom right (only
-// the angle around its centre counts), two-finger twist on the view, and buttons for recentre, fine, labels,
-// overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
+// the angle around its centre counts), two-finger twist on the view, buttons to hold for suction and the saline
+// flush, and buttons for recentre, fine, labels, overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
 // up meaning tip down).
 
 import { BTN } from './control-frame.js';
@@ -14,6 +14,7 @@ export class TouchControls {
     this._roll = 0;
     this.edges = 0;
     this.fine = false;
+    this.suction = false; this.flush = false; // while their buttons are held
     this.el = null;
     this.settings = null;
   }
@@ -26,6 +27,9 @@ export class TouchControls {
       <div class="tc-lever" aria-label="Tip lever"><div class="tc-track"></div><div class="tc-thumb"></div><span>Lever</span></div>
       <div class="tc-advance" aria-label="Advance and withdraw"><div class="tc-track"></div><div class="tc-thumb"></div><span>Advance</span></div>
       <div class="tc-dial" aria-label="Rotate scope"><div class="tc-dial-mark"></div><span>Rotate</span></div>
+      <div class="tc-buttons tc-hold">
+        <button data-hold="suction">Suction</button><button data-hold="flush">Flush</button>
+      </div>
       <div class="tc-buttons">
         <button data-b="recentre">Recentre</button><button data-b="fine">Fine</button>
         <button data-b="labels">Labels</button><button data-b="overview">Map</button><button data-b="pause">Pause</button>
@@ -77,7 +81,13 @@ export class TouchControls {
     const dvEnd = () => { dv = null; };
     dial.addEventListener('pointerup', dvEnd); dial.addEventListener('pointercancel', dvEnd);
 
-    root.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    // held, as on the scope's handle: on while the finger is down
+    root.querySelectorAll('[data-hold]').forEach((b) => {
+      const set = (on) => { this[b.dataset.hold] = on; b.classList.toggle('on', on); };
+      b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); set(true); });
+      for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(end, () => set(false));
+    });
+    root.querySelectorAll('[data-b]').forEach((b) => b.addEventListener('click', () => {
       const name = b.dataset.b;
       if (name === 'fine') { this.fine = !this.fine; b.classList.toggle('on', this.fine); return; }
       this.edges |= BTN[name];
@@ -114,6 +124,8 @@ export class TouchControls {
   contribute(acc, dt) {
     this.currentLever = acc.lever;
     if (this.fine) acc.held |= BTN.fine;
+    if (this.flush) acc.held |= BTN.flush;
+    if (this.suction) acc.suction = 1;
     acc.advance += this.advance;
     acc.rollDelta += this._roll; this._roll = 0;
     if (this._leverAbs !== null) acc.leverAbs = this._leverAbs;

@@ -1,9 +1,11 @@
 // The bronchoscope image: a camera at the lens looking along the tip axis, drawn straight as an equidistant fisheye
 // circle (radius proportional to view angle, as a real wide-angle bronchoscope lens; airway-material.js, FISHEYE)
-// into a linear HDR target, then one post pass over the circle that applies exposure, tone mapping, red-out with
-// blur, a soft glare round blown highlights, drops and smears on the lens (lens-fx.js: out of focus, each a blurred,
-// flipped image of what lies behind it with a milky, brighter rim where the scope's own light catches it), vignette
-// and the circular mask. Nothing is mirrored: the picture follows the scope.
+// into a linear HDR target, then one post pass over the circle that applies exposure, tone mapping, a soft glare
+// round blown highlights, vignette and the circular mask, and everything that lies on the lens or against it: drops
+// (out of focus, each a blurred, flipped image of what lies behind it with a milky, brighter rim where the scope's own
+// light catches it), mucus, blood and fog, the water of a saline flush, and the wall itself when the lens rests on
+// it. What there is of each comes from the run (lens-care.js, through setCare). Nothing is mirrored: the picture
+// follows the scope.
 // The name-as-you-go marker (a ring in the opening's mouth and an arrow down the bronchus) is drawn in the same
 // scene, so the airway walls hide whatever part of it lies behind them.
 // How much is drawn (points per screen point, edge smoothing, wall detail, glare) comes from the graphics settings
@@ -29,15 +31,26 @@ uniform vec2 uCenter;
 uniform float uRadius;
 uniform float uFill;
 uniform float uExposure;
-uniform float uRed;
 uniform float uTime;
+uniform float uGlare;
+// the lens on the wall
+uniform float uRed;    // 0 clear of it, 1 on it
+uniform float uBlanch; // pressed flat
+uniform vec2 uSlid;    // how far it has slid over it
+uniform vec3 uNear;    // the side where the wall is nearest, and the white-out before the camera settles
+uniform vec3 uBulge;   // the wall drawn across the view by suction: from which side, how far
+uniform vec2 uCrease;  // the airway shut over the lens: the line where its walls meet, how plain and how long
+// on the lens
 uniform vec4 uDrops[12];
 uniform int uDropN;
-uniform float uSmear;
-uniform vec2 uSmearDir;
-uniform float uBlanch;
-uniform vec2 uSlid;
-uniform float uGlare;
+uniform vec3 uMucus;   // how much, on which side
+uniform vec4 uBlood;   // how much, on which side, how much of it has set
+uniform float uFog;
+// saline
+uniform vec4 uWater;   // the lens under water, how cloudy, the jet's white-out, how pale the cloud is (0 tan to 1.6 cream)
+uniform vec4 uSwirl;   // streaks as it is drawn off: strength, direction, a number that changes with each
+uniform vec4 uArc;     // the water's edge passing: centre, radius, strength
+uniform float uMilk;
 varying vec2 vUv;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -56,6 +69,12 @@ vec3 toSRGB(vec3 c) {
 // the drawn image at q (0 at the middle of the circle, 1 at its rim), held inside the part that was drawn
 // (textureLod, not texture: with an automatic level Direct3D would work through every drop at every point)
 vec3 at(vec2 q) { return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), 0.0).rgb; }
+// a film lying on one side of the lens, ragged at its edge; as it clears it draws back to a crescent at the rim
+float film(vec2 q, vec2 side, float k, float seed) {
+  float s = dot(q, side) + 0.3 * (n2(q * 3.5 + seed) - 0.5) + 0.12 * (n2(q * 9.0 + seed) - 0.5);
+  float edge = mix(0.85, -0.4, k);
+  return smoothstep(edge - 0.15, edge + 0.3, s) * min(1.0, 2.0 * k);
+}
 void main() {
   vec2 px = vUv * uRes - uCenter;
   float rho = length(px) / uRadius;
@@ -63,18 +82,19 @@ void main() {
   if (rho > 1.0) { gl_FragColor = vec4(0.02, 0.02, 0.025, 1.0); return; }
   vec2 q = px / uRadius;
   vec3 c = at(q);
-  // mucus smear: part of the view behind a film, blurred, flattened and milky, with a ragged edge
-  if (uSmear > 0.01) {
-    float side = dot(q, uSmearDir) + 0.3 * (n2(q * 3.5 + 7.0) - 0.5) + 0.12 * (n2(q * 9.0) - 0.5);
-    float m = smoothstep(-0.35, 0.15, side) * uSmear;
-    if (m > 0.0) {
-      float b = 0.058;
-      vec3 acc = c;
-      acc += at(q + vec2(b, 0.0)) + at(q - vec2(b, 0.0)) + at(q + vec2(0.0, b)) + at(q - vec2(0.0, b));
-      acc += at(q + vec2(b, b) * 0.7) + at(q - vec2(b, b) * 0.7);
-      acc /= 7.0;
-      c = mix(c, acc, 0.9 * m);
-    }
+  float mucus = uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0;
+  float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
+  // cloudy water: thickest over the depth of the view, clearing from the rim inward, in slow clouds
+  float murk = 0.0;
+  if (uWater.y > 0.01) {
+    murk = smoothstep(0.75 * rho - 0.3, 0.75 * rho + 0.3, uWater.y) * min(1.0, 1.3 * uWater.y);
+    murk = min(1.0, murk * (0.7 + 0.6 * n2(q * 2.6 + vec2(0.35, -0.2) * uTime)));
+  }
+  // one blur for whatever lies on the lens or before it
+  float soft = max(max(0.055 * mucus, 0.045 * blood), max(0.03 * uFog, max(0.010 * uWater.x, 0.05 * murk)));
+  if (soft > 0.003) {
+    vec2 u = vec2(soft, 0.0), v = vec2(0.0, soft), w = vec2(0.6 * soft), z = vec2(0.6 * soft, -0.6 * soft);
+    c = (2.0 * c + at(q + u) + at(q - u) + at(q + v) + at(q - v) + at(q + w) + at(q - w) + at(q + z) + at(q - z)) / 10.0;
   }
   // drops: each a small lens, flipping and shrinking what lies behind it, out of focus
   float dropGlow = 0.0;
@@ -93,13 +113,14 @@ void main() {
     c = mix(c, behind * 1.1, body * D.w);
     dropGlow += D.w * (0.42 * body + 0.3 * rim);
   }
-  // glare: a soft halo round blown highlights, as the lens and sensor give
-  if (uGlare > 0.0) {
-    float gb = 0.016;
+  // glare: a soft halo round blown highlights, as the lens and sensor give; fog spreads it wide
+  float halo = 0.35 * uGlare + 1.4 * uFog;
+  if (halo > 0.0) {
+    float gb = 0.016 + 0.035 * uFog;
     vec3 g = at(q + vec2(gb, 0.0)) + at(q - vec2(gb, 0.0)) + at(q + vec2(0.0, gb)) + at(q - vec2(0.0, gb));
     g += at(q + vec2(gb, gb) * 2.2) + at(q - vec2(gb, gb) * 2.2) + at(q + vec2(gb, -gb) * 2.2) + at(q - vec2(gb, -gb) * 2.2);
     g *= uExposure / 8.0;
-    c += uGlare * 0.35 * max(g - vec3(1.2), vec3(0.0)) / max(uExposure, 1e-3);
+    c += halo * max(g - vec3(1.2 - 0.6 * uFog), vec3(0.0)) / max(uExposure, 1e-3);
   }
   if (uRed > 0.02) {
     float b = uRed * 0.032;
@@ -110,30 +131,71 @@ void main() {
   c = aces(c);
   // light scattered in the lens and off the wall behind it: the depths are never quite black
   c += vec3(0.0075, 0.0085, 0.0100) * (1.0 - c);
-  // red-out: clear -> pink haze -> opaque red as the lens closes on the mucosa
-  // (wall texture, far out of focus, that glides past as the lens slides over it); pressed too hard the mucosa
-  // blanches from the middle of the view outward
-  vec3 pink = vec3(0.92, 0.55, 0.48);
-  vec3 red = vec3(0.55, 0.06, 0.05);
-  float glow = 0.85 + 0.15 * (1.0 - rho);
-  if (uRed > 0.02) {
+  // The lens on the wall: too near to focus and lit from a millimetre away. The view whites out, then settles through
+  // cream to a bright coral as the camera does, palest on the side where the wall is nearest, and glides past as the
+  // lens slides; pressed flat, the mucosa blanches from the middle outward. Suction draws the wall across from the
+  // channel's side, or shuts the airway over the lens: then a short dark line is left where its walls meet.
+  float on = uRed;
+  if (uBulge.z > 0.01) {
+    float reach = 0.9 - 2.1 * uBulge.z;
+    on = max(on, smoothstep(reach - 0.3, reach + 0.3, dot(q, uBulge.xy) + 0.3 * (n2(q * 2.0 + 3.0) - 0.5)) * min(1.0, 4.0 * uBulge.z));
+  }
+  if (on > 0.02) {
     vec2 wall = q * 2.5 + uSlid;
-    glow *= 0.86 + 0.28 * n2(wall * 0.8) + 0.10 * (n2(wall * 2.3 + 9.0) - 0.5);
-    float pale = uBlanch * (1.0 - smoothstep(0.35, 1.0, rho));
-    red = mix(red, vec3(0.72, 0.52, 0.44), pale); pink = mix(pink, vec3(0.84, 0.68, 0.60), pale);
+    float v = n2(wall * 0.8), side = dot(q, uNear.xy) + 0.5 * (v - 0.5);
+    vec3 skin = mix(vec3(0.60, 0.062, 0.038), vec3(1.0, 0.33, 0.165), smoothstep(-0.9, 0.4, side));
+    skin = mix(skin, vec3(1.0, 0.74, 0.53), smoothstep(0.25, 1.05, side));
+    skin *= 0.90 + 0.14 * v + 0.08 * (n2(wall * 2.3 + 9.0) - 0.5);
+    skin = mix(skin, vec3(0.93, 0.60, 0.43), 0.8 * uBlanch * (1.0 - smoothstep(0.1, 1.0, rho + 0.5 * (n2(q * 1.6 + 21.0) - 0.5))));
+    skin = mix(skin, vec3(1.0, 0.90, 0.76), uNear.z * smoothstep(-1.1, 0.2, side));
+    if (uCrease.x > 0.01) {
+      float s = dot(q, vec2(0.766, 0.643)) + 0.42 + 0.10 * (n2(q * 2.2 + 17.0) - 0.5), l = dot(q, vec2(0.643, -0.766)) / uCrease.y;
+      skin = mix(skin, vec3(0.30, 0.016, 0.010), uCrease.x * exp(-s * s / (0.0022 * exp(-l * l)) - l * l));
+    }
+    c = mix(c, skin, smoothstep(0.05, 0.85, on));
   }
-  c = mix(c, pink * glow, smoothstep(0.0, 0.65, uRed) * 0.75);
-  c = mix(c, red * glow, smoothstep(0.55, 1.0, uRed));
   // drops catch the scope's own light: milky discs with a brighter rim, plainest on a dark background
-  c = min(c + vec3(0.9, 0.9, 0.93) * dropGlow * 0.55 * (1.0 - smoothstep(0.55, 1.0, uRed)), vec3(1.0));
-  // the smear's milky veil, lit by the scope's light
-  if (uSmear > 0.01) {
-    float side = dot(q, uSmearDir) + 0.3 * (n2(q * 3.5 + 7.0) - 0.5) + 0.12 * (n2(q * 9.0) - 0.5);
-    float m = smoothstep(-0.35, 0.15, side) * uSmear;
-    c = mix(c, c * 0.55 + vec3(0.78, 0.68, 0.64) * 0.5, 0.75 * m);
+  c = min(c + vec3(0.9, 0.9, 0.93) * dropGlow * 0.55 * (1.0 - smoothstep(0.55, 1.0, on)), vec3(1.0));
+  // blood: it stains what shows through it red, browner once it has set, and hides it where it is thick
+  if (blood > 0.0) {
+    c = mix(c, c * mix(vec3(0.80, 0.20, 0.15), vec3(0.55, 0.22, 0.12), uBlood.w) + vec3(0.06, 0.005, 0.003), blood);
+    c = mix(c, mix(vec3(0.30, 0.018, 0.014), vec3(0.11, 0.022, 0.012), uBlood.w), 0.75 * blood * smoothstep(0.25, 0.9, uBlood.x));
   }
-  // lens vignette
-  c *= mix(1.0, 0.72, smoothstep(0.6, 1.0, rho));
+  // mucus: a milky, yellowish veil lit by the scope's light, streaked the way it lies
+  if (mucus > 0.0) {
+    float streak = n2(vec2(dot(q, uMucus.yz) * 1.5, dot(q, vec2(-uMucus.z, uMucus.y)) * 7.0) + 5.0);
+    c = mix(c, c * 0.55 + vec3(0.80, 0.72, 0.58) * (0.38 + 0.24 * streak), 0.78 * mucus);
+  }
+  if (uFog > 0.0) c = mix(c, c * 0.6 + vec3(0.42, 0.36, 0.34), 0.85 * uFog * (0.85 + 0.3 * n2(q * 2.0 + 40.0)));
+  // under water the reds deepen; the jet turns everything one flat warm tone, then leaves it cloudy
+  c *= mix(vec3(1.0), vec3(1.0, 0.84, 0.78), uWater.x);
+  if (murk + uWater.z > 0.01) {
+    vec3 cloud = mix(vec3(0.352, 0.122, 0.051), vec3(0.591, 0.270, 0.141), min(1.0, uWater.w));
+    cloud = mix(cloud, vec3(0.78, 0.43, 0.24), clamp(uWater.w / 0.6 - 1.67, 0.0, 1.0));
+    // it glows where the wall behind it is near and bright, and is dull over the depth
+    float lit = 0.45 + 1.5 * dot(c, vec3(0.333));
+    c = mix(c, cloud * lit, 0.6 * murk);
+    c = mix(c, cloud * (0.45 + 0.35 * lit + 0.65 * n2(q * 1.8 + vec2(2.0, -1.3) * uTime)), uWater.z);
+  }
+  // suction draws the water off in long pale streaks, blurred by their speed, a new way every tenth of a second
+  if (uSwirl.x > 0.01) {
+    float a = dot(q, uSwirl.yz), b = dot(q, vec2(-uSwirl.z, uSwirl.y));
+    b += 0.6 * a * a * (fract(uSwirl.w * 0.37) - 0.5);
+    float streak = smoothstep(0.5, 0.95, n2(vec2(a * 0.9 + uSwirl.w * 3.7, b * 6.0 + uSwirl.w * 11.3)));
+    streak = max(streak, 0.6 * smoothstep(0.55, 0.95, n2(vec2(a * 1.4 - uSwirl.w * 5.1, b * 12.0 + uSwirl.w * 7.9))));
+    streak *= smoothstep(0.3, 0.7, n2(q * 1.4 + uSwirl.w * 2.3));
+    c = mix(c, vec3(0.80, 0.47, 0.25), 0.7 * uSwirl.x * streak);
+  }
+  if (uMilk > 0.01) c = mix(c, vec3(0.591, 0.270, 0.141) * (0.9 + 0.3 * n2(q * 2.0 + uSwirl.w)), uMilk);
+  // air coming back: the water's edge crosses the lens, a hard white arc with a fainter one beside it
+  if (uArc.w > 0.01) {
+    vec2 p = q - uArc.xy;
+    float r = length(p), off = r - uArc.z, along = acos(clamp(-dot(p, uArc.xy) / max(r * length(uArc.xy), 1e-4), -1.0, 1.0)) * uArc.z;
+    float line = 1.0 - smoothstep(0.012, 0.026, abs(off)) + 0.35 * (1.0 - smoothstep(0.008, 0.022, abs(off - 0.075)));
+    c = mix(c, vec3(1.0), min(1.0, uArc.w * line * (1.0 - smoothstep(0.30, 0.50, along))) * (1.0 - min(1.0, on)));
+  }
+  // lens vignette, less where the wall lies on the lens
+  c *= 1.0 - 0.28 * smoothstep(0.6, 1.0, rho) * (1.0 - 0.7 * min(1.0, on));
   c = toSRGB(c) * edge + vec3(0.02, 0.02, 0.025) * (1.0 - edge);
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -158,16 +220,21 @@ export class EndoscopeView {
       uniforms: {
         tScene: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCenter: { value: new THREE.Vector2() },
         uRadius: { value: 100 }, uFill: { value: FILL },
-        uExposure: { value: 1 }, uRed: { value: 0 }, uTime: { value: 0 },
+        uExposure: { value: 1 }, uTime: { value: 0 }, uGlare: { value: 1 },
+        uRed: { value: 0 }, uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
+        uNear: { value: new THREE.Vector3(0.35, 0.1, 0) }, uBulge: { value: new THREE.Vector3(1, 0, 0) }, uCrease: { value: new THREE.Vector2(0, 1) },
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
-        uSmear: { value: 0 }, uSmearDir: { value: new THREE.Vector2(1, 0) }, uGlare: { value: 1 },
-        uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
+        uMucus: { value: new THREE.Vector3(0, 1, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
+        uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
+        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uMilk: { value: 0 },
       },
       depthTest: false, depthWrite: false,
     });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
     this.exposure = 1;
     this.red = 0;
+    this.fold = 0;            // how far suction has shut the airway (0..1), for the exposure
+    this.near = [0.35, 0.1];  // the side of the view where the wall is nearest
     this.circle = { cx: 0, cy: 0, r: 100 }; // in CSS pixels, for overlays
     this.markers = new Map(); // `${key}|${level}` -> { group, level }
     this.markerT = 0;
@@ -255,17 +322,46 @@ export class EndoscopeView {
 
   setWireframe(on) { this.material.wireframe = !!on; }
 
-  /** Drops and smear on the lens, and the wall under it when it touches, from a LensFX (lens-fx.js). */
-  setLens(fx) {
-    const u = this.postMat.uniforms;
-    const drops = fx.drops;
-    const n = Math.min(drops.length, u.uDrops.value.length);
-    for (let i = 0; i < n; i++) u.uDrops.value[i].set(drops[i].x, drops[i].y, drops[i].r, drops[i].a);
-    u.uDropN.value = n;
-    u.uSmear.value = fx.smear;
-    u.uSmearDir.value.set(fx.smearDir[0], fx.smearDir[1]);
+  /**
+   * What is on the lens and in front of it, from the run's LensCare (after setPose, before updateExposure). film: draw
+   * what sticks to the lens (the graphics setting); the wall, the water and the suction are drawn either way.
+   */
+  setCare(care, film = true) {
+    const u = this.postMat.uniforms, w = this.material.uniforms, fx = care.fx, g = care.grip, { pos: p, right: r, up } = this.pose;
+    const narrow = !!g && g.narrow, shut = narrow ? smoothstep(0.72, 1, care.fold) : 0;
+    this.red = Math.max(care.red, shut);
+    this.fold = narrow ? Math.max(0, care.fold) : 0;
     u.uBlanch.value = fx.blanch;
     u.uSlid.value.set(fx.slid[0], fx.slid[1]);
+    // held shut, the line left between the walls draws in to a short slit; the wall comes in from the channel's side
+    const held = smoothstep(0.1, 0.9, care.heldS);
+    u.uCrease.value.set(shut * (1 - 0.45 * held), 0.75 - 0.5 * held);
+    const over = narrow ? 0.62 * smoothstep(0.15, 0.95, care.fold) : care.bulge;
+    if (g) u.uBulge.value.set(g.n[0], g.n[1], over); else u.uBulge.value.z = over;
+    // the wall folding toward the channel, and the patches it left
+    w.uFold.value = g ? care.fold : 0;
+    if (g) {
+      const n = w.uFoldN.value.set(r[0] * g.n[0] + up[0] * g.n[1], r[1] * g.n[0] + up[1] * g.n[1], r[2] * g.n[0] + up[2] * g.n[1]);
+      w.uFoldAt.value.set(p[0] + n.x * g.mm, p[1] + n.y * g.mm, p[2] + n.z * g.mm);
+      w.uFoldReach.value.set(g.reach[0], g.reach[1]);
+    }
+    const marks = care.marks, m = Math.min(marks.length, 8);
+    for (let i = 0; i < m; i++) { const { pos, r: size, k } = marks[i]; w.uMarks.value[i].set(pos[0], pos[1], pos[2], size); w.uMarkK.value[i] = k; }
+    w.uMarkN.value = m;
+    // on the lens
+    const n = film ? Math.min(fx.drops.length, u.uDrops.value.length) : 0;
+    for (let i = 0; i < n; i++) u.uDrops.value[i].set(fx.drops[i].x, fx.drops[i].y, fx.drops[i].r, fx.drops[i].a);
+    u.uDropN.value = n;
+    u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1]);
+    u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
+    u.uFog.value = film ? care.fog * (1 - care.under) : 0;
+    // saline
+    u.uWater.value.set(care.under, care.murk, care.white, care.tone);
+    u.uSwirl.value.set(care.swirl, care.swirlDir[0], care.swirlDir[1], care.swirlN);
+    u.uArc.value.set(care.arc.x, care.arc.y, care.arc.r, care.arc.k);
+    u.uMilk.value = care.milk;
+    w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
+    w.uShine.value = care.shine;
   }
 
   /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
@@ -277,6 +373,7 @@ export class EndoscopeView {
 
   /** Lens pose: position, forward (d3) and up (d2) in the LPS mm frame. */
   setPose(pos, fwd, up) {
+    this.pose = { pos, fwd, up, right: [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]] };
     this.camera.position.set(pos[0], pos[1], pos[2]);
     this.camera.up.set(up[0], up[1], up[2]);
     this.camera.lookAt(pos[0] + fwd[0], pos[1] + fwd[1], pos[2] + fwd[2]);
@@ -328,7 +425,7 @@ export class EndoscopeView {
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
   updateExposure(sdf, pos, fwd, up, dt) {
     this.material.uniforms.uInWall.value = smoothstep(-0.6, -0.3, sdf.phi(pos)); // the lens is on or in the wall
-    const right = [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]];
+    const right = this.pose.right;
     const g = this.material.uniforms.uGain.value, d0 = this.material.uniforms.uD0.value;
     let sum = 0, n = 0;
     const rings = [[0, 1], [0.35, 6], [0.7, 8]];
@@ -341,7 +438,8 @@ export class EndoscopeView {
           fwd[1] * c + (right[1] * Math.cos(phi) + up[1] * Math.sin(phi)) * s,
           fwd[2] * c + (right[2] * Math.cos(phi) + up[2] * Math.sin(phi)) * s,
         ];
-        const dist = sdf.raycast(pos, d, 120);
+        let dist = sdf.raycast(pos, d, 120);
+        if (this.fold > 0) dist += (Math.min(dist, 2.5) - dist) * this.fold; // the wall folded in front of the lens
         const w = count === 1 ? 3 : 1;
         sum += w * Math.min(8, (0.6 * g) / (dist * dist + d0 * d0));
         n += w;
@@ -351,6 +449,14 @@ export class EndoscopeView {
     const target = Math.min(8, Math.max(0.05, 0.32 / Math.max(avg, 1e-4)));
     const k = 1 - Math.exp(-(dt || 0.016) / 0.25);
     this.exposure += (target - this.exposure) * k;
+    // the lens coming onto the wall: white until the camera has settled, and palest where the wall is nearest
+    const u = this.postMat.uniforms.uNear.value;
+    if (this.red > 0.02) {
+      const s = this.fold > 0.5 ? right : sdf.grad(pos), a = 1 - Math.exp(-(dt || 0.016) / 0.1);
+      const x = s[0] * right[0] + s[1] * right[1] + s[2] * right[2], y = s[0] * up[0] + s[1] * up[1] + s[2] * up[2];
+      this.near[0] += (0.25 + 0.75 * x - this.near[0]) * a; this.near[1] += (0.08 + 0.75 * y - this.near[1]) * a;
+    }
+    u.set(this.near[0], this.near[1], smoothstep(1.3, 3.5, this.exposure / target));
   }
 }
 

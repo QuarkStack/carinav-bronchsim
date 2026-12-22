@@ -1,14 +1,15 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.9.3-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.10.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
 frequencies, a private airway file option read on your own computer, and three drills: enter all 18 bronchopulmonary
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
-results). A run can start in the trachea or at the mouth. Water and mucus collect on the lens and can be wiped off on
-the wall. There is no physiology yet (no breathing, cough, secretions or bleeding).
+results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
+cleared with a wipe on the wall, a saline flush, suction or gauze. There is no physiology yet (no breathing, cough or
+pooled secretions).
 
 ## Run it
 
@@ -224,9 +225,40 @@ streams past while you slide. Too much pressure does not wipe: the mucosa blanch
 held there it smears the lens. How hard you press is read from the gap between the lens and the wall, not from the tip
 force. In the trachea about half lever is right and full lever is too much.
 
-Drops, smears and wipes are visual only and never touch the scoring, except that a wipe is a wall contact like any
-other (see the known limits). A replay leaves the same drops. The debug panel's View section turns them off, or splashes
-the lens to show them. Saline flush and suction, fog, blood and secretions are still to come.
+### Saline flush and suction (0.10.0)
+
+**Saline flush** (F, or R2): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
+for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
+wall glints. A segment holds the water for several seconds; in the trachea it runs off at once.
+
+**Suction** (hold Q, or L2) draws the water off in pale streaks, faster through a wider channel, and air comes back past
+the lens as short bright arcs. With suction during the flush or within a second of it the lens is left clean; without it,
+drops stay behind.
+
+What clears what:
+
+| On the lens | Looks like | Clears with |
+| --- | --- | --- |
+| Drops, fog | Out-of-focus discs; an even milky haze | The wipe, or a flush. Fog comes at a mouth start and goes by itself as the lens warms |
+| Thin mucus | A whitish, streaked film over one side | The wipe, or a flush with brief suction |
+| Fresh blood | A red film | A flush with brief suction. The wipe only spreads it |
+| Thick mucus, clot | The same, and part of it stays | Halves with each flush and suction |
+| Anything, after two or three tries | | Gauze: take the scope right out and keep withdrawing for a moment. The clock runs on |
+
+**Suction on the wall** pulls the wall in. A segment shuts over the lens in under half a second and springs open in a
+tenth when you let go. In a larger airway it happens when the channel's side of the tip (3 o'clock in the view) is
+against the wall, and the wall covers more of the view the longer you hold on, all of it after about 4 s. A short pull
+leaves the wall a little redder; from 1.5 s there are petechiae, from 3 s blood on the lens. The times for the airway
+shutting and opening are read from a published clip. **The 1.5 s and 3 s are estimates**: animal studies show the damage
+growing with the pressure and the time (Sackner 1973, Czarnik 1991), but no published time was found.
+
+The flow through each scope's channel comes from a bench measurement (Lamb 2022, doi 10.1186/s12890-022-01982-4), scaled
+from its 360 mmHg to about 150 mmHg. The side panel shows the state of the lens, the saline given and the suction time;
+the results add the time on the wall, the marks left, and what cleared the lens. None of these has a pass mark.
+
+The lens, the water and the suction never move the scope and change no other measure, except that a wipe is a wall contact
+like any other (see the known limits). A replay repeats all of it. The debug panel's View section puts drops, mucus, blood
+or fog on the lens to practise on.
 
 The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
 ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
@@ -250,11 +282,16 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Rotate the scope | Left and Right arrows, or drag with the left button | Tilt the controller like a steering wheel; hold L1 to re-grip (clutch) | Dial, or a two-finger twist |
 | Lever (tip up, down) | S or dragging down with the right button flexes the tip up, like the thumb lever; W or dragging up flexes it down; it stays where you leave it; Space eases it to neutral | Left stick, down = tip up; the lever stays where the stick leaves it (hold mode, the default; L3 switches to spring-back and the choice is remembered); or D-pad down and up, which stays; Circle to neutral | Left slider (stays) |
 | Fine control | Hold Shift | Hold R1 | Fine button |
+| Suction | Hold Q | Hold L2 (the further it is pressed, the stronger) | Suction button, held |
+| Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
 | Segment tracker, tip position | T, P (or the Training aids buttons on the side panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
 | Pause, debug panel | Esc (also before the first move), backtick | Options | Pause button |
 | Name the opening (name-as-you-go) | N; then arrow keys and N, or 1 to 4; Esc cancels | Square; then the right stick and Square | Name button on the side panel, then tap a name |
+
+The legend along the bottom of the page follows the device you used last (keys, or the controller's own symbols) and is
+built from your settings, so a control you move in Controls shows where you put it. The Menu button carries its own key.
 
 Every input follows the real thumb lever by default: the direction that goes down (stick down, S, dragging the
 mouse down) flexes the tip up. Each input can be inverted on its own in Controls.
@@ -342,7 +379,7 @@ their own.
 | Edge smoothing | Some | Best | Best | Best | A little to a fair amount on a laptop |
 | Glare round bright highlights | Off | On | On | On | A little |
 
-Not part of a preset: water and mucus on the lens (on or off), a frame limit (60 or 30 a second, for a cooler laptop or
+Not part of a preset: drops, mucus, blood and fog on the lens (on or off), a frame limit (60 or 30 a second, for a cooler laptop or
 a steadier picture), and the frame rate in the corner of the picture. If a run stays under 40 frames a second for ten
 seconds, a note points here, once. None of this touches the physics, the scoring or a replay.
 
@@ -435,8 +472,8 @@ controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSen
 (mouse wheel smoothing, view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft and
 bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
 damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
-header, and marked when changed part-way through a run), view options (wireframe, lens drops and smears, a test
-splash), anatomy variants, and replays: download
+header, and marked when changed part-way through a run), view options (wireframe, what sticks to the lens on or off, and
+buttons that put each kind there), anatomy variants, and replays: download
 the last run, watch a replay file, or re-run one headlessly and compare the result.
 
 **Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
@@ -574,6 +611,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 23. Outside view: the drawn shaft ends at the tip marker, whatever the number of nodes in the scope.
 24. Wall look: no triangle of the drawn mesh is stretched between two branches, the thin edge of a carina is drawn on the edge and faces the parent, and its web runs on up the parent's wall and is gone in mid-trachea.
 25. Graphics: High by default, settings kept and junk ignored, the frame limit on 60 and 120 Hz screens, the speed test's timing and its choice, the menu's buttons where they belong, no gradient taken inside a branch of the wall shader, and the noise table the same every time.
+26. Lens care: what a flush, suction, a wipe and the gauze each clear, by kind; the airway shutting and opening on the clip's timing; marks and blood when suction is held on the wall and none for short bursts; the same scope state with and without saline and suction, and the same lens in a replay; older replay files and settings; the legend for keys and controller.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -611,6 +649,9 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
 - Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
+- The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
+  runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
+  over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.
 - The drawn back wall of the trachea and main bronchi is smoothed by up to about 1 mm near the ends of a branch; the
   wall the scope feels is unchanged.
 - The graphics presets were set by the work they ask for and checked by eye, not timed on many computers: the speed test

@@ -11,15 +11,17 @@
 // replay's summary carries them, and a re-run or the viewer applies them at the same ticks (o.namings).
 
 import { ScopeRod } from '../scope/rod.js';
+import { LensCare } from '../scope/lens-care.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
 import { ReplayRecorder, readReplay, replayFrames, quantFrame } from '../debug/replay.js';
 import { Autopilot } from './autopilot.js';
 import { SLOTS } from '../anatomy/tree.js';
 import { dsin, dcos } from '../dmath.js';
+import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.9.3-m4';
+export const SIM_VERSION = '0.10.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -152,6 +154,11 @@ export class ReachDrill {
     this.lens = { pos: [0, 0, 0], fwd: [0, 0, 1], up: [0, 1, 0] };
     this.lensMm = 50;
     this.updateLens();
+    // the channel and the lens: saline, suction and what they clear (lens-care.js; nothing here depends on it)
+    this.care = new LensCare({
+      sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
+      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth',
+    });
   }
 
   /**
@@ -204,7 +211,7 @@ export class ReachDrill {
   }
 
   static hasInput(f) {
-    return f.advance !== 0 || f.lever !== 0 || f.roll !== 0 || f.suction > 0;
+    return f.advance !== 0 || f.lever !== 0 || f.roll !== 0 || f.suction > 0 || (f.buttons & BTN.flush) !== 0;
   }
 
   get running() { return this.phase === 'running'; }
@@ -308,6 +315,10 @@ export class ReachDrill {
     if (this.upperSteps) { this.upperSteps.update(this.dt, this.rod); this.scorer.upperRegion = this.upperSteps.region; }
     this.scorer.update(this.dt, this.rod, this.lens, this.lensMm);
     if (this.upperSteps) this.scorer.live.region = this.upperSteps.region;
+    this.care.update(this.dt, {
+      suction: q.suction, flush: (q.buttons & BTN.flush) !== 0, withdraw: q.advance < 0, insertion: this.rod.insertion,
+      lens: this.lens, gap: this.lensMm, wet: this.upperSteps && this.upperSteps.region ? 1 : 0.3,
+    });
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -383,7 +394,7 @@ export class ReachDrill {
     this.phase = 'finished';
     this.scorer.finish(this.scorer.t);
     if (ran && this.ticks % PATH_EVERY !== 1) this._trace(); // the last position too
-    this.summary = { ...this.scorer.summary(), drill: this.drill, mode: this.mode, completeS: this.completeS, ticks: this.ticks, started: ran, ...extra };
+    this.summary = { ...this.scorer.summary(), drill: this.drill, mode: this.mode, completeS: this.completeS, ticks: this.ticks, started: ran, lensCare: this.care.summary(), ...extra };
     if (this.naming) {
       this.summary.sideFirst = this.sideFirst;
       this.summary.namings = this.namings.map((e) => ({ ...e }));
@@ -428,6 +439,7 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
+      lens: this.care.state(), salineMl: this.care.count.salineMl, suctionS: this.care.count.suctionS,
     };
   }
 }

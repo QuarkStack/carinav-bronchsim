@@ -1,0 +1,450 @@
+// Lens care (22/12/2026): the scope's working channel and what is on its lens, stepped once per physics tick beside
+// the scope. Saline goes in and suction takes it out; suction held on the wall folds the airway shut over the lens
+// and marks it; and the lens carries drops and mucus (lens-fx.js), blood and fog until something clears them.
+//
+// It reads the scope and the airway and changes neither, so forces, scores and a replay's state hash are the same
+// with it or without it. As part of the run, a replay fills, shuts and clears the lens again just as it was.
+//
+// What clears what (the usual in-situ techniques):
+// - a gentle wipe on the wall takes off fog, drops and thin mucus, but only spreads blood;
+// - a flush of 2 to 5 mL with brief suction takes most of everything; without the suction it leaves drops behind;
+// - what has stuck (thick mucus, clot) halves with each flush and suction. After two or three tries it is quicker to
+//   take the scope right out and wipe the tip with gauze: the handle all the way back, held for a moment.
+// The times the airway takes to shut and spring open, and the look of the water, are read from published clips.
+
+import { LensFX } from '../render/lens-fx.js';
+import { clamp, smoothstep } from '../math.js';
+
+/**
+ * The numbers behind the channel, and where each comes from. technique: the usual teaching for clearing a lens;
+ * derived: worked out from a published measurement; estimate: set by eye, to be tuned (the debug panel lists these).
+ */
+export const CARE = {
+  tapMl: { value: 2, basis: 'technique', note: 'a flush is 2 to 5 mL: a tap gives the least' },
+  maxMl: { value: 5, basis: 'technique', note: 'and holding it the most; let go to push again' },
+  pushMlS: { value: 5, basis: 'estimate', note: 'a brisk push by hand, mL/s' },
+  suctionMlS: {
+    value: { standard: 6, therapeutic: 10, ultrathin: 2 }, basis: 'derived',
+    note: 'water drawn through scopes of 5.0, 5.8 and 3.8 mm at about 360 mmHg: 8 to 14, 13 to 20 and 2 to 4 mL/s '
+      + '(Lamb 2022, doi 10.1186/s12890-022-01982-4), scaled by the square root of the pressure to about 150 mmHg',
+  },
+  drainMlS: { value: [0.6, 4], basis: 'estimate', note: 'saline that runs on by itself, in a segment and in the trachea, mL/s' },
+  markS: {
+    value: 1.5, basis: 'estimate',
+    note: 'suction held on the wall this long leaves petechiae. In animals the damage grows with the pressure and the '
+      + 'time (Sackner 1973, Czarnik 1991); no published time was found',
+  },
+  bleedS: { value: 3, basis: 'estimate', note: 'and this long, blood on the lens' },
+  gauzeS: { value: 0.7, basis: 'estimate', note: 'the handle held right back this long wipes the tip with gauze' },
+  tries: { value: 3, basis: 'technique', note: 'failed tries before the gauze is suggested (2 to 3)' },
+  warmS: { value: 18, basis: 'estimate', note: 'a cold lens fogs in the warm wet mouth and clears as it warms, over about this long' },
+};
+
+/** The run's generator number from its seed string (FNV-1a). */
+export function seedNumber(seed) {
+  let h = 0x811c9dc5;
+  for (const ch of String(seed ?? '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h || 1;
+}
+
+// Share of the lumen open against time (s): as suction shuts it, with a flutter on the way, and as it springs back
+const SHUTS = [[0, 1], [0.03, 0.7], [0.07, 0.5], [0.1, 0.6], [0.13, 0.35], [0.23, 0.3], [0.27, 0.15], [0.3, 0.05], [0.43, 0]];
+const OPENS = [[0, 0], [0.03, 0], [0.07, 0.7], [0.1, 1.1], [0.13, 1.2], [0.33, 1.2], [0.45, 1]];
+function along(curve, t) {
+  for (let i = 1; i < curve.length; i++) {
+    const [t0, v0] = curve[i - 1], [t1, v1] = curve[i];
+    if (t < t1) return v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0);
+  }
+  return curve[curve.length - 1][1];
+}
+/** Where on a curve to pick up from the share open now, so that a change of mind half-way does not jump. */
+function joinAt(curve, share, falling) {
+  for (let t = 0; t <= curve[curve.length - 1][0]; t += 0.005) if (falling ? along(curve, t) <= share : along(curve, t) >= share) return t;
+  return curve[curve.length - 1][0];
+}
+
+const RED_S = 0.05;         // how fast the view reddens as the lens meets the wall
+const POOL_MAX = 8;         // mL round the tip; more runs on at once
+const MARKS_MAX = 8;        // marks kept on the wall
+const CREASE = [0.766, 0.643]; // across the line the airway folds along: upper left to lower right in the view
+const CREASE_MM = -0.9;     // that line passes this far to the left of and below the lens
+const PORT = 0.55;          // the channel's mouth, at 3 o'clock, this share of the tip's radius from the lens
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const move = (p, d, s) => [p[0] + d[0] * s, p[1] + d[1] * s, p[2] + d[2] * s];
+const ease = (dt, tau) => 1 - Math.exp(-dt / tau);
+
+export class LensCare {
+  /**
+   * @param o.sdf       the airway's distance field
+   * @param o.presetId  the scope: how fast its channel drains
+   * @param o.tipR      radius of its tip (mm)
+   * @param o.nearMm    where its depth of field begins (mm): the view reddens from there in
+   * @param o.gap       free distance ahead of the lens at the start (mm)
+   * @param o.seed      the run's seed string
+   * @param o.cold      start with a cold lens, which fogs in the warm mouth
+   */
+  constructor(o) {
+    this.sdf = o.sdf;
+    this.tipR = o.tipR ?? 2.4;
+    this.nearMm = Math.max(1.5, o.nearMm ?? 3);
+    this.drawMlS = CARE.suctionMlS.value[o.presetId] ?? CARE.suctionMlS.value.standard;
+    const n = seedNumber(o.seed);
+    this.fx = new LensFX(n);
+    this._s = (n ^ 0x9e3779b9) >>> 0;
+    this.t = 0;
+    this.red = this.redAt(o.gap ?? 50); // 0 clear of the wall, 1 on it
+
+    // saline and suction
+    this.pool = 0;        // mL round the tip
+    this.under = 0;       // 0..1, the lens under water
+    this.pushing = false; // saline going in
+    this.jetS = 9;        // since the last push began
+    this.white = 0; this.murk = 0; this.tone = 0; // the jet's white-out, how cloudy the water is, how pale
+    this.swirl = 0; this.swirlDir = [1, 0]; this.swirlN = 0; // streaks as suction draws the water off
+    this.arc = { x: 0, y: 0, r: 1, k: 0 }; this.milk = 0;    // the water's surface passing the lens as air returns
+    this.shine = 0;       // 0..1, extra wet for a while after a flush
+    this.q = 0;           // suction in the channel, 0..1
+    this._pushed = 0; this._flushHeld = false; this._deep = 0; this._sucked = 0; this._washed = false;
+    this._air = 0; this._arcS = 0; this._arcN = 0; this._swirlS = 0;
+    this._lateS = 0;      // time left in which suction still takes the drops a flush has just left (s)
+
+    // the wall drawn onto the channel
+    this.fold = 0;        // 0 open, 1 shut, a little under 0 as it springs back
+    this.grip = null;     // { narrow, n: [x, y] in the view, mm: the fold's distance from the lens, reach: [mm, mm] }
+    this.bulge = 0;       // 0..1 of the view covered from the channel's side, where the airway is too wide to shut
+    this.marks = [];      // { pos, r, k, petechiae }: k 0..1
+    this.heldS = 0;       // how long suction has held the wall this time (s)
+    this._shutting = false; this._foldS = 9; this._mark = null;
+
+    // on the lens, besides the drops and mucus in fx
+    this.blood = 0; this.bloodDir = [1, 0];
+    this.fog = 0; this.cold = o.cold ? 1 : 0;
+    this.stuck = { mucus: 0, blood: 0 }; // the part of each that will not wash off at once
+    this.tries = 0;
+    this._outS = 0; this._out = false;
+    this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
+
+    this.count = { salineMl: 0, flushes: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    this._events = [];
+  }
+
+  _rand() {
+    // mulberry32
+    let t = (this._s = (this._s + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  _dir() { const a = this._rand() * 2 * Math.PI; return [Math.cos(a), Math.sin(a)]; }
+
+  /** How red the view is this far from the wall ahead. */
+  redAt(gap) { return 1 - smoothstep(1.0, this.nearMm, gap); }
+
+  /** What has happened since the last call, for the page's notes: 'mark', 'bleed', 'gauze' or 'stubborn'. */
+  take() { const e = this._events; if (e.length) this._events = []; return e; }
+  _tell(type) { if (this._events.length < 20) this._events.push(type); }
+
+  /**
+   * One tick of the run. suction: 0..1; flush: the control is held; withdraw: the handle is being pulled back;
+   * insertion: mm of scope in; lens: { pos, fwd, up }; gap: free distance ahead of the lens (mm); wet: how much fluid
+   * the wall carries here (lens-fx.js).
+   */
+  update(dt, { suction = 0, flush = false, withdraw = false, insertion = 100, lens = null, gap = 50, wet = 0.3 } = {}) {
+    this.t += dt;
+    this.red += (this.redAt(gap) - this.red) * Math.min(1, dt / RED_S);
+    this._saline(dt, flush);
+    this._draw(dt, clamp(suction, 0, 1), lens);
+    this._water(dt, lens);
+    this._wall(dt, lens, gap, wet);
+    this._gauze(dt, insertion, withdraw);
+    this._tally(dt);
+  }
+
+  /** Saline going in: a tap gives 2 mL, holding it goes on to 5. */
+  _saline(dt, held) {
+    if (held && !this._flushHeld && !this.pushing) {
+      this.pushing = true; this._pushed = 0; this.jetS = 0;
+      this.tone = this.under > 0.4 ? 1.6 : 1;
+      this.count.flushes++;
+    }
+    this._flushHeld = held;
+    this.jetS += dt;
+    if (this.pushing) {
+      const upTo = held ? CARE.maxMl.value : CARE.tapMl.value;
+      const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
+      this._pushed += ml;
+      this.count.salineMl += ml;
+      this.pool = Math.min(POOL_MAX, this.pool + ml);
+      if (this._pushed >= upTo - 1e-9) this.pushing = false;
+      // the jet rinses the lens
+      this._washed = true;
+      for (const d of this.fx.drops) d.full *= Math.exp(-1.2 * ml);
+      this._soften(0.28 * ml);
+      this.fog *= Math.exp(-2 * ml); this.cold *= Math.exp(-2 * ml);
+      this._did('flush');
+    }
+    // white for a tenth of a second, then cloudy, clearing over about a second
+    const s = this.jetS;
+    this.white = s < 0.03 ? 0 : s < 0.13 ? 1 : Math.exp(-(s - 0.13) / 0.06);
+    // (suction keeps it stirred up while there is water to draw)
+    const want = this.pushing ? (s < 0.2 ? 1 : 0.6) : 0.7 * this.swirl;
+    this.murk += (want - this.murk) * ease(dt, want > this.murk ? 0.04 : this.q > 0.2 ? 0.25 : 0.42);
+    this.tone *= Math.exp(-dt / 0.2);
+  }
+
+  /** Suction: how hard it pulls, and the wall folding onto the channel when it has no water to draw. */
+  _draw(dt, cmd, lens) {
+    this.q += (cmd - this.q) * ease(dt, 0.05);
+    if (cmd === 0 && this.q < 0.01) this.q = 0;
+    if (cmd > 0.05) this.count.suctionS += dt;
+    const at = this.q > 0.05 && lens && this.pool < 0.35 ? this._sealed(lens) : null;
+    const pull = at ? this.q * at.seal : 0;
+    const shut = pull > (this._shutting ? 0.15 : 0.4);
+    if (shut !== this._shutting) {
+      this._shutting = shut;
+      this._foldS = joinAt(shut ? SHUTS : OPENS, 1 - this.fold, shut);
+      if (shut) { this.grip = at.grip; this.heldS = 0; }
+      else if (this.heldS > 0.3) { this.fx.splash(0.12); this.shine = Math.max(this.shine, 0.5); }
+      this._mark = null;
+    } else this._foldS += dt;
+    this.fold = 1 - along(shut ? SHUTS : OPENS, this._foldS);
+    if (this._foldS > 0.5 && !shut) { this.fold = 0; this.grip = null; }
+
+    if (shut) {
+      this.heldS += dt;
+      const s = this.heldS;
+      this.count.wallS += dt;
+      this.count.longestWallS = Math.max(this.count.longestWallS, s);
+      if (s > 0.4) this._redden(lens, s);
+      if (s > CARE.bleedS.value) {
+        if (this.blood === 0) { this.blood = 0.2; this.bloodDir = this._dir(); this._tell('bleed'); }
+        this.blood = Math.min(0.7, this.blood + 0.1 * dt);
+      }
+    }
+    // too wide to shut: the wall by the channel is drawn across the view instead, further the longer it is held
+    const over = this.grip && !this.grip.narrow && shut ? 0.35 + 0.65 * smoothstep(0, 4, this.heldS) : 0;
+    this.bulge += (over - this.bulge) * ease(dt, shut ? 0.2 : 0.05);
+    if (this.bulge < 0.01 && !shut) this.bulge = 0;
+  }
+
+  /** How well the wall closes the channel's mouth from here (0..1), and how it would fold. */
+  _sealed({ pos: p, fwd: f, up: u }) {
+    const r = cross(f, u), port = move(p, r, PORT * this.tipR);
+    const wall = 1 - smoothstep(0.5, 1.2, -this.sdf.phi(move(port, f, 1)));
+    this.sdf.phiGrad(move(p, f, 2.5), this._g || (this._g = [0, 0, 0]));
+    const lumen = this.sdf.lastUpper ? 99 : this.sdf.lastR || 99; // the airway just ahead (mm)
+    const narrow = smoothstep(0.62, 0.9, this.tipR / lumen);
+    if (narrow >= wall) return { seal: narrow, grip: { narrow: true, n: CREASE, mm: CREASE_MM, reach: [2 * lumen + 1, 2 * lumen + 4] } };
+    const g = this.sdf.grad(move(port, f, 0.5));
+    let n = [dot(g, r), dot(g, u)];
+    const l = Math.hypot(n[0], n[1]);
+    n = l > 0.3 ? [n[0] / l, n[1] / l] : [1, 0];
+    return { seal: wall, grip: { narrow: false, n, mm: n[0] * PORT * this.tipR, reach: [2.5, 5.5] } };
+  }
+
+  /** The patch of wall under suction: redder at once, with petechiae when it is held too long. */
+  _redden(lens, s) {
+    if (!this._mark) {
+      const { pos: p, fwd: f, up: u } = lens, r = cross(f, u), n = this.grip.n;
+      const out = this.grip.narrow ? r : [0, 1, 2].map((k) => r[k] * n[0] + u[k] * n[1]);
+      let q = move(p, f, 2.5);
+      if (this.sdf.phi(q) > -0.05) q = p;
+      const pos = move(q, out, this.sdf.raycast(q, out, 8));
+      const near = this.marks.find((m) => Math.hypot(m.pos[0] - pos[0], m.pos[1] - pos[1], m.pos[2] - pos[2]) < 2);
+      this._mark = near || { pos, r: 1.6, k: 0, petechiae: false };
+      if (!near) {
+        // no room: the oldest that is only red goes first
+        if (this.marks.length >= MARKS_MAX) this.marks.splice(Math.max(0, this.marks.findIndex((m) => !m.petechiae)), 1);
+        this.marks.push(this._mark);
+      }
+    }
+    const m = this._mark, held = s > CARE.markS.value;
+    m.k = Math.max(m.k, held ? 0.35 + 0.65 * smoothstep(CARE.markS.value, 6, s) : 0.25);
+    m.r = Math.max(m.r, Math.min(3.2, 1.6 + 0.3 * Math.max(0, s - CARE.markS.value)));
+    if (held && !m.petechiae) { m.petechiae = true; this.count.marks++; this._tell('mark'); }
+  }
+
+  /** The water round the tip: drawn off, running on, and the air coming back. */
+  _water(dt, lens) {
+    if (this.pool > 0) {
+      const out = this.drawMlS * this.q * (1 - clamp(this.fold, 0, 1));
+      this.pool = Math.max(0, this.pool - (out + this._drain(lens)) * dt);
+      this._deep = Math.max(this._deep, this.pool);
+      if (this.q > 0.2) this._sucked += dt;
+    }
+    this.under = smoothstep(0.2, 0.9, this.pool);
+    // suction streaks the water, a new way every tenth of a second or so, and scrubs the lens
+    const pulls = this.q * this.under;
+    this.swirl += (pulls - this.swirl) * ease(dt, 0.05);
+    if (this.swirl < 0.01) this.swirl = 0;
+    if (pulls > 0.05) {
+      this._soften(1.4 * pulls * dt);
+      this._swirlS -= dt;
+      if (this._swirlS <= 0) {
+        this._swirlS = 0.07 + 0.06 * this._rand();
+        this.swirlDir = this._dir();
+        this.swirlN = (this.swirlN + 1) % 64;
+        if (this._rand() < 0.12) this.milk = 0.8;
+      }
+    }
+    if (this._washed && !this.pushing && this.pool < 0.25) this._airBack();
+    if (this._lateS > 0) {
+      this._lateS -= dt;
+      if (this.q > 0.3 && (this._sucked += dt) > 0.12) { this._lateS = 0; this._rinsed(true, true); }
+    }
+    if (this._air > 0) this._arcs(dt);
+    else { this.arc.k = 0; this.milk *= Math.exp(-dt / 0.03); }
+    this.shine = Math.max(0, this.shine - dt / 40);
+  }
+
+  /** Saline runs on slowly from round a wedged tip and at once in the trachea. */
+  _drain(lens) {
+    const [slow, fast] = CARE.drainMlS.value;
+    if (!lens) return slow;
+    this.sdf.phiGrad(lens.pos, this._g || (this._g = [0, 0, 0]));
+    return this.sdf.lastUpper ? fast : slow + (fast - slow) * smoothstep(3.5, 8, this.sdf.lastR);
+  }
+
+  /**
+   * The end of a flush: air returns past the lens, which is left clean if suction took the water and spotted if it
+   * ran off by itself. Suction within the next second still takes the spots.
+   */
+  _airBack() {
+    const sucked = this._sucked > 0.12;
+    this._air = this._deep > 0.8 ? (sucked ? 0.5 : 0.25) : 0.1;
+    this._arcS = 0; this._arcN = 0;
+    this._washed = false; this._deep = 0; this._sucked = 0;
+    this.shine = 1;
+    if (!sucked) {
+      if (this.dirt() < 0.06) this._ownSpots = true; // a clean lens spotted by the flush itself
+      this.fx.splash(0.35); this._lateS = 1;
+    }
+    this._rinsed(sucked);
+  }
+
+  /**
+   * What one flush takes off with it: with suction half of what has stuck and most of the rest, without it less.
+   * late: the suction came just after the water had run off, which makes up the difference.
+   */
+  _rinsed(sucked, late = false) {
+    if (sucked) { this.fx.drops = []; this._did('flush'); }
+    const left = late ? 0.5 / 0.75 : sucked ? 0.5 : 0.75;
+    this.stuck.mucus *= left; this.stuck.blood *= left;
+    this._soften(sucked ? 1.5 : 0.4);
+    if (!late) this._tried(); else if (this.dirt() < 0.15) this.tries = 0;
+  }
+
+  /** Air returning: the water's edge passes as a hard white arc, three to five times, with milky moments between. */
+  _arcs(dt) {
+    this._air = Math.max(0, this._air - dt);
+    this._arcS -= dt;
+    if (this._arcS <= 0) {
+      this._arcN++;
+      if (this._arcN % 2) {
+        const [x, y] = this._dir(), far = 0.7 + 0.5 * this._rand();
+        this.arc = { x: x * far, y: y * far, r: far + 0.5 * (this._rand() - 0.4), k: 1 };
+        this.milk = 0; this._arcS = 0.05 + 0.04 * this._rand();
+      } else { this.arc.k = 0; this.milk = 0.55; this._arcS = 0.035; }
+    }
+    if (this._air === 0) { this.arc.k = 0; }
+  }
+
+  /** The lens on the wall: what it picks up there, and what a wipe takes off. */
+  _wall(dt, lens, gap, wet) {
+    const fx = this.fx, before = fx._wiped;
+    fx.update(dt, { red: this.red, wet: this.under > 0.3 ? 0 : wet, lens, gap });
+    const mm = Math.max(0, fx._wiped - before); // slid gently on the wall this tick
+    if (mm > 0) {
+      this.fog *= Math.exp(-mm); this.cold *= Math.exp(-mm);
+      if (this.blood > this.stuck.blood) this.blood = this.stuck.blood + (this.blood - this.stuck.blood) * Math.exp(-mm / 8);
+      if (fx._wiped > 1) this._did('wipe');
+    } else if (before >= 3 && fx._wiped === 0) { this.stuck.mucus *= 0.75; this._tried(); } // lifted off after a wipe
+    if (fx.smear < this.stuck.mucus) fx.smear = this.stuck.mucus;
+    // blood sets
+    if (this.blood > 0) this.stuck.blood = Math.max(this.stuck.blood, Math.min(this.blood, this.stuck.blood + ((0.6 * this.blood - this.stuck.blood) * dt) / 25));
+    if (this.blood < 0.02) { this.blood = 0; this.stuck.blood = 0; }
+    if (this.stuck.mucus < 0.04) this.stuck.mucus = 0;
+    // a cold lens fogs in warm wet air until it has warmed up
+    if (this.cold > 0.01 || this.fog > 0) {
+      this.cold *= Math.exp(-dt / CARE.warmS.value);
+      this.fog += (0.4 * this.cold - this.fog) * ease(dt, 1.5);
+      if (this.fog < 0.01 && this.cold < 0.02) { this.fog = 0; this.cold = 0; }
+    }
+    // the plain redness of a patch that was sucked on fades; petechiae stay
+    for (const m of this.marks) if (!m.petechiae && m !== this._mark) m.k -= dt / 240;
+    if (this.marks.some((m) => m.k <= 0.02 && m !== this._mark)) this.marks = this.marks.filter((m) => m.k > 0.02 || m === this._mark);
+  }
+
+  /** Washing takes mucus and blood down toward the part that has stuck; k: how much washing. */
+  _soften(k) {
+    const f = Math.exp(-k), s = this.stuck;
+    if (this.fx.smear > s.mucus) this.fx.smear = s.mucus + (this.fx.smear - s.mucus) * f;
+    if (this.blood > s.blood) this.blood = s.blood + (this.blood - s.blood) * f;
+  }
+
+  /** The scope right out, with the handle still held back: the tip is wiped with saline gauze. */
+  _gauze(dt, insertion, withdraw) {
+    if (insertion > 2) { this._outS = 0; this._out = false; return; }
+    this._outS = insertion < 0.5 && withdraw ? this._outS + dt : 0;
+    if (this._out || this._outS < CARE.gauzeS.value) return;
+    this._out = true;
+    if (this.dirt() < 0.05) return;
+    this.fx.drops = []; this.fx.smear = 0; this.blood = 0; this.fog = 0; this.cold = 0;
+    this.stuck.mucus = 0; this.stuck.blood = 0;
+    this._did('gauze');
+    this._tell('gauze');
+  }
+
+  /** How much is on the lens, 0..1. */
+  dirt() {
+    let a = 0;
+    for (const d of this.fx.drops) a += d.a * d.r * d.r;
+    return Math.min(1, 4 * a + this.fx.smear + this.blood + this.fog);
+  }
+
+  /** The plainest thing in the way of the view, for the side panel. */
+  state() {
+    if (this.under > 0.5 || this.murk > 0.3) return 'under water';
+    if (this.fold > 0.8 || this.bulge > 0.5) return 'wall sucked in';
+    const of = [['blood', this.blood], ['mucus', this.fx.smear], ['fog', this.fog]].reduce((a, b) => (b[1] > a[1] ? b : a));
+    if (of[1] > 0.08) return of[0];
+    return this.fx.drops.some((d) => d.a > 0.15) ? 'drops' : 'clear';
+  }
+
+  _did(what) { this._by = what; this._byT = this.t; }
+
+  /** One try at clearing is over: three that fail bring the gauze to mind. */
+  _tried() {
+    if (this.dirt() < 0.15) { this.tries = 0; return; }
+    if (++this.tries === CARE.tries.value) this._tell('stubborn');
+  }
+
+  _tally(dt) {
+    const x = this.dirt();
+    if (x > 0.3) this.count.dirtyS += dt;
+    if (x > this._worst) this._worst = x;
+    if (x >= 0.06) return;
+    // clear again: by whatever was last used, unless it went by itself or was only the flush's own spots
+    if (this._worst > 0.2 && !this._ownSpots && this.t - this._byT < 4) this.count[this._by]++;
+    this._worst = 0; this.tries = 0; this._ownSpots = false;
+  }
+
+  /** For the debug panel, to see how each looks: 'drops', 'mucus', 'thick', 'blood', 'clot' or 'fog'. */
+  dirty(what) {
+    if (what === 'drops') this.fx.splash(1);
+    if (what === 'mucus' || what === 'thick') { this.fx._smearFrom(); this.fx.smear = 1; this.stuck.mucus = what === 'thick' ? 0.5 : 0; }
+    if (what === 'blood' || what === 'clot') { this.bloodDir = this._dir(); this.blood = 0.85; this.stuck.blood = what === 'clot' ? 0.5 : 0; }
+    if (what === 'fog') { this.cold = 1; this.fog = 0.5; }
+  }
+
+  /** What was done, for the results. */
+  summary() {
+    const c = this.count, r1 = (x) => Math.round(x * 10) / 10;
+    return {
+      salineMl: r1(c.salineMl), flushes: c.flushes, suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
+      marks: c.marks, cleared: { wipe: c.wipe, flush: c.flush, gauze: c.gauze }, dirtyS: r1(c.dirtyS),
+    };
+  }
+}

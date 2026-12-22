@@ -199,7 +199,11 @@ export class Hud {
     const m1 = el('span', null, 'Tip contacts '); m1.append(this.contactsEl);
     const m2 = el('span', null, 'Excess force '); m2.append(this.excessEl);
     const m3 = el('span', null, 'Red-out '); m3.append(this.redEl);
-    met.append(m1, m2, m3);
+    this.lensEl = el('b', null, 'clear'); this.salineEl = el('b', null, '0 mL'); this.suctionEl = el('b', null, '0.0 s');
+    const m4 = el('span', null, 'Lens '); m4.append(this.lensEl);
+    const m5 = el('span', null, 'Saline '); m5.append(this.salineEl);
+    const m6 = el('span', null, 'Suction '); m6.append(this.suctionEl);
+    met.append(m1, m2, m3, m4, m5, m6);
     // handle gauges
     const g = el('section', 'hud-gauges');
     // lever: vertical track, fill from the centre, commanded position marker, hold lock
@@ -308,6 +312,10 @@ export class Hud {
     this.contactsEl.textContent = String(ro.contacts);
     this.excessEl.textContent = String(ro.excess);
     this.redEl.textContent = `${ro.redOutS.toFixed(1)} s`;
+    this.lensEl.textContent = ro.lens;
+    this.lensEl.classList.toggle('amber', ro.lens !== 'clear');
+    this.salineEl.textContent = `${Math.round(ro.salineMl)} mL`;
+    this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
     // lever: fill from the middle, + up; the scale is the larger of the two angulations
     const full = Math.max(ro.upMax, ro.downMax);
     const frac = ro.leverAngle / full;

@@ -10,6 +10,11 @@
 // - the upper airway of the mouth start: cream-pink mucosa with blotchy redness and branching capillaries, pearly
 //   cords and a pale epiglottis.
 //
+// Within a few millimetres of the lens the wall is too near to focus and lit hard: it goes smooth and bright, with no
+// relief, vessels or glints. Under water nothing glints; after a flush more does. Suction folds the wall shut in the
+// vertex shader (the airway itself, and what the scope feels, stay as they are) and leaves redder patches with
+// petechiae where it was held (lens-care.js, 22/12/2026).
+//
 // The rings and folds are drawn from each vertex's place along and around its own branch (mesh.js) and fade out
 // where one branch meets the next, so no pattern runs across a boundary.
 //
@@ -39,6 +44,14 @@ vec4 fisheye(vec3 v) {
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+uniform vec3 uBeam;
+uniform float uFold;     // suction shuts the airway: 0 open, 1 shut, a little under 0 as it springs back
+uniform vec3 uFoldAt;    // a point on the line it folds along
+uniform vec3 uFoldN;     // the way across that line
+uniform vec2 uFoldReach; // how far to the side of it the wall moves (mm): wholly up to the first, not past the second
+uniform vec4 uMarks[8];  // patches the suction has marked: centre, radius
+uniform float uMarkK[8]; // how strongly, 0..1
+uniform int uMarkN;
 attribute float aBranch;
 attribute float aTis;
 attribute vec4 aAround;
@@ -51,10 +64,23 @@ varying float vTis;
 varying vec4 vAround;
 varying vec4 vWall;
 varying vec3 vCarina;
+varying float vMark;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
-  vWorld = w.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
+  vMark = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uMarkN) break;
+    vMark = max(vMark, uMarkK[i] * (1.0 - smoothstep(0.4 * uMarks[i].w, uMarks[i].w, distance(w.xyz, uMarks[i].xyz))));
+  }
+  if (uFold != 0.0) {
+    vec3 v = w.xyz - uFoldAt;
+    float z = dot(v, uBeam), s = dot(v, uFoldN);
+    float k = uFold * smoothstep(-0.5, 1.8, z) * (1.0 - smoothstep(7.0, 16.0, z)) * (1.0 - smoothstep(uFoldReach.x, uFoldReach.y, length(v - z * uBeam)));
+    w.xyz -= uFoldN * clamp(0.98 * s * k, -5.0, 5.0);
+    vNormal = normalize(vNormal - uFoldN * (s / (abs(s) + 1.0) * 1.2 * max(k, 0.0)));
+  }
+  vWorld = w.xyz;
   vBranch = aBranch; vTis = aTis; vAround = aAround; vWall = aWall; vCarina = aCarina;
   gl_Position = fisheye((viewMatrix * w).xyz);
 }`;
@@ -72,6 +98,9 @@ uniform float uPx;
 uniform sampler3D uNoise;
 uniform vec3 uGlottis;
 uniform vec3 uLarynxUp;
+uniform float uUnder; // the lens under water, 0..1
+uniform float uFold;
+uniform float uShine; // extra wet after a flush, 0..1
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vBranch;
@@ -79,6 +108,7 @@ varying float vTis;
 varying vec4 vAround;
 varying vec4 vWall;
 varying vec3 vCarina;
+varying float vMark;
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
 float hash13(vec3 p) {
@@ -313,9 +343,9 @@ void main() {
   webPx = fwidth(vCarina.x);
   vec3 L = uLight - vWorld;
   float d2 = dot(L, L);
-  // a back face close to a lens that is pressed onto the mucosa means the view is inside the wall: show it as red-out.
-  // Otherwise it is only the far side of a thin edge, and is lit like the wall round it.
-  if (!gl_FrontFacing && d2 < 16.0 * uInWall) { gl_FragColor = vec4(0.30, 0.03, 0.03, 1.0); return; }
+  // a back face close to a lens that is pressed onto the mucosa means the view is inside the wall: show it as the lens
+  // lying on the wall. Otherwise it is only the far side of a thin edge, and is lit like the wall round it.
+  if (!gl_FrontFacing && d2 < 16.0 * uInWall) { gl_FragColor = vec4(vec3(0.66, 0.13, 0.075) * uGain / (uD0 * uD0), 1.0); return; }
   vec3 l = L * inversesqrt(max(d2, 1e-6));
 
   Wall w;
@@ -336,6 +366,22 @@ void main() {
   float cordT = 0.0;
   w = treeWall(mmPerPx);
 #endif
+  // where suction was held: a redder patch, and petechiae, dark red points of a fifth to half a millimetre
+  if (vMark > 0.01) {
+    vec3 p = vWorld / 0.6, cell = floor(p);
+    vec3 o = vec3(hash13(cell + 1.3), hash13(cell + 2.7), hash13(cell + 4.1));
+    float point = step(0.35, hash13(cell + 5.9)) * (1.0 - smoothstep(0.14, 0.32, length(p - cell - 0.3 - 0.4 * o)));
+    w.albedo = mix(w.albedo, vec3(0.60, 0.075, 0.06), 0.65 * smoothstep(0.0, 0.7, vMark * (0.35 + 1.3 * tint(vWorld * 1.1).x)));
+    w.albedo = mix(w.albedo, vec3(0.22, 0.012, 0.014), 0.9 * point * smoothstep(0.28, 0.45, vMark));
+  }
+  // too near the lens to focus
+  float close = 1.0 - smoothstep(1.4, 3.6, sqrt(d2));
+  w.albedo = mix(w.albedo, vec3(0.68, 0.19, 0.115), 0.8 * close);
+  w.height *= 1.0 - close; w.film *= 1.0 - close;
+  // under water nothing glints and the reds deepen; after a flush the wall stands wetter
+  w.albedo *= mix(vec3(1.0), vec3(1.0, 0.80, 0.74), uUnder);
+  w.wet = mix(w.wet, 1.0, 0.8 * uShine);
+  float gloss = (1.0 - close) * (1.0 - uUnder) * (1.0 + 0.8 * uShine) * (1.0 - 0.8 * clamp(uFold, 0.0, 1.0));
 #if DETAIL > 0
   vec3 n = perturb(vWorld, normalize(vNormal), w.height);
 #else
@@ -355,7 +401,7 @@ void main() {
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT);
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
-  gl_FragColor = vec4((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec) * fall, 1.0);
+  gl_FragColor = vec4((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall, 1.0);
 }`;
 
 /**
@@ -403,6 +449,9 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
+      uUnder: { value: 0 }, uShine: { value: 0 },
+      uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
+      uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },
     side: THREE.DoubleSide,
   });
