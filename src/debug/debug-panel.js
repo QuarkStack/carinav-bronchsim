@@ -1,7 +1,8 @@
 // Debug and tuning panel (backtick toggles it). Live physics values, the seed, every value that is still an
 // estimate (in amber), sliders for the M1 feel questions (rigid tip and bending-section length, approach), Feel
 // (wheel and view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft stiffness, wall,
-// friction, damping, hard limits, hand slip: live, saved, recorded in the replay header), the variants picker,
+// friction, damping, hard limits, hand slip: live, saved, recorded in the replay header), Fluid (the model's own volumes,
+// and how it runs and returns), the variants picker,
 // wireframe, DualSense fixture capture, and replay export, load and verification. It only raises events;
 // main.js acts on them.
 import { MARKER_RANGES } from '../input/settings.js';
@@ -75,6 +76,32 @@ const PHYSICS = [
   ['slip_force_N', 'Hand slips at push (N)', 0.3, 3, 0.05,
     'How hard you can push the shaft at the mouth before your hand slips on it instead of forcing the scope on. '
     + 'Lower it if you can force the scope into places it should not go; raise it if a normal advance keeps slipping.'],
+];
+
+// Fluid sliders: [key, label, min, max, step, what it does]
+const FLUID_SLIDERS = [
+  ['suctionMlS', 'Suction (mL/s)', 1, 20, 0.5, 'How fast the channel draws fluid while it is in the pool.'],
+  ['speedMmS', 'How fast fluid runs (mm/s)', 20, 600, 10,
+    'Speed of a stream 2 mm deep running straight down; it slows on gentler slopes and when shallow. Lower it if a flush '
+    + 'reaches the dependent segments too soon, or for thicker fluid.'],
+  ['distalMlS', 'Lost to small airways (mL/s each)', 0, 0.2, 0.005,
+    'How fast each of the smallest airways drawn passes fluid on, out of view. Raise it for pools that drain away sooner; '
+    + '0 keeps everything in the airways drawn.'],
+  ['returnMean', 'Average return (share)', 0.1, 0.85, 0.01,
+    'Of the fluid that has run past the airways drawn, the share suction can still return. This run and each segment '
+    + 'keep their own difference from it. Applies to what runs down from now on.'],
+  ['wedgedMlS', 'Return with the scope wedged (mL/s)', 0, 10, 0.25, 'How fast suction draws fluid back from beyond the tip when the scope is wedged.'],
+  ['openShare', 'Return when not wedged (share of that)', 0, 1, 0.02, 'The same with the scope in a segment but not wedged.'],
+];
+// and the model's own volumes, which nobody could read off in a real procedure
+const FLUID_LIVE = [
+  ['fIn', 'Instilled / returned (mL)', 'What went down the channel, and what suction has taken out.'],
+  ['fAir', 'In the airways drawn (mL)', 'Fluid lying in the airways you can see.'],
+  ['fDist', 'Further down, still in reach (mL)', 'Past the airways drawn; suction can still return it, best with the scope wedged.'],
+  ['fLost', 'Lost to the lung (mL)', 'Will not be returned on this run.'],
+  ['fOver', 'Surface above the lens (mm)', 'Negative: the lens is clear of the fluid by that much.'],
+  ['fShare', 'Return share where the tip is', 'This run\'s share for the segments beyond the tip, averaged.'],
+  ['fReset', 'Numerical resets', 'Places emptied because their numbers went wrong. Should stay at 0: if it rises, please save the replay.'],
 ];
 
 // Live values: [key, label, what it means and what to do about it]
@@ -155,13 +182,7 @@ export class DebugPanel {
 
     // live values
     const live = this._section('Live');
-    const grid = el('dl', 'dbg-live');
-    for (const [k, label, tip] of LIVE) {
-      const dt = el('dt', null, label), dd = el('dd', null, '-');
-      if (tip) { dt.title = tip; dd.title = tip; }
-      this.live[k] = dd;
-      grid.append(dt, dd);
-    }
+    const grid = this._liveList(LIVE);
     live.append(el('p', 'dbg-note', 'Hover any label here or any slider below for what it means and which way to move it.'));
     const hashBtn = el('button', 'btn small', 'State hash');
     this.hashOut = el('code', 'dbg-code', '');
@@ -259,6 +280,22 @@ export class DebugPanel {
     phReset.addEventListener('click', () => this.emit('physics-reset'));
     ph.append(phReset);
 
+    // fluid (live, saved, recorded in the run's replay)
+    const fl = this._section('Fluid (live)');
+    fl.append(this._liveList(FLUID_LIVE), el('p', 'dbg-note', 'Changes apply at once, are kept between visits, and are written into the replay with the moment you made them, so it repeats them.'));
+    const flInputs = [];
+    for (const [key, label, min, max, step, tip] of FLUID_SLIDERS) {
+      const def = cfg.fluidDefaults[key];
+      const inp = this._slider(fl, label, min, max, step, cfg.fluid[key], key !== 'suctionMlS' && key !== 'returnMean', `${tip}\n\nThis sim ships with ${def}.`);
+      const out = inp.nextSibling, mark = () => out.classList.toggle('tuned', Number(inp.value) !== def);
+      mark();
+      inp.addEventListener('input', () => { mark(); this.emit('fluid', { key, value: Number(inp.value) }); });
+      flInputs.push([inp, def]);
+    }
+    const flReset = el('button', 'btn small ghost', 'Back to the starting values');
+    flReset.addEventListener('click', () => { for (const [inp, def] of flInputs) if (Number(inp.value) !== def) { inp.value = def; inp.dispatchEvent(new Event('input')); } });
+    fl.append(flReset);
+
     // view
     const view = this._section('View');
     const wire = this._check(view, 'Wireframe', false,
@@ -345,7 +382,7 @@ export class DebugPanel {
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running away in the throat, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
-    for (const [k, name] of [['speedMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid coming back with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged']]) add(name, FLUID[k]);
+    for (const [k, name] of [['speedMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged']]) add(name, FLUID[k]);
     est.append(ul);
   }
 
@@ -355,6 +392,16 @@ export class DebugPanel {
     s.append(el('summary', null, title));
     this.root.append(s);
     return s;
+  }
+  _liveList(rows) {
+    const grid = el('dl', 'dbg-live');
+    for (const [k, label, tip] of rows) {
+      const dt = el('dt', null, label), dd = el('dd', null, '-');
+      if (tip) { dt.title = tip; dd.title = tip; }
+      this.live[k] = dd;
+      grid.append(dt, dd);
+    }
+    return grid;
   }
   _slider(parent, label, min, max, step, value, amber, tip) {
     const row = el('label', 'dbg-row');
@@ -415,5 +462,13 @@ export class DebugPanel {
     L.centring.textContent = sc.live.centring.toFixed(2);
     L.gyro.textContent = d.gyro ? `${d.gyro.accWeight.toFixed(2)}, ${(d.gyro.pitch / DEG).toFixed(0)}°` : 'no controller';
     L.seed.textContent = d.seed;
+    const care = d.drill.care, f = care.fluidMl(), share = care.fluid.shareBeyond(care.slice);
+    L.fIn.textContent = `${care.count.salineMl.toFixed(1)} / ${care.count.suckedMl.toFixed(1)}`;
+    L.fAir.textContent = f.airways.toFixed(1);
+    L.fDist.textContent = f.distal.toFixed(1);
+    L.fLost.textContent = f.lost.toFixed(1);
+    L.fOver.textContent = care.over > -99 ? care.over.toFixed(1) : 'dry here';
+    L.fShare.textContent = share == null ? '-' : `${Math.round(share * 100)}%`;
+    L.fReset.textContent = String(care.fluid.resets);
   }
 }

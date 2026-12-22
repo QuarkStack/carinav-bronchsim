@@ -21,7 +21,7 @@ import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.11.0-m4';
+export const SIM_VERSION = '0.11.1-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -75,8 +75,9 @@ export class ReachDrill {
    * @param o.airway, o.sdf     built anatomy (tree.js, sdf.js)
    * @param o.scopes, o.scoring parsed data/scopes.json and data/scoring.json
    * @param o.presetId          'standard' | 'therapeutic' | 'ultrathin'
-   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value } } from the debug panel; physics
-   *                            values are merged over the preset's physics (presetPhysics)
+   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value }, fluid: { key: value } } from the debug
+   *                            panel; physics values are merged over the preset's physics (presetPhysics)
+   * @param o.fluidChanges   fluid numbers changed during a run, [[tick, { key: value }], ...] (replays)
    * @param o.approach          'head' | 'front'
    * @param o.variants, o.seed, o.versions  recorded in the replay header
    * @param o.anatomyPreset  { preset, version, fingerprint } of a private airway file, recorded in the header
@@ -102,6 +103,7 @@ export class ReachDrill {
     const H = o.scopes.handling;
     const P = { ...presetPhysics(o.scopes, this.presetId), ...(this.overrides.physics || {}) };
     if (this.overrides.physics) this.overrides.physics = { ...this.overrides.physics };
+    if (this.overrides.fluid) this.overrides.fluid = { ...this.overrides.fluid };
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
@@ -129,6 +131,7 @@ export class ReachDrill {
     }
     this.namings = [];
     this._scheduled = Array.isArray(o.namings) ? o.namings.slice().sort((a, b) => a.tick - b.tick) : [];
+    this._fluidDue = Array.isArray(o.fluidChanges) ? o.fluidChanges.slice() : [];
     this.phase = 'ready';
     this._started = false;
     this.ticks = 0;
@@ -157,7 +160,7 @@ export class ReachDrill {
     // the channel and the lens: saline, suction and what they clear (lens-care.js; nothing here depends on it)
     this.care = new LensCare({
       sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
-      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth',
+      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid,
     });
   }
 
@@ -308,6 +311,7 @@ export class ReachDrill {
       if (!ReachDrill.hasInput(frame)) return null;
       this._begin();
     }
+    while (this._fluidDue.length && this._fluidDue[0][0] <= this.ticks) this.tuneFluid(this._fluidDue.shift()[1]);
     const q = this.recorder.push(frame);
     this.rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever });
     this.ticks++;
@@ -377,6 +381,16 @@ export class ReachDrill {
     if (this.started) this.recorder.header.tunedMidRun = true;
   }
 
+  /**
+   * Change fluid numbers now (debug panel). They never touch the scope's path. The header keeps what the run began
+   * with and each change with its tick, so a replay changes them at the same moments.
+   */
+  tuneFluid(o) {
+    this.care.tune(o);
+    if (this.started) (this.recorder.header.fluidChanges ||= []).push([this.ticks, { ...o }]);
+    else this.overrides.fluid = { ...(this.overrides.fluid || {}), ...o };
+  }
+
   /** Whether the run has begun (the first input moved the scope). */
   get started() { return !!this._started; }
 
@@ -439,7 +453,7 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
-      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, fluidMl: this.care.fluid.total().airways, suctionS: this.care.count.suctionS,
+      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS,
     };
   }
 }
@@ -456,7 +470,7 @@ export function rerunReplay(buf, ctx) {
     airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, presetId: h.preset, overrides: h.overrides,
     approach: h.approach, variants: h.variants, seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
     drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-    start: h.start,
+    start: h.start, fluidChanges: h.fluidChanges,
   });
   for (const f of replayFrames(rp)) drill.tick(f);
   drill.finish();

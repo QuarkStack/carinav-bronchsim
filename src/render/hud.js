@@ -315,7 +315,7 @@ export class Hud {
     this.lensEl.textContent = ro.lens;
     this.lensEl.classList.toggle('amber', ro.lens !== 'clear');
     const ml = (x) => (x > 0 && x < 0.95 ? x.toFixed(1) : String(Math.round(x)));
-    this.salineEl.textContent = ro.salineMl ? `${ml(ro.salineMl)} mL, ${ml(ro.suckedMl)} back, ${ml(ro.fluidMl)} in the airways` : '0 mL';
+    this.salineEl.textContent = ro.salineMl ? `${ml(ro.salineMl)} mL instilled, ${ml(ro.suckedMl)} mL returned` : '0 mL';
     this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
     // lever: fill from the middle, + up; the scale is the larger of the two angulations
     const full = Math.max(ro.upMax, ro.downMax);

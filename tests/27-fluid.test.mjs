@@ -2,9 +2,10 @@
 // the way, suction needs the channel in it, and part of it does not come back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anatomy } from './helpers.mjs';
-import { AirwayFluid, slicesOf, FLUID, KINDS } from '../src/scope/fluid.js';
-import { LensCare, seedNumber } from '../src/scope/lens-care.js';
+import { anatomy, scopes, scoring } from './helpers.mjs';
+import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
+import { AirwayFluid, slicesOf, FLUID, FLUID_TUNING, KINDS } from '../src/scope/fluid.js';
+import { CARE, LensCare, seedNumber } from '../src/scope/lens-care.js';
 
 const DT = 1 / 120;
 const { airway, sdf } = anatomy();
@@ -136,4 +137,50 @@ test('a mix of saline, mucus and blood keeps its shares as it runs and as it is 
   const c = f.v.indexOf(Math.max(...f.v)), port = grid.cells[c].c.slice(); port[1] = -f.lv[c] + 0.5;
   assert.ok(f.suck(c, port, 0.05, 0, DT) > 0.01);
   near(f.taken[2] / (f.taken[0] + f.taken[1] + f.taken[2]), 1 / 3, 1e-6, 'and up the channel');
+});
+
+test('two slices exactly level with each other pass nothing on, and stay numbers', () => {
+  // equal floors and equal surfaces gave 0/0, which spread to the lens and blacked out the view (22/12/2026)
+  const flat = grid.links.filter((l) => grid.cells[l.a].level[0] === grid.cells[l.b].level[0]);
+  assert.ok(flat.length > 0, 'there are such neighbours');
+  for (const { a, b } of flat) {
+    const f = fresh();
+    f.add(a, 0.02); f.add(b, 0.02);
+    f.lv[a] = f.lv[b] = Math.max(f.lv[a], f.lv[b]);
+    f.step(DT);
+    assert.ok(f.v.every(Number.isFinite) && f.lv.every(Number.isFinite) && Number.isFinite(sum(f)), `slices ${a} and ${b}`);
+    assert.equal(f.resets, 0);
+  }
+  // and if one ever did go wrong, it is emptied there and then
+  const f = fresh(); f.add(5, 1); f.add(300, 1);
+  f.mix[5 * KINDS.length] = NaN; f.step(DT);
+  assert.ok(f.v.every(Number.isFinite) && f.lv.every(Number.isFinite)); assert.ok(f.resets >= 1 && f.resets <= 4, `${f.resets}`);
+  assert.ok(f.total().airways > 0.9, 'the rest is untouched');
+});
+
+test('the debug panel can change the fluid during a run, and the replay repeats it without moving the scope', () => {
+  const still = pour(fresh(), 'RB6', 0.4, 5, 10);
+  const slow = fresh(); slow.tune({ distalMlS: 0 }); pour(slow, 'RB6', 0.4, 5, 10);
+  assert.ok(still.total().distal > 0.5); assert.equal(slow.total().distal, 0);
+  const f = fresh(), was = f.stores.map((s) => s.share); f.tune({ returnMean: FLUID_TUNING.returnMean + 0.1 });
+  f.stores.forEach((s, i) => near(s.share, was[i] + 0.1, 1e-9, 'share'));
+  f.tune({ speedMmS: NaN, nonsense: 4 }); assert.equal(f.set.speedMmS, FLUID_TUNING.speedMmS);
+  const c = care(); c.tune({ suctionMlS: 3 }); assert.equal(c.drawMlS, 3); assert.equal(care().drawMlS, CARE.suctionMlS.value.standard);
+
+  const drive = (change) => {
+    const d = new ReachDrill({ airway, sdf, scopes, scoring, seed: 'tune', autoFinish: false, overrides: { fluid: { wedgedMlS: 4 } } });
+    for (let k = 0; k < 600; k++) {
+      if (change && k === 300) d.tuneFluid({ speedMmS: 60 });
+      d.tick({ advance: 0.6, roll: 0, lever: 0.1, buttons: k < 120 ? 2048 : 0 });
+    }
+    d.finish();
+    return d;
+  };
+  const a = drive(true), b = drive(false), again = rerunReplay(a.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring });
+  assert.ok(a.care.count.salineMl > 2);
+  assert.equal(a.care.fluid.set.wedgedMlS, 4);
+  assert.deepEqual(again.header.fluidChanges, [[300, { speedMmS: 60 }]]);
+  assert.deepEqual([...again.drill.care.fluid.v], [...a.care.fluid.v], 'the same fluid');
+  assert.notDeepEqual([...b.care.fluid.v], [...a.care.fluid.v], 'and not the same without the change');
+  assert.deepEqual(a.rod.tipPos(), b.rod.tipPos(), 'the scope went the same way');
 });

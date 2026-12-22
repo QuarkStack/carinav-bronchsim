@@ -24,8 +24,14 @@ export const FLUID = {
   },
   siteShare: { value: 0.04, basis: 'derived', note: 'more from the middle lobe and lingula than elsewhere (53.5 against 49.2%, Shikano 2021)' },
   distalMlS: { value: 0.02, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more)' },
-  wedgedMlS: { value: 2, basis: 'estimate', note: 'how fast suction brings it back with the scope wedged, mL/s' },
+  wedgedMlS: { value: 2, basis: 'estimate', note: 'how fast suction returns it with the scope wedged, mL/s' },
   openShare: { value: 0.08, basis: 'estimate', note: 'share of that rate when the scope is in the segment but not wedged' },
+};
+
+/** The numbers the debug panel can change during a run, and what each starts as. */
+export const FLUID_TUNING = {
+  speedMmS: FLUID.speedMmS.value, returnMean: FLUID.returnShare.value.mean, distalMlS: FLUID.distalMlS.value,
+  wedgedMlS: FLUID.wedgedMlS.value, openShare: FLUID.openShare.value,
 };
 
 export const KINDS = ['saline', 'mucus', 'blood'];
@@ -107,9 +113,10 @@ function buildSlices(sdf) {
 }
 
 export class AirwayFluid {
-  /** rand: the run's own generator, 0..1 */
-  constructor(sdf, rand) {
+  /** rand: the run's own generator, 0..1; tuning: any of FLUID_TUNING that differ */
+  constructor(sdf, rand, tuning = {}) {
     this.sdf = sdf;
+    this.set = { ...FLUID_TUNING };
     const g = (this.grid = slicesOf(sdf));
     const n = g.cells.length;
     this.v = new Float64Array(n);                 // mm3 in each slice
@@ -118,12 +125,21 @@ export class AirwayFluid {
     this._in = new Float64Array(n * NK); this._out = new Float64Array(g.links.length);
     this.lv = new Float64Array(n); this.floor = new Float64Array(n);
     for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
-    const m = FLUID.returnShare.value, run = m.mean + m.sd * bell(rand);
-    this.stores = g.stores.map((s) => ({ v: 0, mix: new Float64Array(NK), share: clamp(run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value, m.lo, m.hi) }));
+    const m = FLUID.returnShare.value, run = m.sd * bell(rand); // this run's departure from the average
+    this.stores = g.stores.map((s) => ({ v: 0, mix: new Float64Array(NK), off: run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value, share: 0 }));
+    this.tune(tuning);
     this.gone = 0;     // mm3 that will not come back
     this.wet = false;
     this.block = -1; this.blockBy = 1; // the slice the tip is in, and how much of it the scope leaves open
     this.version = 0;
+    this.resets = 0;   // places emptied because their numbers went wrong; should stay 0
+  }
+
+  /** Change any of FLUID_TUNING now. A new average return applies to what runs down from here on. */
+  tune(o) {
+    for (const k of Object.keys(FLUID_TUNING)) if (Number.isFinite(o[k])) this.set[k] = o[k];
+    const m = FLUID.returnShare.value;
+    for (const s of this.stores) s.share = clamp(this.set.returnMean + s.off, m.lo, m.hi);
   }
 
   /** The height of the surface with this much in slice i. */
@@ -179,13 +195,13 @@ export class AirwayFluid {
 
   step(dt) {
     if (!this.wet) return;
-    const { cells, links, stores } = this.grid, v = this.v, lv = this.lv, out = this._out, C = FLUID.speedMmS.value;
+    const { cells, links, stores } = this.grid, v = this.v, lv = this.lv, out = this._out, C = this.set.speedMmS;
     for (let l = 0; l < links.length; l++) {
       const { a, b, mm, r } = links[l];
       out[l] = 0;
       if (v[a] < DRY && v[b] < DRY) continue;
       const dz = lv[a] - lv[b], from = dz > 0 ? a : b, to = dz > 0 ? b : a, drop = Math.abs(dz);
-      if (v[from] < DRY) continue;
+      if (v[from] < DRY || drop < 1e-9) continue; // level with each other: nothing runs (and drop divides below)
       const over = lv[from] - Math.max(this.floor[a], this.floor[b]); // over the sill between them
       if (over <= 0.02) continue;
       const x = Math.min(1, over / (2 * r));
@@ -213,17 +229,21 @@ export class AirwayFluid {
       const top = Math.max(floor + (st.v / (STORE_ML * 1000)) * STORE_RISE, this.floor[cell]);
       const head = lv[cell] - top;
       if (head > 0 && v[cell] >= DRY) {
-        const q = Math.min(FLUID.distalMlS.value * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]);
+        const q = Math.min(this.set.distalMlS * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]);
         for (let k = 0; k < NK; k++) {
           const x = (q * this.mix[cell * NK + k]) / v[cell];
           this._in[cell * NK + k] -= x; st.mix[k] += x * st.share; st.v += x * st.share; this.gone += x * (1 - st.share);
         }
-      } else if (floor > lv[cell] && st.v > 0) this._fromStore(st, Math.min(st.v, 0.2 * FLUID.distalMlS.value * 1000 * dt), (k, x) => { this._in[cell * NK + k] += x; });
+      } else if (floor > lv[cell] && st.v > 0) this._fromStore(st, Math.min(st.v, 0.2 * this.set.distalMlS * 1000 * dt), (k, x) => { this._in[cell * NK + k] += x; });
     }
     let any = 0;
     for (let i = 0; i < v.length; i++) {
       let t = 0;
       for (let k = 0; k < NK; k++) { const j = i * NK + k; this.mix[j] = Math.max(0, this.mix[j] + this._in[j]); t += this.mix[j]; }
+      if (!(t < 1e9)) { // not a number: empty the slice, so that it cannot spread to the rest and to the lens
+        for (let k = 0; k < NK; k++) this.mix[i * NK + k] = 0;
+        t = 0; this.speed[i] = 0; this.resets++;
+      }
       if (t !== v[i]) { v[i] = t; lv[i] = this._level(i, t); }
       if (t > 0) any += t; else this.speed[i] = 0;
     }
@@ -272,9 +292,9 @@ export class AirwayFluid {
       left -= this._take(j, Math.min(left, Math.max(0, this.v[j] - this._below(j, reach))));
     }
     // beyond the tip
-    const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? FLUID.openShare.value : 0);
+    const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? this.set.openShare : 0);
     if (left > 0 && pull > 0) {
-      let far = Math.min(left, FLUID.wedgedMlS.value * 1000 * pull * dt);
+      let far = Math.min(left, this.set.wedgedMlS * 1000 * pull * dt);
       const under = this._beyond(i);
       for (const j of under) { if (far <= 0) break; if (this.v[j] >= DRY) { const q = this._take(j, Math.min(far, this.v[j])); far -= q; left -= q; } }
       for (const j of under) {
@@ -295,6 +315,14 @@ export class AirwayFluid {
     for (let q = [i], a = 0; a < q.length; a++) for (const l of cells[q[a]].links) if (links[l].a === q[a]) { q.push(links[l].b); list.push(links[l].b); }
     this._byI = i; this._byList = list;
     return list;
+  }
+
+  /** The share that will be returned from beyond slice i, averaged over the airways there, or null outside them. */
+  shareBeyond(i) {
+    if (i < 0) return null;
+    let n = 0, t = 0;
+    for (const j of [i, ...this._beyond(i)]) { const s = this.grid.cells[j].store; if (s >= 0) { n++; t += this.stores[s].share; } }
+    return n ? t / n : null;
   }
 
   /** mL in the airways drawn, and further down but still within reach of suction. */

@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.11.0-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.11.1-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -238,8 +238,8 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 - **The lens** goes under when it is below the surface, and picks up drops when it only touches it.
 - **Suction** draws fluid only while the channel (3 o'clock in the view) is in it or within about a millimetre. Above the
   surface it draws air. Dip the tip into the pool, and follow it down as it falls.
-- **Not all of it comes back.** Past the smallest airways drawn, part of the fluid is lost to the lung for the rest of the
-  run. The rest can be sucked back, quickly with the scope wedged and slowly without. When the flow stops, the
+- **The return is partial.** Past the smallest airways drawn, part of the fluid is lost to the lung for the rest of the
+  run. Suction can return the rest, quickly with the scope wedged and slowly without. When the flow stops, the
   airway shuts over the lens as it does when dry: let go.
 
 How much is lost differs from run to run and between segments. Lavage with the scope wedged returned 52% on average, 9 to
@@ -248,8 +248,11 @@ How much is lost differs from run to run and between segments. Lavage with the s
 85%, and is a little higher in the middle lobe and lingula. **No published figure was found for a flush without wedging**;
 what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
 
-The side panel shows the saline given, what suction has brought back and what lies in the airways now. The results add the
-percentage back and what was lost. None of these has a pass mark.
+The side panel shows the volume instilled and the volume returned by suction, as a suction trap would; the results add the
+percentage return. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
+in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
+and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
+the moment of each change, so the replay repeats them.
 
 ### Saline flush and suction (0.10.0)
 
@@ -640,7 +643,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 25. Graphics: High by default, settings kept and junk ignored, the frame limit on 60 and 120 Hz screens, the speed test's timing and its choice, the menu's buttons where they belong, no gradient taken inside a branch of the wall shader, and the noise table the same every time.
 26. Lens care: what a flush, suction, a wipe and the gauze each clear, by kind; the airway shutting and opening on the clip's timing; marks and blood when suction is held on the wall and none for short bursts; the same scope state with and without saline and suction, and the same lens in a replay; older replay files and settings; the legend for keys and controller.
 
-27. Fluid: nothing is lost or made as it runs; saline from the trachea ends in the segments that point backward; a flush floods a segment and backs up out of it; a wedged tip keeps it in; suction works only with the channel in the fluid; how much comes back, wedged and not, and that it differs between runs; more put in leaves more to suck out; a mix keeps its shares.
+27. Fluid: nothing is lost or made as it runs; two places exactly level with each other stay finite; settings changed during a run are repeated by its replay; saline from the trachea ends in the segments that point backward; a flush floods a segment and backs up out of it; a wedged tip keeps it in; suction works only with the channel in the fluid; how much is returned, wedged and not, and that it differs between runs; more put in leaves more to suck out; a mix keeps its shares.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -680,7 +683,7 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
 - Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices, with no
   splashing or bubbles in the airways yet. The scope takes up no room in it apart from partly closing the airway at its
-  tip. How fast it runs, how fast the small airways take it up and how fast suction brings it back are estimates.
+  tip. How fast it runs, how fast the small airways take it up and how fast suction returns it are estimates.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
   over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.

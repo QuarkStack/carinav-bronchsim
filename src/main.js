@@ -23,6 +23,8 @@ import { readReplay, saveRun, loadReplay, loadRunSummaries } from './debug/repla
 import { saveTargetRun } from './drills/segment-stats.js';
 import { learningFor } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
+import { CARE } from './scope/lens-care.js';
+import { FLUID_TUNING } from './scope/fluid.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
@@ -448,6 +450,9 @@ function targetTick(d) {
   hud.setTarget(tg ? `Target ${T.i + 1} of ${T.list.length}: ${tg}. Esc, then Finish to stop early` : null);
 }
 
+/** What the debug panel's fluid sliders start at: suction depends on the scope's channel. */
+function fluidDefaults() { return { suctionMlS: CARE.suctionMlS.value[app.presetId] ?? CARE.suctionMlS.value.standard, ...FLUID_TUNING }; }
+
 function rebuildDebug() {
   const { scopes, scoring, table } = app.data;
   debug.build({
@@ -457,6 +462,7 @@ function rebuildDebug() {
     feel: { wheelS: settings.wheel.smoothingS, viewS: settings.view.smoothingS, keyRampS: settings.keyboard.rampS, keyRampStart: settings.keyboard.rampStart },
     markers: settings.markers,
     physics: { ...presetPhysics(scopes, app.presetId), ...(app.overrides.physics || {}) }, physicsDefaults: presetPhysics(scopes, app.presetId),
+    fluid: { ...fluidDefaults(), ...(app.overrides.fluid || {}) }, fluidDefaults: fluidDefaults(),
     ui: app.ui,
     look: { lensDrops: gfx.drops },
   });
@@ -705,7 +711,7 @@ function startReplay(buffer) {
       airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: h.preset, overrides: h.overrides || {},
       approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
       drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-      start: h.start,
+      start: h.start, fluidChanges: h.fluidChanges,
     });
     app.shownTarget = undefined;
     hud.setTarget(null);
@@ -949,11 +955,10 @@ function lensRows(c) {
   if (!c) return [];
   const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
   return [
-    ['Saline flushed', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
+    ['Saline instilled', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
     // (runs recorded before v0.11.0 have no account of where it went)
     ...(c.flushes && c.suckedMl !== undefined ? [
-      ['Saline sucked back', `${c.suckedMl.toFixed(1)} mL (${Math.round((100 * c.suckedMl) / c.salineMl)}%)`],
-      ['Left behind', `${c.airwaysMl.toFixed(1)} mL in the airways, ${c.distalMl.toFixed(1)} mL further down that suction could still reach, ${Math.max(0, c.salineMl - c.suckedMl - c.airwaysMl - c.distalMl).toFixed(1)} mL that will not come back`],
+      ['Fluid returned by suction', `${c.suckedMl.toFixed(1)} mL (${Math.round((100 * c.suckedMl) / c.salineMl)}% return), ${Math.max(0, c.salineMl - c.suckedMl).toFixed(1)} mL not returned`],
     ] : []),
     ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
     ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
@@ -1157,7 +1162,8 @@ function setAid(name, on, quiet = false) {
 
 function savePhysics() {
   try {
-    if (app.overrides.physics) localStorage.setItem(TUNING_KEY, JSON.stringify({ physics: app.overrides.physics }));
+    const { physics, fluid } = app.overrides;
+    if (physics || fluid) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid } : {}) }));
     else localStorage.removeItem(TUNING_KEY);
   } catch { /* private mode */ }
 }
@@ -1167,6 +1173,7 @@ function wireDebug() {
     app.overrides = {
       ...(o.rigidTipMm != null ? { rigidTipMm: o.rigidTipMm } : {}), ...(o.bendingMm != null ? { bendingMm: o.bendingMm } : {}),
       ...(app.overrides.physics ? { physics: app.overrides.physics } : {}),
+      ...(app.overrides.fluid ? { fluid: app.overrides.fluid } : {}),
     };
     app.approach = o.approach;
     newRun();
@@ -1209,6 +1216,14 @@ function wireDebug() {
     if (app.drill && app.mode === 'live') app.drill.tune(presetPhysics(app.data.scopes, app.presetId));
     rebuildDebug();
     toast('Physics back to the values in scopes.json');
+  });
+  debug.on('fluid', ({ key, value }) => {
+    const fluid = { ...(app.overrides.fluid || {}) };
+    if (value === fluidDefaults()[key]) delete fluid[key]; else fluid[key] = value;
+    app.overrides = { ...app.overrides, fluid };
+    if (!Object.keys(fluid).length) delete app.overrides.fluid;
+    savePhysics();
+    if (app.drill && app.mode === 'live') app.drill.tuneFluid({ [key]: value });
   });
   debug.on('lever-hold', (on) => { settings.sticks.leverHold = !!on; saveSettings(settings); applySettings(); });
   debug.on('rumble', (on) => { settings.rumble.enabled = on; saveSettings(settings); applySettings(); if (!on) ds.rumble(0, performance.now()); });
@@ -1595,6 +1610,11 @@ async function main() {
       const phys = {};
       for (const [k, val] of Object.entries(t.physics)) if (k in scopes.physics && typeof val === 'number' && Number.isFinite(val)) phys[k] = val;
       if (Object.keys(phys).length) app.overrides.physics = phys;
+    }
+    if (t && t.fluid && typeof t.fluid === 'object') {
+      const fluid = {};
+      for (const k of Object.keys(fluidDefaults())) if (Number.isFinite(t.fluid[k])) fluid[k] = t.fluid[k];
+      if (Object.keys(fluid).length) app.overrides.fluid = fluid;
     }
   } catch { /* none */ }
   composer.fineFactor = v(scopes.handling.fine_mode_factor) ?? 0.25;

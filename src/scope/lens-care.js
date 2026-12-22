@@ -89,6 +89,7 @@ export class LensCare {
    * @param o.gap       free distance ahead of the lens at the start (mm)
    * @param o.seed      the run's seed string
    * @param o.cold      start with a cold lens, which fogs in the warm mouth
+   * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
@@ -104,6 +105,7 @@ export class LensCare {
 
     // saline and suction
     this.fluid = o.fluid || new AirwayFluid(o.sdf, () => this._rand());
+    if (o.tuning) this.tune(o.tuning);
     this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
     this.over = -99;      // mm the surface there stands over the middle of the lens
     this.pool = 0;        // mL round the tip in the mouth and throat, where it soon runs away
@@ -141,6 +143,12 @@ export class LensCare {
 
     this.count = { salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
+  }
+
+  /** Change fluid numbers now (the debug panel): suctionMlS, and those in FLUID_TUNING. */
+  tune(o) {
+    if (Number.isFinite(o.suctionMlS)) this.drawMlS = o.suctionMlS;
+    this.fluid.tune(o);
   }
 
   _rand() {
