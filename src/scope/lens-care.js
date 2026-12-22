@@ -16,6 +16,7 @@
 
 import { LensFX } from '../render/lens-fx.js';
 import { AirwayFluid } from './fluid.js';
+import { Bubbles } from './bubbles.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -48,6 +49,15 @@ export function seedNumber(seed) {
   let h = 0x811c9dc5;
   for (const ch of String(seed ?? '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
   return h || 1;
+}
+/** A generator of numbers 0..1, always the same from the same start (mulberry32). */
+function mulberry(s) {
+  return () => {
+    let t = (s = (s + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // Share of the lumen open against time (s): as suction shuts it, with a flutter on the way, and as it springs back
@@ -99,12 +109,13 @@ export class LensCare {
     this.drawMlS = CARE.suctionMlS.value[o.presetId] ?? CARE.suctionMlS.value.standard;
     const n = seedNumber(o.seed);
     this.fx = new LensFX(n);
-    this._s = (n ^ 0x9e3779b9) >>> 0;
+    this._next = mulberry((n ^ 0x9e3779b9) >>> 0);
     this.t = 0;
     this.red = this.redAt(o.gap ?? 50); // 0 clear of the wall, 1 on it
 
     // saline and suction
     this.fluid = o.fluid || new AirwayFluid(o.sdf, () => this._rand());
+    this.bubbles = new Bubbles(this.fluid, mulberry((n ^ 0x2545f491) >>> 0)); // for the look of it only
     if (o.tuning) this.tune(o.tuning);
     this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
     this.over = -99;      // mm the surface there stands over the middle of the lens
@@ -151,13 +162,7 @@ export class LensCare {
     this.fluid.tune(o);
   }
 
-  _rand() {
-    // mulberry32
-    let t = (this._s = (this._s + 0x6d2b79f5) >>> 0);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  }
+  _rand() { return this._next(); }
   _dir() { const a = this._rand() * 2 * Math.PI; return [Math.cos(a), Math.sin(a)]; }
 
   /** How red the view is this far from the wall ahead. */
@@ -211,7 +216,7 @@ export class LensCare {
       const ahead = this.slice < 0 ? -1 : this.fluid.at(move(lens.pos, lens.fwd, 2));
       if (this.slice < 0) this.pool = Math.min(POOL_MAX, this.pool + ml);
       else this.fluid.add(ahead < 0 ? this.slice : ahead, ml);
-      if (this.slice < 0) this.count.throatMl += ml;
+      if (this.slice < 0) this.count.throatMl += ml; else this.bubbles.air(ml, ahead < 0 ? this.slice : ahead);
       if (this._pushed >= upTo - 1e-9) this.pushing = false;
       // the jet rinses the lens
       this._washed = true;
@@ -317,6 +322,7 @@ export class LensCare {
     }
     this.count.suckedMl += got;
     this._rate = got / dt;
+    this.bubbles.step(dt, { port, slice: this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 && !this._dipped });
     this.flow += (this._rate - this.flow) * ease(dt, 0.08);
     // the lens: under the jet, and under the surface where it lies
     this._jet += ((this.pushing ? 1 : 0) - this._jet) * ease(dt, this.pushing ? 0.03 : 0.12);

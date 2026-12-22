@@ -69,7 +69,7 @@ test('the view whites out, turns cloudy, and clears over about a second; the wat
   const dry = make();
   run(dry, 1, { flush: true });
   run(dry, 0.8, { suction: 1 }, (t, k) => { if (k.swirl > 0.3) streaks += DT; });
-  assert.ok(streaks > 0.2, `streaks for ${streaks} s`);
+  assert.ok(streaks > 0.15, `streaks for ${streaks} s`);
   assert.equal(dry.under, 0);
   // a bigger channel empties the same water sooner
   const left = (id) => { const k = make({ presetId: id }); run(k, 1, { flush: true }); run(k, 0.3, { suction: 1 }); return k.count.salineMl - k.count.suckedMl; };

@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.11.1-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.12.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -225,7 +225,7 @@ streams past while you slide. Too much pressure does not wipe: the mucosa blanch
 held there it smears the lens. How hard you press is read from the gap between the lens and the wall, not from the tip
 force. In the trachea about half lever is right and full lever is too much.
 
-### Where the saline goes (0.11.0)
+### Where the saline goes (0.11.0, moving fluid 0.12.0)
 
 The patient lies flat on their back, so fluid runs toward the back. The airway is cut into about 700 slices, each about
 4 mm long. Each has a level, worked out from the airway's own shape, and passes fluid to a neighbour whose level is lower.
@@ -236,11 +236,24 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 - A flooded segment backs up into the airway above it. The more goes in, the further it backs up and the more there is to
   suck out.
 - **The lens** goes under when it is below the surface, and picks up drops when it only touches it.
-- **Suction** draws fluid only while the channel (3 o'clock in the view) is in it or within about a millimetre. Above the
-  surface it draws air. Dip the tip into the pool, and follow it down as it falls.
+- **Suction** draws fluid only while the channel (3 o'clock in the view) is in it or within about 2 mm. Above that it
+  draws air. Dip the tip into the pool, and follow it down as it falls.
 - **The return is partial.** Past the smallest airways drawn, part of the fluid is lost to the lung for the rest of the
   run. Suction can return the rest, quickly with the scope wedged and slowly without. When the flow stops, the
   airway shuts over the lens as it does when dry: let go.
+
+What it looks like:
+
+- **A stream** runs down the lower wall as threads that catch the light, turns over the edge of the carina into the
+  bronchus that lies lower, and leaves the wall wetter behind it for about half a minute.
+- **A pool** has a level surface that mirrors the airway, with a bright, broken line where it meets the wall, which is a
+  deeper red under it. Where airways meet, their pools meet at one height, and each slopes from there into its own
+  bronchus. Seen from inside, the surface is a dark, rippling mirror overhead.
+- **A plug**: fluid that fills a small or a steep airway ends in a face across it (a meniscus), level where the airway is
+  wide and drawn up round the wall where it is narrow, as water stands in a straw.
+- **Bubbles** come with a flush, where a stream falls into a pool, and where suction takes air along with the fluid. They
+  ride the stream, gather at the edge of a pool, run to the channel under suction and burst after a few seconds. They are
+  for the look only and move neither the fluid nor the scope.
 
 How much is lost differs from run to run and between segments. Lavage with the scope wedged returned 52% on average, 9 to
 86% (3 x 50 mL, [Shikano 2021](https://doi.org/10.1111/crj.13462)), and a median of 51%, the middle half 39 to 60%
@@ -252,7 +265,8 @@ The side panel shows the volume instilled and the volume returned by suction, as
 percentage return. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
 in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
 and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
-the moment of each change, so the replay repeats them.
+the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
+before), so a speed set in an earlier version goes back to the starting value.
 
 ### Saline flush and suction (0.10.0)
 
@@ -405,7 +419,7 @@ their own.
 | Setting | Low | Medium | High (default) | Ultra | What it costs |
 | --- | --- | --- | --- | --- | --- |
 | Sharpness: points drawn per screen point, along a line | 60% | 80% | 100% | 140% | Most. The work goes with the square: 70% is half of 100% |
-| Airway wall | Plain | Simple | Full | Full | Much. Simple leaves out vessels, creases and the threads and beads of the film; Plain also has no relief |
+| Airway wall | Plain | Simple | Full | Full | Much. Simple leaves out vessels, creases, the threads and beads of the film and the finest lines on running fluid; Plain also has no relief |
 | Edge smoothing | Some | Best | Best | Best | A little to a fair amount on a laptop |
 | Glare round bright highlights | Off | On | On | On | A little |
 
@@ -642,8 +656,8 @@ The full run takes a few minutes (most of it the containment test). The files co
 24. Wall look: no triangle of the drawn mesh is stretched between two branches, the thin edge of a carina is drawn on the edge and faces the parent, and its web runs on up the parent's wall and is gone in mid-trachea.
 25. Graphics: High by default, settings kept and junk ignored, the frame limit on 60 and 120 Hz screens, the speed test's timing and its choice, the menu's buttons where they belong, no gradient taken inside a branch of the wall shader, and the noise table the same every time.
 26. Lens care: what a flush, suction, a wipe and the gauze each clear, by kind; the airway shutting and opening on the clip's timing; marks and blood when suction is held on the wall and none for short bursts; the same scope state with and without saline and suction, and the same lens in a replay; older replay files and settings; the legend for keys and controller.
-
 27. Fluid: nothing is lost or made as it runs; two places exactly level with each other stay finite; settings changed during a run are repeated by its replay; saline from the trachea ends in the segments that point backward; a flush floods a segment and backs up out of it; a wedged tip keeps it in; suction works only with the channel in the fluid; how much is returned, wedged and not, and that it differs between runs; more put in leaves more to suck out; a mix keeps its shares.
+28. Moving fluid: a surface never rocks from tick to tick, even in a flood; the trachea drains, and what lies still is not drawn as running; a film down a steep airway does not reach a lens in the middle of it; bubbles stay inside the airways, repeat with the seed and change nothing else; the picture of the fluid is finite and within its room; the wall shows the same fluid on both sides of every seam.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -681,9 +695,10 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
 - Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
-- Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices, with no
-  splashing or bubbles in the airways yet. The scope takes up no room in it apart from partly closing the airway at its
-  tip. How fast it runs, how fast the small airways take it up and how fast suction returns it are estimates.
+- Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices. The
+  threads, ripples and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
+  from partly closing the airway at its tip. How fast it runs, how fast the small airways take it up and how fast suction
+  returns it are estimates. The speed was chosen by eye: plain water on a smooth slope would run faster.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
   over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.

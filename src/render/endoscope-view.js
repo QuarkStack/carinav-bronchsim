@@ -14,6 +14,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
 import { WaterSurface } from './water-surface.js';
+import { BubbleView } from './bubble-view.js';
 import { smoothstep } from '../math.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
@@ -272,7 +273,8 @@ export class EndoscopeView {
     this.markers = new Map(); // `${key}|${level}` -> { group, level }
     this.markerT = 0;
     this.water = new WaterSurface(this.material); // the fluid lying in the airways
-    this.scene.add(this.water.mesh);
+    this.froth = new BubbleView(this.material);
+    this.scene.add(this.water.mesh, this.froth.mesh);
   }
 
   /**
@@ -331,11 +333,11 @@ export class EndoscopeView {
     this._define('UPPER', this.mesh.geometry.attributes.aTis.array.some((t) => t > 0) ? 1 : 0);
   }
 
-  /** Set one of the wall shader's switches; it is compiled again only if that changes it. */
-  _define(name, value) {
-    if (this.material.defines[name] === value) return;
-    this.material.defines[name] = value;
-    this.material.needsUpdate = true;
+  /** Set one of the wall shader's switches (or another's); it is compiled again only if that changes it. */
+  _define(name, value, material = this.material) {
+    if (material.defines[name] === value) return;
+    material.defines[name] = value;
+    material.needsUpdate = true;
   }
 
   setFov(fullDeg) {
@@ -352,7 +354,7 @@ export class EndoscopeView {
     this.renderScale = sharp;
     this.samples = edges;
     this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
-    this._define('DETAIL', detail);
+    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material);
   }
 
   setWireframe(on) { this.material.wireframe = !!on; }
@@ -390,7 +392,7 @@ export class EndoscopeView {
     u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1]);
     u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
-    this.fluid = care.fluid;
+    this.fluid = care.fluid; this.bubbles = care.bubbles;
     // saline
     u.uWater.value.set(care.under, care.murk, care.white, care.tone);
     u.uSwirl.value.set(care.swirl, care.swirlDir[0], care.swirlDir[1], care.swirlN);
@@ -437,7 +439,7 @@ export class EndoscopeView {
     this._ensureTarget(size);
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
-    if (this.fluid) this.water.update(this.fluid, dt, this.pose.pos);
+    if (this.fluid) { this.water.update(this.fluid, dt, this.pose.pos, this.pose.fwd); this.froth.update(this.bubbles, this.pose); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);

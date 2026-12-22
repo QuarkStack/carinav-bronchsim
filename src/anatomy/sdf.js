@@ -214,6 +214,7 @@ export class AirwaySDF {
    * next branch's territory, and where the nearest carina is. Fills and returns out:
    *   index   the branch (as locate), or -1
    *   margin  mm to the boundary with the next branch (0 on it, whichever side p is on; up to 9)
+   *   next    that branch, or -1; margin2 and next2 the same for the one after it
    *   edge    mm off the thin edge between two sister lumens (0 on it; up to 9)
    *   web     distance from the nearest carina's web (up to 9), in units of the carina's size: 0 on the edge, growing
    *           down the daughters' walls, and up the parent's wall from the two ends of the edge
@@ -223,7 +224,7 @@ export class AirwaySDF {
    */
   surface(p, out) {
     const cand = this.candidates(p), ph = this._phi;
-    out.index = -1; out.margin = 9; out.edge = 9; out.web = 9; out.web2 = 9; out.across = 9; out.up = 0;
+    out.index = -1; out.margin = 9; out.next = -1; out.margin2 = 9; out.next2 = -1; out.edge = 9; out.web = 9; out.web2 = 9; out.across = 9; out.up = 0;
     let bestV = Infinity;
     for (let j = 0; j < cand.length; j++) {
       const i = cand[j];
@@ -237,7 +238,8 @@ export class AirwaySDF {
       const i = cand[j];
       if (i === out.index) continue;
       const ri = Math.max(this.r0[i], 0.5), m = (ph[i] / ri - bestV) * 0.5 * (ri + rb);
-      if (m < out.margin) out.margin = m;
+      if (m < out.margin) { out.margin2 = out.margin; out.next2 = out.next; out.margin = m; out.next = i; }
+      else if (m < out.margin2) { out.margin2 = m; out.next2 = i; }
     }
     // the junctions this wall can belong to: at the end of its branch, at its start, and one further back
     const par = this.parentIdx[out.index];

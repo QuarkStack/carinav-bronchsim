@@ -1,27 +1,56 @@
-// The surface of the fluid lying in the airways (fluid.js), drawn in the same scene as the wall: a sheet through each
-// slice that holds some, level across the airway because the patient is supine, with the wall hiding its edges. A steep
-// airway shows either a level pool or, while fluid only runs through it, a stream down its lower wall.
+// The fluid lying in the airways (fluid.js), drawn in the same scene as the wall. Three things, by how it lies there:
+// - what runs or clings is part of the wall: this file hands the wall's shader (airway-material.js) a small texture
+//   that says, for each slice of the airway, where the surface stands, how much of the wall is covered and how fast it
+//   runs; the shader draws threads of fluid down the lower wall, over the lip of the next bronchus, the bright edge of
+//   a pool, the deeper colour under it, and the shine left behind;
+// - a pool in a wide airway has a level sheet over it, the patient being supine, with the wall hiding its edges;
+// - in a steep or a narrow airway the fluid ends in a face across the lumen: level in the wide ones, and drawn round
+//   and hollow by surface tension in the narrow ones, as water stands in a straw.
+// Bubbles (bubbles.js) ride on whichever of these is there.
 //
-// One mesh for the whole tree, rebuilt when the fluid has moved. Lit by the scope's own light like the wall.
+// Everything follows the model with a short lag, which takes the jitter out of it. All lit by the scope's own light.
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
 import { clamp, smoothstep } from '../math.js';
 
 const ACROSS = 7;     // points across the sheet
-const HAZE = 40;      // mm3 in a slice from which its sheet shows in full
+const ROUND = 48;     // and round a face close by
+const RINGS = [0.35, 0.62, 0.8, 0.9, 0.96, 1];
+const COS = Array.from({ length: ROUND }, (_, k) => Math.cos((2 * Math.PI * k) / ROUND));
 const VERTS = 24000;  // room for every slice at once
+const LAG = 0.05;     // s, the drawing behind the model
+const DRIES = 25;     // s, how long a wall stays wetter after fluid has run over it
+const NARROW = 2;     // mm: in an airway this wide (radius) or less a pool ends in a face, not a sheet
+const SEEN = 60;      // mm: the light does not reach much further
+const TEXELS = 3;     // for each slice, in the wall's texture
+const PLACES = 5;     // and in the surface's own
+const SPARE = 0.8;    // mm: a surface goes this far into the wall, which hides its edge
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
-attribute vec4 aFlow; // mm along the branch, -1..1 across, speed down it (mm/s), how much there is (0..1)
-attribute vec4 aBody; // shares of mucus and of blood, which branch, depth at the middle (mm)
+uniform highp sampler2D uPlaces; // for each slice of the airway: its middle and radius, its axis, where that airway starts and ends (mm), its first and its last point, each with the bore there
+attribute vec4 aFlow; // mm along the airway, -1..1 across (2 to 3 on a face: middle to wall), speed down it (mm/s), how much there is (0..1)
+attribute vec4 aBody; // shares of mucus and of blood, the slice, depth at the middle (mm)
+attribute vec3 aEnds; // how far it is on this airway's side of its sisters (mm)
 varying vec3 vWorld;
 varying vec4 vFlow;
 varying vec4 vBody;
 varying vec3 vNormal;
+varying vec3 vEnds;
+varying vec4 vPlace;
+varying vec3 vAxis;
+varying vec2 vFrom;
+varying vec4 vFirst;
+varying vec4 vLast;
+varying vec3 vBefore;
 void main() {
-  vWorld = position; vFlow = aFlow; vBody = aBody; vNormal = normal;
+  int i = int(aBody.z + 0.5);
+  vPlace = texelFetch(uPlaces, ivec2(0, i), 0); vAxis = texelFetch(uPlaces, ivec2(1, i), 0).xyz;
+  vec4 far = texelFetch(uPlaces, ivec2(2, i), 0);
+  vFrom = far.xy; vBefore = vec3(far.zw, texelFetch(uPlaces, ivec2(1, i), 0).w);
+  vFirst = texelFetch(uPlaces, ivec2(3, i), 0); vLast = texelFetch(uPlaces, ivec2(4, i), 0);
+  vWorld = position; vFlow = aFlow; vBody = aBody; vNormal = normal; vEnds = aEnds;
   gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
 }`;
 
@@ -32,11 +61,19 @@ uniform vec3 uBeam;
 uniform float uGain;
 uniform float uD0;
 uniform float uTime;
+uniform float uUnder; // the lens under water, 0..1
 uniform sampler3D uNoise;
 varying vec3 vWorld;
 varying vec4 vFlow;
 varying vec4 vBody;
 varying vec3 vNormal;
+varying vec3 vEnds;
+varying vec4 vPlace;
+varying vec3 vAxis;
+varying vec2 vFrom;
+varying vec4 vFirst;  // where it starts: the end of the airway before it, and how wide that is (0: none)
+varying vec4 vLast;   // where it ends
+varying vec3 vBefore; // the axis of the airway before it
 // smooth noise, 0..1, and its slope along x and y
 vec3 ripple(vec3 p) {
   vec3 i = floor(p), f = p - i, w = f * f * (3.0 - 2.0 * f);
@@ -46,191 +83,395 @@ vec3 ripple(vec3 p) {
   vec2 n = mix(m.xz, m.yw, w.x);
   return vec3(mix(n.x, n.y, w.y), mix(m.y - m.x, m.w - m.z, w.y) * d.x, (n.y - n.x) * d.y);
 }
+float beam(vec3 l) { return mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam))); }
+// the lit wall as the surface mirrors it: where the line of sight, turned back by the surface, meets the airway, taken
+// as a plain round tube with its rings, no longer than it is
+vec3 mirrored(vec3 p, vec3 r) {
+  vec3 q = p - vPlace.xyz;
+  float ra = dot(r, vAxis), R = vPlace.w + 0.3;
+  vec3 u = q - vAxis * dot(q, vAxis), w = r - vAxis * ra;
+  float A = max(dot(w, w), 1e-4), B = dot(u, w), C = min(dot(u, u) - R * R, -0.01);
+  float t = min((sqrt(B * B - A * C) - B) / A, max(0.0, (ra > 0.0 ? vFrom.y - vFlow.x : vFlow.x - vFrom.x) + vPlace.w) / max(abs(ra), 0.02));
+  vec3 h = p + r * t, L = uLight - h;
+  float d2 = dot(L, L);
+  L *= inversesqrt(max(d2, 1e-4));
+  float nl = max((dot(-(u + w * t) / R, L) + 0.35) / 1.35, 0.0), ph = fract((vFlow.x + ra * t) / 5.5);
+  float ring = smoothstep(0.10, 0.34, ph) * (1.0 - smoothstep(0.60, 0.88, ph)) * smoothstep(3.5, 6.0, vPlace.w);
+  return mix(vec3(0.60, 0.21, 0.14), vec3(0.66, 0.36, 0.25), 0.3 + 0.6 * ring) * nl * uGain * beam(L) / (d2 + uD0 * uD0);
+}
+// how far inside its own part of the airways a point of the surface lies, mm: an airway keeps its bore as far as its
+// rounded end, and those that follow start there, each on its own side of its sisters
+float inside() {
+  float e = min(vEnds.x, min(vEnds.y, vEnds.z));
+  vec3 q = vWorld - vFirst.xyz;
+  float s = dot(q, vBefore);
+  if (vFirst.w > 0.0) e = min(e, (s > 0.0 ? length(q) : length(q - s * vBefore)) - vFirst.w);
+  q = vWorld - vLast.xyz; s = dot(q, vAxis);
+  return min(e, vLast.w - (s > 0.0 ? length(q) : length(q - s * vAxis) + s));
+}
 void main() {
+  float own = vFlow.y > 1.5 ? 99.0 : inside();
+  if (own < 0.0) discard; // the next airway's surface is drawn here
   vec3 toL = uLight - vWorld;
-  float d2 = dot(toL, toL);
-  vec3 l = toL * inversesqrt(max(d2, 1e-4));
-  vec3 n0 = normalize(vNormal);
-  if (dot(n0, l) < 0.0) n0 = -n0;
+  float d = length(toL);
+  vec3 l = toL / max(d, 1e-2), n0 = normalize(vNormal);
+  float fwRim = fwidth(vFlow.y) * 4.0 + 0.10 * max(0.0, 7.0 - d) / vPlace.w; // no thinner than a point, and out of focus near the lens
+  bool face = vFlow.y > 1.5, below = dot(n0, l) < 0.0; // below: seen from inside the fluid
+  if (below) n0 = -n0;
   // ripples: small and slow where it lies still, drawn out along the way it runs where it runs
-  float v = clamp(abs(vFlow.z) / 60.0, 0.0, 1.0), way = vFlow.z < 0.0 ? -1.0 : 1.0;
-  float x = vFlow.y * 3.0, along = vFlow.x;
-  vec3 a = ripple(vec3(x * 1.3, along * 0.35 - way * uTime * 16.0 * 0.35, 3.0 + vBody.z));
-  vec3 b = ripple(vec3(x * 2.4 + 9.0, along * 0.9 - way * uTime * 26.0 * 0.9, 21.0 + vBody.z));
-  vec3 s = ripple(vec3(vWorld.x * 0.8, vWorld.z * 0.8 + 5.0, uTime * 0.7));
-  vec2 slope = (0.5 * a.yz + 0.35 * b.yz) * v + 0.12 * s.yz;
-  // the edge climbs the wall
-  float rim = smoothstep(0.62, 1.0, abs(vFlow.y));
-  vec3 side = normalize(cross(n0, vec3(0.0, 0.0, 1.0)) + vec3(1e-4, 0.0, 0.0)), on = cross(side, n0);
-  vec3 n = normalize(n0 - side * (slope.x - sign(vFlow.y) * 0.7 * rim * rim) - on * slope.y);
+  float v = smoothstep(2.0, 32.0, abs(vFlow.z)), way = vFlow.z < 0.0 ? -1.0 : 1.0, near = 1.0 - smoothstep(12.0, 45.0, d);
+  vec3 s = ripple(vec3(vWorld.xz * 0.55 + 0.15 * uTime, uTime * 0.6)), n, tilt = vec3(0.0);
+  float rim = 0.0;
+  if (face) {
+    rim = vFlow.y - 2.0;
+    tilt = 0.05 * vec3(s.y, 0.0, s.z) * (1.0 - rim);
+  } else {
+    vec3 side = normalize(cross(n0, vAxis));
+    float x = dot(vWorld - vPlace.xyz, side), y = vFlow.x * way;
+    // (waves run down it with their crests across the stream)
+    vec3 a = ripple(vec3(x * 0.32 + 3.0, y * 0.50 - uTime * 9.0, 3.0));
+    vec2 slope = v * vec2(0.16, 0.26) * a.yz + 0.05 * s.yz;
+#if DETAIL > 0
+    slope += v * near * vec2(0.20, 0.30) * ripple(vec3(x * 0.75 + 9.0, y * 1.40 - uTime * 40.0, 21.0)).yz;
+#endif
+    if (d < 14.0) slope += (0.05 + 0.20 * v) * (1.0 - smoothstep(7.0, 14.0, d)) * ripple(vec3(x * 1.7 + 0.7 * y, y * 1.9 - 0.6 * x - uTime * 30.0, 40.0)).yz;
+    tilt = side * slope.x + vAxis * (way * slope.y);
+  }
+  n = normalize(n0 - tilt);
   float nl = max(dot(n, l), 0.0);
-  float fres = 0.03 + 0.97 * pow(1.0 - nl, 5.0);
-  // what it mirrors: the lit wall opposite, broken up by the ripples
-  vec3 r = reflect(-l, n);
-  float glim = ripple(vWorld * 0.22 + r * 5.0).x;
-  float env = 0.25 + 1.5 * smoothstep(0.55, 0.82, glim);
-  float spec = pow(nl, 220.0) * 2.6 + pow(nl, 30.0) * 0.12;
-  float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
-  // light that went on to the wall below or opposite and came back has come further than the surface itself
-  float d = sqrt(d2), far = d + 1.0 + 0.8 * vBody.w, wide = d + 7.0;
-  float fall = uGain * beam / (d2 + uD0 * uD0), under = uGain * beam / (far * far + uD0 * uD0), over = uGain * beam / (wide * wide + uD0 * uD0);
+  // seen from inside, the surface mirrors everything beyond about 49 degrees from straight on
+  float fres = below ? mix(0.05, 1.0, smoothstep(0.80, 0.62, nl)) : 0.02 + 0.98 * pow(1.0 - nl, 5.0);
+  vec3 seen = mirrored(vWorld, reflect(-l, n));
+  // where two airways' surfaces meet, each mirrors its own airway: over the last 3 mm both give way to the same plain
+  // wall. (And in part when seen from inside, where the nearer wall lights it as much as the dark further on)
+  seen = mix(vec3(0.62, 0.27, 0.18) * 0.7 * uGain * beam(l) / ((d + 7.0) * (d + 7.0) + uD0 * uD0), seen, (below && !face ? 0.6 : 1.0) * smoothstep(0.0, 3.0, own));
+  seen *= fres;
+  // the scope's own light in it: hard, small glints, wherever a ripple turns to face the lens (sooner than it truly
+  // would, since the light is wider than a point and comes back from the walls as well)
+  float gl = dot(normalize(mix(l, n0, 0.45) - tilt), l);
+  float fall = uGain * beam(l) / (d * d + uD0 * uD0);
+  float glint = pow(max(gl, 0.0), 420.0) * 3.0 * (face ? 0.0 : smoothstep(0.0, 0.3, v)) + pow(nl, face ? 900.0 : 700.0) * 2.2;
   // clear fluid only dims what lies under it a little; mucus and blood have a body of their own
-  float deep = 1.0 - exp(-0.18 * vBody.w);
-  vec3 body = mix(vec3(0.62, 0.36, 0.30), vec3(0.86, 0.80, 0.62), clamp(1.6 * vBody.x, 0.0, 1.0));
+  float deep = 1.0 - exp(-0.18 * vBody.w), far = d + 1.0 + 0.8 * vBody.w;
+  vec3 body = mix(vec3(0.50, 0.27, 0.21), vec3(0.86, 0.80, 0.62), clamp(1.6 * vBody.x, 0.0, 1.0));
   body = mix(body, vec3(0.36, 0.012, 0.01), clamp(3.0 * vBody.y, 0.0, 1.0));
-  float thick = clamp(0.10 + 0.22 * deep + 0.9 * clamp(1.4 * vBody.x + 3.0 * vBody.y, 0.0, 1.0) * (0.35 + 0.65 * deep), 0.0, 0.96);
+  float thick = clamp(0.05 + 0.14 * deep + 0.9 * clamp(1.4 * vBody.x + 3.0 * vBody.y, 0.0, 1.0) * (0.35 + 0.65 * deep), 0.0, 0.96);
   float sheet = smoothstep(0.0, 0.9, vFlow.w) * smoothstep(0.5, 3.0, d); // too close to the lens to be in focus
-  vec3 shine = vec3(1.0, 0.70, 0.60) * fres * env * 0.9 * over + vec3(1.0, 0.95, 0.92) * spec * min(fall, 3.0 * over);
-  float cover = sheet * clamp(thick + 0.6 * fres, 0.0, 1.0);
-  gl_FragColor = vec4((body * (0.35 + 0.65 * nl) * thick * under + shine) * sheet, cover);
+  if (!face) sheet *= smoothstep(0.0, 0.45, vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge
+  vec3 shine = vec3(1.0, 0.95, 0.92) * glint * min(fall, 1.5) * (1.0 - uUnder);
+  if (face) {
+    // where it climbs the wall it catches the light in a thin, broken line, with a dark one outside it
+    float wide = 0.02 + 0.25 * fwRim, line = 1.0 - smoothstep(0.4 * wide, wide, abs(rim - 0.93));
+    shine += vec3(1.0, 0.93, 0.89) * line * (0.12 + 2.2 * smoothstep(0.5, 0.75, ripple(vWorld * 0.7 + vBody.z).x)) * fall * 0.03 / wide * (below ? 2.0 : 1.0);
+    thick = max(thick, 0.45 * smoothstep(0.93, 1.0, rim));
+    body *= 1.0 - 0.6 * smoothstep(0.93, 1.0, rim);
+    sheet *= 1.0 - smoothstep(0.945, 0.985, rim); // the wall hides the rest
+  }
+  float under = uGain * beam(l) / (far * far + uD0 * uD0);
+  gl_FragColor = vec4((body * (0.35 + 0.65 * nl) * thick * (1.0 - fres) * under + seen + shine) * sheet, sheet * clamp(fres + (1.0 - fres) * thick, 0.0, 1.0));
 }`;
 
 export class WaterSurface {
-  /** wall: the airway material, whose light and noise it shares. */
+  /** wall: the airway material, whose light and noise it shares, and whose shader draws what runs down the wall. */
   constructor(wall) {
-    const u = wall.uniforms;
+    const u = (this.wall = wall.uniforms);
     this.material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader,
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: { value: 0 } },
+      vertexShader, fragmentShader, defines: { DETAIL: 2 },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uPlaces: { value: null } },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     const g = (this.geometry = new THREE.BufferGeometry()), dyn = (n) => { const a = new THREE.BufferAttribute(new Float32Array(VERTS * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aFlow', dyn(4)); g.setAttribute('aBody', dyn(4));
+    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aFlow', dyn(4)); g.setAttribute('aBody', dyn(4)); g.setAttribute('aEnds', dyn(3));
     const ix = new THREE.BufferAttribute(new Uint16Array(VERTS * 6), 1); ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix);
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 1;
-    this._to = { pos: g.attributes.position.array, nor: g.attributes.normal.array, flow: g.attributes.aFlow.array, body: g.attributes.aBody.array };
-    this._of = null; this._version = -1;
+    this._to = { pos: g.attributes.position.array, nor: g.attributes.normal.array, flow: g.attributes.aFlow.array, body: g.attributes.aBody.array, ends: g.attributes.aEnds.array };
+    this._of = null;
   }
 
-  /** Redraw from the fluid if it has moved. eye: where the lens is; what lies too far off to see is left out. */
-  update(fluid, dt, eye) {
-    this.material.uniforms.uTime.value = (this.material.uniforms.uTime.value + (dt || 0)) % 600;
-    if (this._of === fluid && this._version === fluid.version) return;
-    this._of = fluid; this._version = fluid.version;
-    this.nv = 0; this.ni = 0;
-    if (fluid.wet) for (let b = 0; b < fluid.grid.first.length; b++) if (!eye || within(fluid.grid, b, eye)) this._branch(fluid, b);
+  /** Redraw from the fluid. dt: s since the last frame; eye, fwd: where the lens is and looks (what it cannot see is left out). */
+  update(fluid, dt, eye = null, fwd = null) {
+    const w = this.wall;
+    w.uTime.value = (w.uTime.value + (dt || 0)) % 600;
+    if (this._of !== fluid) this._begin(fluid);
+    if (!fluid.wet && !this.damp) { this.mesh.visible = false; w.uWet.value = 0; return; }
+    this._follow(fluid, dt || 0);
+    w.uWet.value = this.damp ? 1 : 0;
+    this.nv = 0; this.ni = 0; this._eye = eye; this._fwd = fwd;
+    const { first, count } = fluid.grid;
+    for (let b = 0; b < first.length; b++) if (this._any(first[b], count[b]) && (!eye || within(fluid.grid, b, eye, fwd))) this._branch(fluid, b);
     const g = this.geometry;
     this.mesh.visible = this.ni > 0;
     if (!this.ni) return;
-    for (const k of ['position', 'normal', 'aFlow', 'aBody']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.nv * a.itemSize); a.needsUpdate = true; }
+    for (const k of ['position', 'normal', 'aFlow', 'aBody', 'aEnds']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.nv * a.itemSize); a.needsUpdate = true; }
     g.index.clearUpdateRanges(); g.index.addUpdateRange(0, this.ni); g.index.needsUpdate = true;
     g.setDrawRange(0, this.ni);
   }
 
+  /** A new run's fluid: nothing drawn yet. */
+  _begin(fluid) {
+    const n = fluid.v.length;
+    this._of = fluid; this.damp = false;
+    this.v = new Float64Array(n);     // mm3 in each slice, as drawn
+    this.lv = new Float64Array(n);    // and the level that makes
+    this.f = new Float64Array(n);     // 0 empty, 1 full
+    this.speed = new Float64Array(n);
+    this.trail = new Float64Array(n); // 0..1, how wet the wall was left
+    this.pool = new Float64Array(n);  // 0 a film on the wall, 1 a pool with a surface of its own
+    this.at = new Float64Array(n);    // where that surface stands: at its level, or on the way to where it meets the next one's
+    this.ends = fluid.grid.first.map(() => ({ y0: 0, w0: 0, full0: 0, much0: 1, y1: 0, w1: 0, full1: 0, much1: 1 }));
+    if (!this.wall.uFluid.value || this.wall.uFluid.value.image.height !== n) {
+      if (this.wall.uFluid.value) this.wall.uFluid.value.dispose();
+      const t = new THREE.DataTexture(new Float32Array(n * TEXELS * 4), TEXELS, n, THREE.RGBAFormat, THREE.FloatType);
+      t.minFilter = t.magFilter = THREE.NearestFilter;
+      this.wall.uFluid.value = t;
+    }
+    const { cells } = fluid.grid, u = this.material.uniforms.uPlaces;
+    if (this._placed === cells) return;
+    this._placed = cells;
+    if (u.value) u.value.dispose();
+    const d = new Float32Array(n * PLACES * 4), B = fluid.sdf.airway.branches;
+    // which airways end their fluid in a face across them: the steep and the narrow
+    this.faced = new Uint8Array(n);
+    fluid.grid.first.forEach((i0, b) => { const i1 = i0 + fluid.grid.count[b]; if (cells[i0].steep || Math.max(cells[i0].r, cells[i1 - 1].r) <= NARROW) this.faced.fill(1, i0, i1); });
+    this.joints = jointsOf(fluid, this.faced);
+    cells.forEach((c, i) => {
+      const b = B[c.branch], { mm, before, bore } = this.joints[c.branch], a = before < 0 ? c.a : cells[before].a;
+      d.set([...c.c, c.r, ...c.a, a[2], mm, mm + b.length, a[0], a[1], ...b.start, before < 0 ? 0 : cells[before].r + SPARE, ...b.end, bore + SPARE], PLACES * 4 * i);
+    });
+    u.value = new THREE.DataTexture(d, PLACES, n, THREE.RGBAFormat, THREE.FloatType);
+    u.value.minFilter = u.value.magFilter = THREE.NearestFilter; u.value.needsUpdate = true;
+  }
+
+  /** Bring what is drawn after the model, and tell the wall. */
+  _follow(F, dt) {
+    const { cells } = F.grid, n = cells.length, k = 1 - Math.exp(-dt / LAG), dry = Math.exp(-dt / DRIES), T = this.wall.uFluid.value.image.data;
+    let damp = false;
+    for (let i = 0; i < n; i++) {
+      const c = cells[i], v = (this.v[i] += (F.v[i] - this.v[i]) * k);
+      this.f[i] = v / c.full; this.lv[i] = F._level(i, v);
+      this.speed[i] += (F.speed[i] - this.speed[i]) * k;
+      this.trail[i] = Math.max(this.trail[i] * dry, smoothstep(1, 12, v));
+      if (this.trail[i] > 0.02 || v > 0.2) damp = true;
+    }
+    this.damp = damp;
+    for (let i = 0; i < n; i++) {
+      const c = cells[i];
+      this.pool[i] = this.runs(F, i) || (c.steep && this.f[i] < 0.1) ? 0 : smoothstep(Math.min(0.7, 0.25 * c.r), Math.min(1.8, 0.6 * c.r), this.lv[i] - c.level[0]);
+    }
+    this._meet(F);
+    for (let i = 0; i < n; i++) {
+      const c = cells[i], v = this.v[i], f = this.f[i], o = i * TEXELS * 4, wall = Math.min(c.deep, c.r), runs = this.runs(F, i);
+      // where the surface stands: a plane, as its direction and place. Film is given a footing up the wall to run in
+      const foot = Math.min(1, 0.3 * c.r);
+      if (runs || (c.steep && f < 0.1)) {
+        const off = wall - Math.max(foot, F.film(i));
+        T[o] = c.low[0]; T[o + 1] = c.low[1]; T[o + 2] = c.low[2]; T[o + 3] = c.c[0] * c.low[0] + c.c[1] * c.low[1] + c.c[2] * c.low[2] + off;
+      } else {
+        T[o] = 0; T[o + 1] = 1; T[o + 2] = 0; T[o + 3] = -Math.max(this.at[i], foot - (c.c[1] + c.low[1] * wall));
+      }
+      const all = Math.max(v, 1e-6), m = i * 3;
+      T[o + 4] = 1 - Math.exp(-v / c.h / 2.5); T[o + 5] = this.speed[i]; T[o + 6] = this.trail[i]; T[o + 7] = this.pool[i];
+      T[o + 8] = F.v[i] > 0.01 ? clamp(F.mix[m + 1] / F.v[i], 0, 1) : 0; T[o + 9] = F.v[i] > 0.01 ? clamp(F.mix[m + 2] / F.v[i], 0, 1) : 0; T[o + 10] = this.pool[i] * (!this.faced[i] ? 1 : c.steep ? 0 : 1 - smoothstep(0.3, 0.5, f)); // (a face has an edge of its own)
+    }
+    this.wall.uFluid.value.needsUpdate = true;
+  }
+
+  /** As AirwayFluid.runs, for the fluid as drawn. */
+  runs(F, i) {
+    const c = F.grid.cells[i];
+    return c.steep && c.below >= 0 && this.f[i] < 0.5 && this.f[c.below] < 0.9;
+  }
+
+  _any(i0, n) { for (let i = i0; i < i0 + n; i++) if (this.v[i] > 1) return true; return false; }
+
   _branch(F, b) {
-    const { cells, first, count, links } = F.grid, i0 = first[b], n = count[b];
-    let any = false;
-    for (let i = i0; i < i0 + n; i++) if (F.v[i] > 1) { any = true; break; }
-    if (!any) return;
-    // a line across each slice: how far below the axis the surface lies (toward the lower wall), and half its width
-    const line = (i, end) => {
-      const c = cells[i], v = F.v[i], f = v / c.full;
-      let off; // from the axis along c.low, + toward the lower wall
-      if (c.steep || v < 1) off = c.r * (1 - Math.min(2, Math.pow(1.67 * Math.min(1, f), 2 / 3)));
-      else off = (-F.lv[i] - c.c[1]) / c.low[1];
-      off = clamp(off, -c.r, c.r);
-      const pos = [0, 1, 2].map((k) => c.c[k] + c.a[k] * end * 0.5 * c.h + c.low[k] * off);
-      const mix = i * 3, all = Math.max(v, 1e-6);
+    const { cells, first, count } = F.grid, i0 = first[b], n = count[b], i1 = i0 + n - 1, J = this.joints[b];
+    if (this.faced[i0]) { for (let i = i0; i <= i1; i++) this._faces(F, i); return; }
+    // lines across it, at the ends and the middle of each slice. The surface runs on until it meets the roof: over a
+    // slice that is full it is put out of sight above that
+    const E = this.ends[b], h = cells[i0].h;
+    const line = (s, past = 0) => { // s: mm along it; past: mm beyond its end
+      const x = clamp(s / h - 0.5, 0, n - 1), i = i0 + Math.min(Math.floor(x), Math.max(0, n - 2)), j = Math.min(i + 1, i1), t = x - (i - i0), c = cells[i], d = cells[j], mid = (p, q) => p + (q - p) * t;
+      const r = mid(c.r, d.r), { ws, we, own } = this._pull(b, s + past, r);
+      const lv = mid(this.lv[i], this.lv[j]), full = mid(this._full(i), this._full(j));
+      const cx = mid(c.c[0], d.c[0]) + c.a[0] * (s - (x + 0.5) * h), cy = mid(c.c[1], d.c[1]) + c.a[1] * (s - (x + 0.5) * h), cz = mid(c.c[2], d.c[2]) + c.a[2] * (s - (x + 0.5) * h);
+      const off = clamp((-lv - cy) / c.low[1], -r, r) - 0.4 * r * full, end = own < 1 || s < 0.1 || s > n * h - 0.1;
+      const y = own * (cy + c.low[1] * off) - ws * (E.y0 + 0.4 * r * E.full0) - we * (E.y1 + 0.4 * r * E.full1), near = this._ends(b, s, r), k = kinds(F, i), q = kinds(F, j);
       return {
-        i, pos, side: c.side, half: Math.sqrt(Math.max(0, c.r * c.r - off * off)) + 0.25, up: c.low.map((x) => -x),
-        along: (c.k + 0.5 + 0.5 * end) * c.h, speed: F.speed[i], much: clamp(v / HAZE, 0, 1) * (1 - smoothstep(0.97, 1.02, f)),
-        mucus: F.mix[mix + 1] / all, blood: F.mix[mix + 2] / all, deep: Math.max(0, c.r - off), b,
+        i: t < 0.5 ? i : j, pos: [cx + c.low[0] * off * own + c.a[0] * past, y, cz + c.low[2] * off * own + c.a[2] * past], side: c.side, up: c.low.map((u) => -u),
+        half: Math.max(Math.sqrt(Math.max(0, r * r - off * off)), end ? r : 0.8 * r * full) + SPARE, along: J.mm + s + past, speed: mid(this.speed[i], this.speed[j]),
+        much: mid(this.pool[i], this.pool[j]) * near, full: own * full + ws * E.full0 + we * E.full1,
+        mucus: mid(k.mucus, q.mucus), blood: mid(k.blood, q.blood), deep: Math.max(0, mid(Math.min(c.deep, c.r), Math.min(d.deep, d.r)) - off),
       };
     };
-    const lines = [];
-    for (let k = 0; k < n; k++) {
-      const i = i0 + k, c = cells[i];
-      if (c.steep && this._pooled(F, i)) this._disc(F, i, b);
-      if (k === 0) lines.push(line(i, -1));
-      lines.push(line(i, 0));
-      if (k === n - 1) lines.push(line(i, 1));
-    }
-    // at each end of the branch: level with the surface it meets there, or thinning out where that lies much higher
-    // or lower, so that no cut edge hangs in the airway
-    const meet = (L, i, others) => {
-      let gap = 9, y = L.pos[1];
-      for (const j of others) if (F.v[j] > DRYISH) { const g = Math.abs(F.lv[j] - F.lv[i]); if (g < gap) { gap = g; y = -(F.lv[j] + F.lv[i]) / 2; } }
-      L.much *= 1 - smoothstep(0.6, 2, gap);
-      if (gap < 2 && !cells[i].steep) L.pos[1] = clamp(y, L.pos[1] - 1, L.pos[1] + 1);
-    };
-    const i1 = i0 + n - 1, next = (i, end) => cells[i].links.map((l) => links[l]).filter((l) => (end ? l.a : l.b) === i).map((l) => (end ? l.b : l.a));
-    if (F.v[i0] > 1) meet(lines[0], i0, next(i0, false));
-    if (F.v[i1] > 1) meet(lines[lines.length - 1], i1, next(i1, true));
-    for (let k = 1; k < lines.length; k++) {
-      if (lines[k - 1].much <= 0 && lines[k].much <= 0) continue;
-      const m = between(lines[k - 1], lines[k]);
-      this._strip(lines[k - 1], m); this._strip(m, lines[k]);
+    let was = line(0);
+    for (let k = 1; k <= 2 * n; k++) { const L = line((k * h) / 2); this._strip(was, L, J.sisters); was = L; }
+    if (J.after.length) for (const k of [0.5, 1]) { const L = line(n * h, k * J.past); this._strip(was, L, J.sisters); was = L; }
+  }
+
+  /**
+   * Where airways meet, their surfaces meet at one height, and each slopes from there to its own level: so fluid pours
+   * from a full one into the next without a step. Only as far as their pools are joined: where one lies below the lip
+   * of the other, that one's surface thins out at the lip, and the wall's shader shows it running over.
+   */
+  _meet(F) {
+    const { cells, first, count } = F.grid, { lv, at, pool, ends } = this;
+    at.set(lv);
+    for (let b = 0; b < first.length; b++) {
+      const J = this.joints[b], E = ends[b], i0 = first[b], i1 = i0 + count[b] - 1;
+      E.w1 = 0; E.much1 = 1;
+      if (J.before < 0) { E.w0 = 0; E.much0 = 1; }
+      if (J.after.length && (this.v[i1] > 1 || J.after.some((j) => this.v[j] > 1))) {
+        const e = lv[i1], floor = cells[i1].level[0], own = this.faced[i1] ? 0 : pool[i1], r2 = cells[i1].r ** 2;
+        let y = own * r2 * e, sum = own * r2, full = this._full(i1), spill = 0;
+        for (const j of J.after) {
+          const K = ends[cells[j].branch], sill = cells[j].level[0], lies = this.faced[j];
+          const on = own * pool[j] * (lies ? 1 - smoothstep(1, 2.5, Math.abs(lv[j] - e)) : smoothstep(0, 0.8, Math.min(e, lv[j]) - Math.max(floor, sill)));
+          if (!lies) { const w = on * cells[j].r ** 2; y += w * lv[j]; sum += w; E.w1 = Math.max(E.w1, on); full = Math.min(full, this._full(j)); }
+          spill = Math.max(spill, (1 - on) * (1 - smoothstep(-0.5, 0.3, sill - e)));
+          K.w0 = lies ? 0 : on; K.much0 = on + (1 - on) * (1 - smoothstep(-0.3, 0.5, lv[j] - floor));
+        }
+        E.y1 = sum > 0 ? y / sum : e; E.full1 = full; E.much1 = Math.max(E.w1, 1 - spill);
+        for (const j of J.after) { const K = ends[cells[j].branch]; K.y0 = E.y1; K.full0 = full; }
+      } else for (const j of J.after) ends[cells[j].branch].w0 = 0;
+      if (E.w0 > 0 || E.w1 > 0) for (let i = i0; i <= i1; i++) {
+        const { ws, we, own } = this._pull(b, (cells[i].k + 0.5) * cells[i].h, cells[i].r);
+        at[i] = own * lv[i] + ws * E.y0 + we * E.y1;
+      }
     }
   }
 
-  /** A steep slice holds a level pool when it is over half full or rests on a full one. */
-  _pooled(F, i) {
-    const { cells, links } = F.grid, c = cells[i], f = F.v[i] / c.full;
-    if (f < 0.12 || f > 1) return false;
-    // and only where the pool ends: the slice above is not full too
+  /** How far the surface of branch b, s mm along, is drawn to the height where it meets the airway before it (ws) and those after (we). */
+  _pull(b, s, r) {
+    const E = this.ends[b], J = this.joints[b];
+    const ws = E.w0 * (1 - smoothstep(0, Math.max(2, r), s - J.from)), we = E.w1 * (1 - smoothstep(0.6 * r, 1.6 * r, J.length - s)) * (1 - ws);
+    return { ws, we, own: 1 - ws - we };
+  }
+
+  /** And how much of it is left there, where it is not joined to them. */
+  _ends(b, s, r) {
+    const E = this.ends[b], J = this.joints[b];
+    return (1 - (1 - E.much0) * (1 - smoothstep(0, r, s - J.from))) * (1 - (1 - E.much1) * (1 - smoothstep(0, 0.5 * r, J.length - s)));
+  }
+
+  /** 0..1 as slice i fills to the roof. */
+  _full(i) { return smoothstep(0.93, 1, this.f[i]); }
+
+  /** In a steep or narrow airway: a face where a slice that is more than half full meets one that is not. */
+  _faces(F, i) {
+    const { cells, links } = F.grid, c = cells[i], f = this.f[i], bottom = c.steep && c.below < 0;
+    if (f < 0.5 && !(bottom && f > 0.1)) return;
     for (const l of c.links) {
-      const j = links[l].a === i ? links[l].b : links[l].a, d = cells[j].c[1] - c.c[1];
-      if (d < -1 && F.v[j] / cells[j].full > 0.5) return false;
-      if (f <= 0.5 && d > 1 && F.v[j] / cells[j].full > 0.9) return true;
+      const j = links[l].a === i ? links[l].b : links[l].a, d = cells[j];
+      if (this.f[j] >= 0.5 || (f >= 0.5 && j === c.below)) continue; // under fluid too, or where this one empties to
+      if (f < 0.5 && d.c[1] > c.c[1]) continue;
+      const way = links[l].a === i ? 1 : -1; // the air lies further down the branch, or back up it
+      this._face(F, i, way, clamp(f - 0.5 + (d.branch === c.branch ? this.f[j] : 0), -0.45, d.branch === c.branch ? 1 : 0.55), this.faced[j] ? -1 : j);
     }
-    return f > 0.5;
   }
 
-  _vertex(x, y, z, n, along, across, speed, much, mucus, blood, branch, deep) {
-    const { pos: P, nor: N, flow: A, body: B } = this._to, v = this.nv++, v3 = 3 * v, v4 = 4 * v;
-    P[v3] = x; P[v3 + 1] = y; P[v3 + 2] = z; N[v3] = n[0]; N[v3 + 1] = n[1]; N[v3 + 2] = n[2];
+  /** The face itself: at slices from the middle of slice i toward the air (way). pool: a slice beyond it that may hold a pool, or -1. */
+  _face(F, i, way, at, pool = -1) {
+    const c = F.grid.cells[i], { a, side, low, r } = c, tension = 1 - smoothstep(1.5, 3.1, r), t = way * at * c.h;
+    const mx = c.c[0] + a[0] * t, my = c.c[1] + a[1] * t, mz = c.c[2] + a[2] * t, eye = this._eye;
+    // where the mouth lies under the pool next to it, the surface is that pool's
+    const clear = pool < 0 ? 1 : 1 - this.pool[pool] * smoothstep(-0.8, 0, this.at[pool] + my);
+    if (clear < 0.02) return;
+    let round = ROUND;
+    if (eye) { // none that is behind the lens or too small to see, and less fine the further off
+      const x = mx - eye[0], y = my - eye[1], z = mz - eye[2], mm = Math.hypot(x, y, z), f = this._fwd;
+      if (mm > SEEN || (f && x * f[0] + y * f[1] + z * f[2] < -0.3 * mm - r)) return;
+      round = mm < 8 * r ? ROUND : mm < 20 * r ? ROUND / 2 : ROUND / 4;
+    }
+    if (this.nv + RINGS.length * round + 1 > VERTS) return;
+    // the way it faces: up where gravity rules, along the airway where surface tension does, or where the airway lies so
+    // flat that a level face would never reach across it
+    let nx, ny, nz, na = 0;
+    for (let w = 0.12 + tension; na < 0.6 && w < 9; w += 0.1) {
+      nx = way * a[0] * w; ny = way * a[1] * w - (1 - tension); nz = way * a[2] * w;
+      const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+      na = way * (nx * a[0] + ny * a[1] + nz * a[2]);
+    }
+    const climb = (0.10 + 0.25 * tension) * r;
+    const ns = nx * side[0] + ny * side[1] + nz * side[2], nw = nx * low[0] + ny * low[1] + nz * low[2];
+    const ix = this.geometry.index.array, { mucus, blood } = kinds(F, i), speed = this.speed[i], step = ROUND / round;
+    const middle = this._vertex(mx, my, mz, nx, ny, nz, 0, 2, speed, clear, mucus, blood, i, 2 * r);
+    let was = -1;
+    for (const s of RINGS) {
+      const v0 = this.nv, up = climb * s ** 4, lean = (4 * climb * s ** 3 * na) / r, R = 1 + 0.12 * s ** 8;
+      for (let k = 0; k < round; k++) {
+        const cos = COS[k * step], sin = COS[(k * step + 0.75 * ROUND) % ROUND], u = cos * r * s, w = sin * r * s;
+        const z = way * (clamp(-(u * ns + w * nw) / na, -1.6 * r, 1.6 * r) + up);
+        // the edge turns up along the wall, which hides the last of it
+        const px = nx - (side[0] * cos + low[0] * sin) * lean, py = ny - (side[1] * cos + low[1] * sin) * lean, pz = nz - (side[2] * cos + low[2] * sin) * lean, l = Math.hypot(px, py, pz);
+        this._vertex(mx + a[0] * z + (side[0] * u + low[0] * w) * R, my + a[1] * z + (side[1] * u + low[1] * w) * R, mz + a[2] * z + (side[2] * u + low[2] * w) * R,
+          px / l, py / l, pz / l, 0, 2 + s, speed, clear, mucus, blood, i, 2 * r);
+      }
+      for (let k = 0; k < round; k++) {
+        const next = (k + 1) % round, p = v0 + k, q = v0 + next;
+        if (was < 0) { ix[this.ni++] = middle; ix[this.ni++] = p; ix[this.ni++] = q; continue; }
+        ix[this.ni++] = was + k; ix[this.ni++] = p; ix[this.ni++] = was + next; ix[this.ni++] = was + next; ix[this.ni++] = p; ix[this.ni++] = q;
+      }
+      was = v0;
+    }
+  }
+
+  _vertex(x, y, z, nx, ny, nz, along, across, speed, much, mucus, blood, slice, deep, planes = null) {
+    const { pos: P, nor: N, flow: A, body: B, ends: E } = this._to, v = this.nv++, v3 = 3 * v, v4 = 4 * v;
+    P[v3] = x; P[v3 + 1] = y; P[v3 + 2] = z; N[v3] = nx; N[v3 + 1] = ny; N[v3 + 2] = nz;
     A[v4] = along; A[v4 + 1] = across; A[v4 + 2] = speed; A[v4 + 3] = much;
-    B[v4] = mucus; B[v4 + 1] = blood; B[v4 + 2] = branch; B[v4 + 3] = deep;
+    B[v4] = mucus; B[v4 + 1] = blood; B[v4 + 2] = slice; B[v4 + 3] = deep;
+    for (let k = 0; k < 3; k++) { const q = planes && planes[k]; E[v3 + k] = q ? q[0] * x + q[1] * y + q[2] * z - q[3] : 99; }
     return v;
   }
 
-  _strip(A, B) {
-    if (this.nv + 2 * ACROSS > VERTS) return;
+  _strip(A, B, planes) {
+    if (Math.max(A.much, B.much) <= 0 || Math.min(A.full, B.full) > 0.99 || this.nv + 2 * ACROSS > VERTS) return;
     const ix = this.geometry.index.array, v0 = this.nv;
     for (let e = 0, L = A; e < 2; e++, L = B) for (let k = 0; k < ACROSS; k++) {
       const x = (2 * k) / (ACROSS - 1) - 1, w = x * L.half;
-      this._vertex(L.pos[0] + L.side[0] * w, L.pos[1] + L.side[1] * w, L.pos[2] + L.side[2] * w, L.up, L.along, x, L.speed, L.much, L.mucus, L.blood, L.b, L.deep);
+      this._vertex(L.pos[0] + L.side[0] * w, L.pos[1] + L.side[1] * w, L.pos[2] + L.side[2] * w, L.up[0], L.up[1], L.up[2], L.along, x, L.speed, L.much, L.mucus, L.blood, L.i, L.deep, planes);
     }
     for (let k = 0; k < ACROSS - 1; k++) {
       const a = v0 + k, b = a + ACROSS;
       ix[this.ni++] = a; ix[this.ni++] = b; ix[this.ni++] = a + 1; ix[this.ni++] = a + 1; ix[this.ni++] = b; ix[this.ni++] = b + 1;
     }
   }
-
-  /** The level surface of a pool in a steep airway: an ellipse, out to the wall. */
-  _disc(F, i, b) {
-    const N = 18;
-    if (this.nv + 2 * N + 1 > VERTS) return;
-    const c = F.grid.cells[i], y = -F.lv[i], t = clamp((y - c.c[1]) / c.a[1], -0.6 * c.h, 0.6 * c.h);
-    const mid = c.c.map((x, k) => x + c.a[k] * t), long = [c.a[1] * c.side[2], 0, -c.a[1] * c.side[0]]; // level, square to side
-    const l = Math.hypot(long[0], long[2]) || 1, reach = (c.r / Math.abs(c.a[1]) + 0.25) / l, w = c.r + 0.25, up = [0, -1, 0];
-    const all = Math.max(F.v[i], 1e-6), mucus = F.mix[i * 3 + 1] / all, blood = F.mix[i * 3 + 2] / all;
-    const ix = this.geometry.index.array, m = this._vertex(mid[0], mid[1], mid[2], up, 0, 0, 0, 1, mucus, blood, b, c.r), v0 = this.nv;
-    for (const s of [0.6, 1]) for (let k = 0; k < N; k++) {
-      const an = (2 * Math.PI * k) / N, x = Math.cos(an) * w * s, z = Math.sin(an) * reach * s;
-      this._vertex(mid[0] + c.side[0] * x + long[0] * z, mid[1] + c.side[1] * x, mid[2] + c.side[2] * x + long[2] * z, up, Math.sin(an) * c.r * s, s, 0, 1, mucus, blood, b, c.r);
-    }
-    for (let k = 0; k < N; k++) {
-      const a = v0 + k, a2 = v0 + ((k + 1) % N);
-      ix[this.ni++] = m; ix[this.ni++] = a; ix[this.ni++] = a2;
-      ix[this.ni++] = a; ix[this.ni++] = a + N; ix[this.ni++] = a2; ix[this.ni++] = a2; ix[this.ni++] = a + N; ix[this.ni++] = a2 + N;
-    }
-  }
 }
 
-const DRYISH = 5; // mm3
-const SEEN = 75;  // mm: the light does not reach much further
-function within({ cells, first, count }, b, p) {
-  const c = cells[first[b] + (count[b] >> 1)];
-  return Math.hypot(c.c[0] - p[0], c.c[1] - p[1], c.c[2] - p[2]) < SEEN + (count[b] * c.h) / 2;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** The shares of mucus and blood in slice i. */
+function kinds(F, i) { const all = Math.max(F.v[i], 1e-6); return { mucus: F.mix[i * 3 + 1] / all, blood: F.mix[i * 3 + 2] / all }; }
+/** Whether the lens at p, looking along f, can see anything of branch b. */
+function within({ cells, first, count }, b, p, f) {
+  const c = cells[first[b] + (count[b] >> 1)], half = (count[b] * c.h) / 2 + c.r;
+  const x = c.c[0] - p[0], y = c.c[1] - p[1], z = c.c[2] - p[2];
+  return Math.hypot(x, y, z) < SEEN + half && (!f || x * f[0] + y * f[1] + z * f[2] > -half);
 }
-/** The line half-way between two. */
-function between(A, B) {
-  const m = {};
-  for (const k of ['half', 'along', 'speed', 'much', 'mucus', 'blood', 'deep']) m[k] = (A[k] + B[k]) / 2;
-  m.b = A.b; m.side = A.side; m.up = A.up;
-  m.pos = [0, 1, 2].map((k) => (A.pos[k] + B.pos[k]) / 2);
-  return m;
+/**
+ * For each branch: how far from the top of the trachea it starts (mm); the last slice of the airway before it and the
+ * first of those after it; how far along its own axis that airway's bore reaches (from); its own bore at its end, and how
+ * far its surface goes on past that (past); and the planes between it and its sisters (a unit vector into it and a
+ * distance), but for those whose fluid ends in a face.
+ */
+function jointsOf({ grid, sdf }, faced) {
+  const { cells, links, first, count } = grid, B = sdf.airway.branches, mm = arcStarts(sdf);
+  const after = (j) => cells[j].links.map((l) => links[l]).filter((l) => l.a === j && cells[l.b].branch !== cells[j].branch).map((l) => l.b);
+  return B.map((b, i) => {
+    const flat = Math.max(0.4, Math.hypot(b.dir[0], b.dir[2])); // (the surface is level: it goes less far along a slanting axis)
+    const i0 = first[i], i1 = i0 + count[i] - 1, up = cells[i0].links.map((l) => links[l]).find((l) => l.b === i0), before = up ? up.a : -1;
+    const sisters = before < 0 ? [] : after(before).filter((j) => j !== i0 && !faced[j]).map((j) => {
+      const m = b.dir.map((x, k) => x - cells[j].a[k]), l = Math.hypot(...m) || 1, u = m.map((x) => x / l);
+      return [...u, dot(u, b.start)];
+    });
+    return { mm: mm[i], length: b.length, before, after: after(i1), from: before < 0 ? 0 : (cells[before].r + SPARE) / flat, bore: cells[i1].r, past: (cells[i1].r + SPARE) / flat, sisters: sisters.slice(0, 3) };
+  });
+}
+/** How far from the top of the trachea each branch starts, mm (as mesh.js counts it). */
+function arcStarts(sdf) {
+  const B = sdf.airway.branches, at = [];
+  B.forEach((b, i) => { const p = sdf.parentIdx[i]; at[i] = p < 0 ? 0 : at[p] + B[p].length; });
+  return at;
 }

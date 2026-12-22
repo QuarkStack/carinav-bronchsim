@@ -12,8 +12,13 @@
 // the material). With opts.split, a triangle that spans two branches gets its own copies of the vertices, all placed
 // on one branch, because a pattern stretched between two branches' coordinates came out as jagged black lines.
 // The copies share position and normal, so the surface looks the same; without split the mesh stays closed.
+//
+// Each vertex also carries the slices of the airways it lies in (slices.js), so that the material can draw the fluid
+// lying there: its place along its own branch and along the next two, and how much of each it shows, equal shares on
+// the boundary, so that a stream runs on over it without a break.
 
-import { smoothstep } from '../math.js';
+import { clamp, smoothstep } from '../math.js';
+import { slicesAlong } from './slices.js';
 
 const BLOCK = 8; // cells per block side
 // how strongly the cartilage shows through: rings in the trachea, plates that fade out toward the segments
@@ -73,7 +78,7 @@ export function buildAirwayMesh(sdf, opts = {}) {
 
   // 3. one vertex per straddling cell
   const pos = [];
-  const edge = [], web = [], margin = [], owner = []; // per vertex, see AirwaySDF.surface (web: across, up, share)
+  const edge = [], web = [], margin = [], next = [], margin2 = [], next2 = [], owner = []; // per vertex, see AirwaySDF.surface (web: across, up, share)
   const surf = {};
   const cells = []; // per vertex: its cell
   const vIndex = new Map();
@@ -102,7 +107,7 @@ export function buildAirwayMesh(sdf, opts = {}) {
     sdf.surface(p, surf);
     if (surf.edge < 2 * h && onEdge(ci, cj, ck)) sdf.surface(p, surf);
     pos.push(p[0], p[1], p[2]); cells.push(ci, cj, ck);
-    edge.push(surf.edge); web.push(surf.across, surf.up, webShare(surf)); margin.push(surf.margin); owner.push(surf.index);
+    edge.push(surf.edge); web.push(surf.across, surf.up, webShare(surf)); margin.push(surf.margin); next.push(surf.next); margin2.push(surf.margin2); next2.push(surf.next2); owner.push(surf.index);
     vIndex.set(key, idx);
     return idx;
   }
@@ -241,7 +246,12 @@ export function buildAirwayMesh(sdf, opts = {}) {
     aAround: new Float32Array(nd * 4), // along the branch (mm from the top of the trachea), direction from its axis (posterior, side), its radius
     aWall: new Float32Array(nd * 4),   // cartilage 0..1, folds 0..1, 1 where there is a posterior membrane, mm to the next branch
     aCarina: new Float32Array(nd * 3), // place on the nearest carina's web, across and up (AirwaySDF.surface), and its share 0..1
+    aSlice: new Float32Array(nd * 4),  // slice on its own branch and on the next two (3.5: between the middles of 3 and 4; -1: none), and the shares of
+                                       // those two in one number: thousandths of the first before the point, the second after it
+    aSeam: new Float32Array(nd),       // 0 well inside its branch, 1 on the boundary with the next, or past it
   };
+  const { first, count } = slicesAlong(airway.branches);
+  const sliceAt = (i, arc) => first[i] + clamp((arc / airway.branches[i].length) * count[i] - 0.5, 0, count[i] - 1);
   // arc length from the top of the trachea to the start of each branch
   const arc0 = new Map();
   for (const b of airway.branches) arc0.set(b.id, b.parent ? arc0.get(b.parent) + airway.byId[b.parent].length : 0);
@@ -251,11 +261,20 @@ export function buildAirwayMesh(sdf, opts = {}) {
     for (let k = 0; k < 3; k++) { out.position[q * 3 + k] = p[k] = position[v * 3 + k]; out.normal[q * 3 + k] = normal[v * 3 + k]; }
     out.aTis[q] = aTis[v]; out.aBranch[q] = i;
     for (let k = 0; k < 3; k++) out.aCarina[q * 3 + k] = web[v * 3 + k];
-    if (i < 0) { out.aAround.set([0, 1, 0, 8], q * 4); out.aWall.set([0, 0, 0, 9], q * 4); continue; }
+    if (i < 0) { out.aAround.set([0, 1, 0, 8], q * 4); out.aWall.set([0, 0, 0, 9], q * 4); out.aSlice[q * 4] = -1; continue; }
     const b = airway.branches[i];
     sdf.around(i, p, at);
     out.aAround.set([arc0.get(b.id) + at.arc, at.c, at.s, b.r0], q * 4);
     out.aWall.set([RINGS[b.level] || 0, FOLDS[b.level] || 0.4, sdf.flat[i], margin[v]], q * 4);
+    const o = owner[v], S = [sliceAt(o, sdf.around(o, p, at).arc), 0, 0], share = [0, 0];
+    [[next[v], margin[v]], [next2[v], margin2[v]]].forEach(([j, mm], k) => {
+      if (j < 0) return;
+      share[k] = 1 - smoothstep(0, clamp(0.6 * Math.min(airway.branches[o].r0, airway.branches[j].r0), 0.8, 2.5), mm);
+      if (share[k] > 0) S[k + 1] = sliceAt(j, sdf.around(j, p, at).arc);
+    });
+    out.aSeam[q] = o === i ? share[0] : 1;
+    const all = 1 + share[0] + share[1];
+    out.aSlice.set([...S, Math.floor((1000 * share[0]) / all) + Math.min(0.999, share[1] / all)], q * 4);
   }
   out.index = nd > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
   out.stats = { blocks: blocks.length, vertices: nv, copies: nd - nv, triangles: idx.length / 3, missingQuads: missing, ms: Date.now() - t0, cell: h };
@@ -273,7 +292,7 @@ function webShare(s) {
 }
 
 /** The mesh's typed arrays (for handing them over from the worker). */
-export const meshArrays = (m) => [m.position, m.normal, m.index, m.aBranch, m.aTis, m.aAround, m.aWall, m.aCarina];
+export const meshArrays = (m) => [m.position, m.normal, m.index, m.aBranch, m.aTis, m.aAround, m.aWall, m.aCarina, m.aSlice, m.aSeam];
 
 /** Edge topology check: boundary edges (used once) and non-manifold edges (used more than twice). */
 export function meshTopology(index) {

@@ -141,10 +141,9 @@ test('a mix of saline, mucus and blood keeps its shares as it runs and as it is 
 
 test('two slices exactly level with each other pass nothing on, and stay numbers', () => {
   // equal floors and equal surfaces gave 0/0, which spread to the lens and blacked out the view (22/12/2026)
-  const flat = grid.links.filter((l) => grid.cells[l.a].level[0] === grid.cells[l.b].level[0]);
-  assert.ok(flat.length > 0, 'there are such neighbours');
-  for (const { a, b } of flat) {
+  for (const { a, b } of grid.links.filter((l, i) => i % 7 === 0)) {
     const f = fresh();
+    f.floor[a] = f.floor[b] = Math.min(f.floor[a], f.floor[b]);
     f.add(a, 0.02); f.add(b, 0.02);
     f.lv[a] = f.lv[b] = Math.max(f.lv[a], f.lv[b]);
     f.step(DT);
@@ -164,13 +163,13 @@ test('the debug panel can change the fluid during a run, and the replay repeats 
   assert.ok(still.total().distal > 0.5); assert.equal(slow.total().distal, 0);
   const f = fresh(), was = f.stores.map((s) => s.share); f.tune({ returnMean: FLUID_TUNING.returnMean + 0.1 });
   f.stores.forEach((s, i) => near(s.share, was[i] + 0.1, 1e-9, 'share'));
-  f.tune({ speedMmS: NaN, nonsense: 4 }); assert.equal(f.set.speedMmS, FLUID_TUNING.speedMmS);
+  f.tune({ runMmS: NaN, nonsense: 4 }); assert.equal(f.set.runMmS, FLUID_TUNING.runMmS);
   const c = care(); c.tune({ suctionMlS: 3 }); assert.equal(c.drawMlS, 3); assert.equal(care().drawMlS, CARE.suctionMlS.value.standard);
 
   const drive = (change) => {
     const d = new ReachDrill({ airway, sdf, scopes, scoring, seed: 'tune', autoFinish: false, overrides: { fluid: { wedgedMlS: 4 } } });
     for (let k = 0; k < 600; k++) {
-      if (change && k === 300) d.tuneFluid({ speedMmS: 60 });
+      if (change && k === 300) d.tuneFluid({ runMmS: 60 });
       d.tick({ advance: 0.6, roll: 0, lever: 0.1, buttons: k < 120 ? 2048 : 0 });
     }
     d.finish();
@@ -179,7 +178,7 @@ test('the debug panel can change the fluid during a run, and the replay repeats 
   const a = drive(true), b = drive(false), again = rerunReplay(a.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring });
   assert.ok(a.care.count.salineMl > 2);
   assert.equal(a.care.fluid.set.wedgedMlS, 4);
-  assert.deepEqual(again.header.fluidChanges, [[300, { speedMmS: 60 }]]);
+  assert.deepEqual(again.header.fluidChanges, [[300, { runMmS: 60 }]]);
   assert.deepEqual([...again.drill.care.fluid.v], [...a.care.fluid.v], 'the same fluid');
   assert.notDeepEqual([...b.care.fluid.v], [...a.care.fluid.v], 'and not the same without the change');
   assert.deepEqual(a.rod.tipPos(), b.rod.tipPos(), 'the scope went the same way');

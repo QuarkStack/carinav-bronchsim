@@ -1,0 +1,141 @@
+// Bubbles in the fluid lying in the airways (23/12/2026), for the look of it only: they move neither the fluid nor the
+// scope. They come from the air a flush carries in with it, from suction that takes air along with the fluid, and from
+// a stream that falls into a pool. They ride the stream over the carina and on down, gather along the edge of a pool
+// (surface tension draws them up to the wall), run to the channel under suction, and burst after a few seconds.
+//
+// A bubble's place is its branch, how far along it lies and how far to the side; where that is in space follows from
+// the fluid's surface there. They have random numbers of their own, so a replay shows the same bubbles and everything
+// else that is left to chance in a run stays as it was.
+
+import { clamp, smoothstep } from '../math.js';
+
+export const MOST = 48;
+const PER_ML = 3.5;     // that come with each mL flushed
+const LIFE_S = 6;       // on average
+const SLURP_S = 9;      // a second, as suction takes air and fluid together
+const FALL_S = 4;       // a second, where a stream runs into a pool
+const RIDE = 1.5;       // the surface runs this much faster than the stream does on average
+const THIN = 1.5;       // mm3 in a slice: less will not carry a bubble
+
+export class Bubbles {
+  /** fluid: AirwayFluid; rand: this run's own generator for them, 0..1 */
+  constructor(fluid, rand) {
+    this.fluid = fluid; this.rand = rand;
+    this.list = [];    // { b, s, x, r, v, life, y, pos }: branch, mm along it, -1..1 across, radius, mm/s, s left, height, place
+    this._owed = 0; this._n = 0;
+  }
+
+  /** Air that came in with ml of saline landing in slice i. */
+  air(ml, i) {
+    if (i < 0) return;
+    this._owed += PER_ML * ml;
+    for (; this._owed >= 1; this._owed--) this._make(i, 4);
+  }
+
+  /** A new one in slice i, within `about` mm of its middle. */
+  _make(i, about, life = LIFE_S) {
+    const { cells } = this.fluid.grid, c = cells[i], R = this.rand;
+    if (this.list.length >= MOST) return;
+    const u = R(), r = Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
+    this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0] });
+  }
+
+  /** port: the channel's mouth, in slice `slice`; pull: 0..1, how hard it draws fluid; slurps: it takes air as well. */
+  step(dt, { port = null, slice = -1, pull = 0, slurps = false } = {}) {
+    const F = this.fluid;
+    if (!F.wet) { this.list.length = 0; this._owed = 0; return; }
+    if (slurps && this.rand() < SLURP_S * pull * dt) this._make(slice, 4, 1.5);
+    if (this._n++ % 12 === 0) this._falls(12 * dt);
+    for (let k = this.list.length - 1; k >= 0; k--) if (!this._move(this.list[k], dt, port, pull)) { this.list[k] = this.list[this.list.length - 1]; this.list.pop(); }
+    if (this._n % 4 === 0) this._part();
+  }
+
+  /** Where a stream runs down into a pool it takes air in with it. */
+  _falls(dt) {
+    const F = this.fluid, { cells } = F.grid;
+    for (const c of cells) {
+      const j = c.below, i = c.i;
+      if (j < 0 || F.v[i] < 6 || F.speed[i] < 12 || F.fill(i) > 0.25) continue;
+      if (F.lv[j] - F.floor[j] < 1.5 || F.lv[i] - F.lv[j] < 0.6) continue;
+      if (this.rand() < FALL_S * Math.min(1, F.speed[i] / 40) * dt) this._make(j, 2, 3);
+    }
+  }
+
+  /** One bubble, one tick on. False when it is gone. */
+  _move(q, dt, port, pull) {
+    const F = this.fluid, { cells, first, count, links } = F.grid;
+    q.life -= dt;
+    if (q.life <= 0) return false;
+    let i0 = first[q.b], n = count[q.b], h = cells[i0].h, i = i0 + clamp(Math.floor(q.s / h), 0, n - 1);
+    const still = F.v[i] < THIN, full = F.fill(i) > 0.97;
+    if (still) q.life -= 4 * dt; // left on the wall it soon goes
+    if (full) q.life -= 2 * dt;
+    const c = cells[i];
+    q.v += ((still ? 0 : full ? -25 * Math.sign(c.fall || 1) : RIDE * F.speed[i]) - q.v) * Math.min(1, dt / 0.1);
+    q.s += q.v * dt;
+    // on into the next airway that carries fluid, or back into the one before
+    if (q.s > n * h) {
+      let best = -1, most = THIN;
+      for (const l of cells[i0 + n - 1].links) { const L = links[l]; if (L.a !== i0 + n - 1) continue; const w = F.v[L.b] * (1 + Math.max(0, F.speed[L.b])) * (0.5 + this.rand()); if (w > most) { most = w; best = L.b; } }
+      if (best < 0) q.s = n * h;
+      else { q.s -= n * h; q.b = cells[best].branch; q.x *= 0.7; }
+    } else if (q.s < 0) {
+      const up = cells[i0].links.map((l) => links[l]).find((L) => L.b === i0);
+      if (!up || F.v[up.a] < THIN) q.s = 0;
+      else { const p = cells[up.a]; q.b = p.branch; q.s += (p.k + 1) * p.h; }
+    }
+    this._place(q, dt);
+    // to the edge of a pool, the sooner the nearer to it and the stiller it lies
+    if (q.pool) q.x += Math.sign(q.x || 1) * (0.15 + 0.5 * q.x * q.x) * (1 - Math.min(1, Math.abs(q.v) / 60)) * dt * Math.min(1, 4 / q.half);
+    q.x = clamp(q.x, -q.reach, q.reach);
+    // drawn to the channel
+    if (port && pull > 0.05) {
+      const d = [0, 1, 2].map((k) => port[k] - q.pos[k]), mm = Math.hypot(...d);
+      if (mm < 1.3 + q.r) return false;
+      if (mm < 7) {
+        const cc = cells[first[q.b]], v = (pull * 160) / (1 + mm * mm * 0.5) * dt;
+        q.s += (v * (d[0] * cc.a[0] + d[1] * cc.a[1] + d[2] * cc.a[2])) / mm;
+        q.x += (v * (d[0] * cc.side[0] + d[1] * cc.side[1] + d[2] * cc.side[2])) / mm / q.half;
+      }
+    }
+    return true;
+  }
+
+  /** Where it lies in space: on the surface of a pool, or on the film that runs down the wall. */
+  _place(q, dt) {
+    const F = this.fluid, { cells, first, count } = F.grid, i0 = first[q.b], n = count[q.b], h = cells[i0].h;
+    const t = clamp(q.s / h, 0, n), i = i0 + Math.min(n - 1, Math.floor(t)), c = cells[i], z = q.s - (c.k + 0.5) * h;
+    const deep = Math.min(c.deep, c.r), P = [0, 1, 2].map((k) => c.c[k] + c.a[k] * z);
+    // the surface between the middles of two slices
+    const j = i + (z < 0 ? -1 : 1), d = j >= i0 && j < i0 + n ? cells[j] : null;
+    let e = F.lv[i];
+    if (d && F.v[j] > THIN) e += (F.lv[j] - e) * Math.abs(z / h);
+    const runs = F.runs(i) || F.lv[i] - F.floor[i] < 0.6 || F.v[i] < THIN;
+    let off = runs ? deep - Math.min(0.6, F.film(i)) - 0.4 * q.r : clamp((-e - P[1]) / (c.low[1] || 1), -c.r, deep) + 0.25 * q.r;
+    if (!runs && F.fill(i) > 0.97) off = -(c.r - q.r) * 0.85; // flooded: it lies against the roof
+    q.y = q.y === null ? off : q.y + (off - q.y) * Math.min(1, dt / 0.06);
+    q.pool = !runs;
+    const flat = deep < 0.94 * c.r; // the trachea's back wall
+    q.half = Math.max(0.5, Math.sqrt(Math.max(0.25, c.r * c.r - q.y * q.y)));
+    q.reach = runs && !flat ? 0.75 : Math.max(0, 1 - (0.7 * q.r) / q.half);
+    let side = q.x * q.half, down = q.y;
+    if (runs && !flat) { const w = 0.6 * q.x; side = c.r * Math.sin(w); down = q.y * Math.cos(w); }
+    for (let k = 0; k < 3; k++) q.pos[k] = P[k] + c.side[k] * side + c.low[k] * down;
+  }
+
+  /** No two in the same place: they lie side by side, as a froth. */
+  _part() {
+    const L = this.list;
+    for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+      const p = L[a], q = L[b];
+      if (p.b !== q.b) continue;
+      const ds = q.s - p.s, dx = (q.x - p.x) * 0.5 * (p.half + q.half) || 0, mm = Math.hypot(ds, dx), gap = p.r + q.r;
+      if (!(mm < gap) || mm < 1e-6) continue;
+      const k = (0.3 * (gap - mm)) / mm;
+      p.s -= k * ds; q.s += k * ds; p.x -= (k * dx) / p.half; q.x += (k * dx) / q.half;
+    }
+  }
+}
+
+/** How plain a bubble is (0..1): it swells up as it comes and is gone in a moment when it bursts. */
+export const plain = (q) => smoothstep(0, 0.05, q.life);

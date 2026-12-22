@@ -81,7 +81,7 @@ const PHYSICS = [
 // Fluid sliders: [key, label, min, max, step, what it does]
 const FLUID_SLIDERS = [
   ['suctionMlS', 'Suction (mL/s)', 1, 20, 0.5, 'How fast the channel draws fluid while it is in the pool.'],
-  ['speedMmS', 'How fast fluid runs (mm/s)', 20, 600, 10,
+  ['runMmS', 'How fast fluid runs (mm/s)', 20, 600, 5,
     'Speed of a stream 2 mm deep running straight down; it slows on gentler slopes and when shallow. Lower it if a flush '
     + 'reaches the dependent segments too soon, or for thicker fluid.'],
   ['distalMlS', 'Lost to small airways (mL/s each)', 0, 0.2, 0.005,
@@ -382,7 +382,7 @@ export class DebugPanel {
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running away in the throat, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
-    for (const [k, name] of [['speedMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged']]) add(name, FLUID[k]);
+    for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged']]) add(name, FLUID[k]);
     est.append(ul);
   }
 
