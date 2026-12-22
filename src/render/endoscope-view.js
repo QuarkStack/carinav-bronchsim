@@ -273,6 +273,7 @@ export class EndoscopeView {
     this.markers = new Map(); // `${key}|${level}` -> { group, level }
     this.markerT = 0;
     this.water = new WaterSurface(this.material); // the fluid lying in the airways
+    this.ran = null; // the run's own time (s) as far as the fluid has been drawn
     this.froth = new BubbleView(this.material);
     this.scene.add(this.water.mesh, this.froth.mesh);
   }
@@ -392,7 +393,7 @@ export class EndoscopeView {
     u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1]);
     u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
-    this.fluid = care.fluid; this.bubbles = care.bubbles;
+    this.care = care;
     // saline
     u.uWater.value.set(care.under, care.murk, care.white, care.tone);
     u.uSwirl.value.set(care.swirl, care.swirlDir[0], care.swirlDir[1], care.swirlN);
@@ -439,7 +440,8 @@ export class EndoscopeView {
     this._ensureTarget(size);
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
-    if (this.fluid) { this.water.update(this.fluid, dt, this.pose.pos, this.pose.fwd); this.froth.update(this.bubbles, this.pose); }
+    const ran = this._ran(dt);
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);
@@ -454,12 +456,24 @@ export class EndoscopeView {
     u.uRadius.value = circle.r;
     u.uExposure.value = this.exposure;
     u.uRed.value = this.red;
-    u.uTime.value += dt || 0;
+    u.uTime.value += ran;
     r.setClearColor(SURROUND, 1);
     r.setViewport(x0 / dpr, y0 / dpr, side / dpr, side / dpr);
     r.render(this.postScene, this.postCam);
     r.setViewport(0, 0, r.domElement.width / dpr, r.domElement.height / dpr);
     r.setClearColor(0x000000, 1);
+  }
+
+  /**
+   * How much of the run's own time (s) has gone by since the last frame, smoothed over a few: none while it is paused,
+   * and twice as much in a replay at twice the speed. What moves in the fluid goes by this.
+   */
+  _ran(dt) {
+    const now = this.care ? this.care.t : 0, behind = now - (this.ran ?? now);
+    if (this.ran === null || behind < 0 || behind > 0.6) { this.ran = now; return 0; }
+    const step = behind * (1 - Math.exp(-(dt || 0) / 0.05));
+    this.ran += step;
+    return step;
   }
 
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */

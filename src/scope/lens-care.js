@@ -119,6 +119,8 @@ export class LensCare {
     if (o.tuning) this.tune(o.tuning);
     this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
     this.over = -99;      // mm the surface there stands over the middle of the lens
+    this.churn = 0;       // 0..1, how hard suction is churning it up round the channel's mouth, and where that is
+    this.port = null;
     this.pool = 0;        // mL round the tip in the mouth and throat, where it soon runs away
     this.flow = 0;        // mL/s of fluid coming up the channel
     this._rate = 0; this._dipped = false; // the same this tick; the channel's mouth is in fluid
@@ -196,6 +198,10 @@ export class LensCare {
     this.sdf.phiGrad(lens.pos, this._g || (this._g = [0, 0, 0]));
     this.slice = this.sdf.lastUpper ? -1 : this.fluid.at(lens.pos);
     this.fluid.scope(this.slice, this.tipR);
+    // the scope moving through it stirs it
+    const p = lens.pos, w = this._was || (this._was = [...p]), mm = Math.hypot(p[0] - w[0], p[1] - w[1], p[2] - w[2]);
+    for (let k = 0; k < 3; k++) w[k] = p[k];
+    if (mm > 0.02 && mm < 5 && this.over > -this.tipR) this.fluid.rouse(this.slice, smoothstep(0.05, 0.5, mm));
   }
 
   /** Saline going in: a tap gives 2 mL, holding it goes on to 5. */
@@ -322,8 +328,13 @@ export class LensCare {
     }
     this.count.suckedMl += got;
     this._rate = got / dt;
-    this.bubbles.step(dt, { port, slice: this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 && !this._dipped });
+    // bubbles come up a little way ahead, where they are seen
+    const ahead = got > 0 && port ? F.at(move(lens.pos, lens.fwd, 5)) : -1;
+    this.bubbles.step(dt, { port, slice: F.fill(ahead) > 0.02 ? ahead : this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 ? (this._dipped ? 0.6 : 1) : 0 });
     this.flow += (this._rate - this.flow) * ease(dt, 0.08);
+    this.port = port;
+    this.churn += ((port ? this.q * Math.min(1, this.flow / (0.4 * this.drawMlS)) : 0) - this.churn) * ease(dt, 0.15);
+    if (this.churn < 0.005) this.churn = 0;
     // the lens: under the jet, and under the surface where it lies
     this._jet += ((this.pushing ? 1 : 0) - this._jet) * ease(dt, this.pushing ? 0.03 : 0.12);
     this.over = this.slice >= 0 && lens ? F.over(this.slice, lens.pos) : -99;

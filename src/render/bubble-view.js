@@ -49,7 +49,7 @@ void main() {
   float fall = uGain * beam / (d2 + uD0 * uD0);
   float a = (0.05 * inside + 0.55 * dark) * vDisc.w;
   vec3 c = vec3(0.60, 0.40, 0.33) * 0.10 * inside + vec3(0.10, 0.025, 0.018) * dark + vec3(1.0, 0.88, 0.80) * 0.42 * line * inside + vec3(1.0, 0.98, 0.96) * 3.2 * hot;
-  gl_FragColor = vec4(c * min(fall, 2.5) * vDisc.w * smoothstep(1.0, 3.0, d), a * smoothstep(1.0, 3.0, d));
+  gl_FragColor = clamp(vec4(c * min(fall, 2.5), a) * vec4(vec3(vDisc.w), 1.0) * smoothstep(1.0, 3.0, d), 0.0, 1e4);
 }`;
 
 export class BubbleView {
@@ -68,11 +68,11 @@ export class BubbleView {
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 2;
   }
 
-  /** pose: { pos, right, up } of the lens. The furthest are drawn first. */
-  update(bubbles, { pos: e, right, up }) {
+  /** pose: { pos, right, up } of the lens; water: the surface they ride on (WaterSurface). The furthest are drawn first. */
+  update(bubbles, { pos: e, right, up }, water = null) {
     const near = [];
     for (const q of bubbles.list) {
-      const v = [q.pos[0] - e[0], q.pos[1] - e[1], q.pos[2] - e[2]], mm = Math.hypot(...v);
+      const v = [q.pos[0] - e[0], q.pos[1] - (water ? water.lifts(q) : 0) - e[1], q.pos[2] - e[2]], mm = Math.hypot(...v);
       if (mm > 0.5 && mm < SEEN) near.push({ q, v, mm });
     }
     this.mesh.visible = near.length > 0;

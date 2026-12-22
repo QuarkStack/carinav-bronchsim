@@ -10,6 +10,10 @@ import { AirwayFluid, slicesOf } from '../src/scope/fluid.js';
 import { LensCare, seedNumber } from '../src/scope/lens-care.js';
 import { MOST } from '../src/scope/bubbles.js';
 import { WaterSurface } from '../src/render/water-surface.js';
+import { BubbleView } from '../src/render/bubble-view.js';
+import { EndoscopeView } from '../src/render/endoscope-view.js';
+import { makeAirwayMaterial } from '../src/render/airway-material.js';
+import { waveAt, TURN } from '../src/render/waves.js';
 
 const DT = 1 / 120;
 const { airway, sdf } = anatomy();
@@ -81,7 +85,7 @@ test('bubbles come with a flush, stay in the airways, repeat with the seed and c
   flush(one, 'TR', 0.6, () => {
     const L = one.bubbles.list; most = Math.max(most, L.length);
     for (const q of L) {
-      assert.ok(q.pos.every(Number.isFinite) && q.r > 0.1 && q.r < 1, JSON.stringify(q));
+      assert.ok(q.pos.every(Number.isFinite) && q.r > 0.04 && q.r <= q.size && q.size < 2.4, JSON.stringify(q));
       assert.ok(sdf.phi(q.pos) < 0.6, `a bubble ${sdf.phi(q.pos).toFixed(1)} mm outside the wall`);
     }
     if (log.length < 480) log.push(L.map((q) => q.pos[0]).join());
@@ -101,7 +105,7 @@ test('bubbles come with a flush, stay in the airways, repeat with the seed and c
 });
 
 test('the picture of the fluid is made of finite numbers, within its room, and empties again', () => {
-  const uniforms = new Proxy({}, { get: (t, k) => (t[k] ||= { value: k === 'uTime' ? 0 : null }) });
+  const { uniforms } = makeAirwayMaterial();
   const f = fresh(), w = new WaterSurface({ uniforms }), finite = (a, n, what) => { for (let i = 0; i < n; i++) assert.ok(Number.isFinite(a[i]), `${what} ${i}: ${a[i]}`); };
   w.update(f, DT); assert.equal(w.mesh.visible, false); assert.equal(uniforms.uWet.value, 0);
   let sheets = 0, faces = 0;
@@ -111,7 +115,7 @@ test('the picture of the fluid is made of finite numbers, within its room, and e
     if (k % 60) return;
     const g = w.geometry.attributes, top = Math.max(...w.geometry.index.array.subarray(0, w.ni));
     assert.ok(w.nv <= g.position.count && top < Math.max(1, w.nv), `${w.nv} points, ${top} used`);
-    finite(g.position.array, 3 * w.nv, 'place'); finite(g.normal.array, 3 * w.nv, 'normal'); finite(g.aFlow.array, 4 * w.nv, 'flow'); finite(g.aBody.array, 4 * w.nv, 'body');
+    finite(g.position.array, 3 * w.nv, 'place'); finite(g.normal.array, 3 * w.nv, 'normal'); finite(g.aFlow.array, 4 * w.nv, 'flow'); finite(g.aBody.array, 4 * w.nv, 'body'); finite(g.aEnds.array, 4 * w.nv, 'ends');
     finite(uniforms.uFluid.value.image.data, uniforms.uFluid.value.image.data.length, 'wall');
     for (let i = 0; i < w.nv; i++) if (g.aFlow.array[4 * i + 1] > 1.5) faces++; else sheets++;
   });
@@ -135,4 +139,74 @@ test('the wall knows which slice of fluid it shows, the same on both sides of ev
     else { copies++; assert.deepEqual([...S], [...m.aSlice.subarray(4 * was, 4 * was + 4)]); }
   }
   assert.ok(copies > 100, `${copies} points on a seam`);
+});
+
+test('the fluid moves fast while it is stirred, slower as it drains, slowly once it lies still, and not at all in a pause', () => {
+  const c = care(), w = new WaterSurface(makeAirwayMaterial()), u = w.wall, lens = lensIn('RMB', 0.4), pace = [];
+  const run = (s, o = {}) => { for (let k = 0; k < s * 60; k++) { for (let n = 0; n < 2; n++) c.update(DT, { lens, gap: 20, ...o }); w.update(c.fluid, 2 * DT, lens.pos, lens.fwd, c); pace.push(w.pace); } return w.pace; };
+  assert.ok(run(1.1, { flush: true }) > 0.85, `${w.pace.toFixed(2)} as 5 mL go in`);
+  const high = Math.max(...w.high);
+  assert.ok(high > 0.5 && high < 2.5, `waves of ${high.toFixed(1)} mm`);
+  assert.ok(run(1) > 0.6, `${w.pace.toFixed(2)} a second after`);
+  const draining = run(4);
+  assert.ok(draining > 0.2 && draining < 0.6, `${draining.toFixed(2)} as it drains`);
+  assert.ok(run(14) < 0.2, `${w.pace.toFixed(2)} once it has settled`);
+  // paused: the same picture, however long it is looked at
+  const as = () => [u.uTime.value, u.uWave.value, w.pace, ...w.v, ...w.stir];
+  const was = as();
+  for (let k = 0; k < 200; k++) w.update(c.fluid, 0, lens.pos, lens.fwd, c);
+  assert.deepEqual(as(), was);
+  // stirred again: up to speed at once
+  assert.ok(run(0.6, { flush: true }) > 0.8, `${w.pace.toFixed(2)} at the next flush`);
+  // (the clock of the waves can start again without a jump)
+  for (const [x, z] of [[3, 8], [-12, 40]]) assert.ok(Math.abs(waveAt(x, z, 0) - waveAt(x, z, TURN)) < 1e-9);
+});
+
+test('the view keeps the time of the run: it stands in a pause and goes at the speed of a replay', () => {
+  const v = new EndoscopeView(null), at = (t) => { v.care = { t }; };
+  at(5); assert.equal(v._ran(1 / 60), 0);
+  let sum = 0;
+  for (let k = 1; k <= 120; k++) { at(5 + k / 60); sum += v._ran(1 / 60); }
+  assert.ok(sum > 1.9 && sum < 2, `${sum.toFixed(2)} s drawn of 2`);
+  for (let k = 0; k < 60; k++) sum += v._ran(1 / 60);
+  assert.ok(Math.abs(sum - 2) < 1e-6, 'and no more once it is paused');
+  let fast = 0; for (let k = 1; k <= 60; k++) { at(7 + k / 15); const d = v._ran(1 / 60); if (k > 30) fast += d; }
+  assert.ok(Math.abs(fast - 2) < 0.05, `${fast.toFixed(2)} s in half a second at four times the speed`);
+  at(0); assert.equal(v._ran(1 / 60), 0, 'a new run starts from nothing');
+});
+
+test('a steep airway that is full holds its fluid no higher than its own mouth', () => {
+  for (const id of ['LB6', 'RB6']) {
+    const b = airway.branches.indexOf(airway.byId[id]), f = fresh(), w = new WaterSurface(makeAirwayMaterial()), n = grid.count[b], i0 = grid.first[b];
+    for (let k = 0; k < n; k++) f.add(i0 + k, (1.02 * grid.cells[i0 + k].full) / 1000);
+    for (let k = 0; k < 30; k++) w.update(f, 1 / 30);
+    const J = w.joints[b], P = w.geometry.attributes.position.array, A = w.geometry.attributes.aFlow.array, B = w.geometry.attributes.aBody.array;
+    let top = -Infinity, points = 0;
+    for (let v = 0; v < w.nv; v++) if (A[4 * v + 1] === 2 && B[4 * v + 2] >= i0 && B[4 * v + 2] < i0 + n) { points++; top = Math.max(top, -P[3 * v + 1]); }
+    assert.ok(points > 0, `${id} has a face`);
+    assert.ok(top <= J.lip + 0.1 && top > J.lip - 2.5, `${id}: its middle stands ${(top - J.lip).toFixed(1)} mm over the lip`);
+    // the lip itself lies clear of the airway before it
+    const p = airway.byId[id], rim = p.start.map((x, k) => x + p.dir[k] * J.mouth);
+    assert.ok(sdf.capsule(sdf.parentIdx[b], rim) > -1.6, `${id}: its mouth is ${sdf.capsule(sdf.parentIdx[b], rim).toFixed(1)} mm from the airway before it`);
+  }
+});
+
+test('suction in a pool stirs it up and brings large bubbles', () => {
+  const c = care(), lens = lensIn('RMB', 0.4), p = lens.pos.slice(); let big = 0, churn = 0, stir = 0;
+  p[1] += 1;
+  for (let k = 0; k < 480; k++) {
+    c.update(DT, { lens: { ...lens, pos: p }, gap: 20, flush: k < 130, suction: k > 200 ? 1 : 0 });
+    if (k > 200) { big = Math.max(big, ...c.bubbles.list.map((q) => q.r), 0); churn = Math.max(churn, c.churn); stir = Math.max(stir, ...c.fluid.stir); }
+  }
+  assert.ok(big > 1, `the largest is ${big.toFixed(1)} mm`);
+  assert.ok(churn > 0.5 && stir > 0.9, `churn ${churn.toFixed(2)}, stir ${stir.toFixed(2)}`);
+});
+
+test('no shader of the airway can put out a point that is not a number', () => {
+  const wall = makeAirwayMaterial(), bodies = { wall, water: new WaterSurface(wall).material, bubbles: new BubbleView(wall).mesh.material };
+  for (const [name, m] of Object.entries(bodies)) {
+    const f = m.fragmentShader.replace(/\/\/.*/g, ''), last = f.slice(f.lastIndexOf('gl_FragColor'));
+    assert.match(last, /clamp\(/, `${name}: its colour is clamped, which turns such a point plain`);
+    for (const [, x] of f.matchAll(/pow\(([^,]*),/g)) assert.match(x, /^(max\(|cl$|nl$)/, `${name}: pow(${x}) of something that may be less than nothing`);
+  }
 });

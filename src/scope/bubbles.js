@@ -1,7 +1,8 @@
 // Bubbles in the fluid lying in the airways (23/12/2026), for the look of it only: they move neither the fluid nor the
 // scope. They come from the air a flush carries in with it, from suction that takes air along with the fluid, and from
 // a stream that falls into a pool. They ride the stream over the carina and on down, gather along the edge of a pool
-// (surface tension draws them up to the wall), run to the channel under suction, and burst after a few seconds.
+// (surface tension draws them up to the wall), and burst after a few seconds. Suction churns the fluid up: larger ones
+// swell up round the channel's mouth, jostle, run in to it and burst within a second or so.
 //
 // A bubble's place is its branch, how far along it lies and how far to the side; where that is in space follows from
 // the fluid's surface there. They have random numbers of their own, so a replay shows the same bubbles and everything
@@ -9,10 +10,11 @@
 
 import { clamp, smoothstep } from '../math.js';
 
-export const MOST = 48;
+export const MOST = 64;
 const PER_ML = 3.5;     // that come with each mL flushed
 const LIFE_S = 6;       // on average
-const SLURP_S = 9;      // a second, as suction takes air and fluid together
+const SLURP_S = 26;     // a second, as suction takes air and fluid together
+const SWELLS_S = 0.22;  // how long one takes to swell up to its size
 const FALL_S = 4;       // a second, where a stream runs into a pool
 const RIDE = 1.5;       // the surface runs this much faster than the stream does on average
 const THIN = 1.5;       // mm3 in a slice: less will not carry a bubble
@@ -33,18 +35,18 @@ export class Bubbles {
   }
 
   /** A new one in slice i, within `about` mm of its middle. */
-  _make(i, about, life = LIFE_S) {
+  _make(i, about, life = LIFE_S, froth = false) {
     const { cells } = this.fluid.grid, c = cells[i], R = this.rand;
     if (this.list.length >= MOST) return;
-    const u = R(), r = Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
-    this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0] });
+    const u = R(), size = froth ? Math.min(0.3 + 2.0 * u * u, 0.42 * c.r) : Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
+    this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r: froth ? 0.3 * size : size, size, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0], turn: 6.283 * R() });
   }
 
-  /** port: the channel's mouth, in slice `slice`; pull: 0..1, how hard it draws fluid; slurps: it takes air as well. */
-  step(dt, { port = null, slice = -1, pull = 0, slurps = false } = {}) {
+  /** port: the channel's mouth; slice: where the froth it makes comes up; pull: 0..1, how hard it draws fluid; slurps: 0..1, how much air it takes as well. */
+  step(dt, { port = null, slice = -1, pull = 0, slurps = 0 } = {}) {
     const F = this.fluid;
     if (!F.wet) { this.list.length = 0; this._owed = 0; return; }
-    if (slurps && this.rand() < SLURP_S * pull * dt) this._make(slice, 4, 1.5);
+    if (slurps > 0 && slice >= 0 && this.rand() < SLURP_S * slurps * pull * dt) this._make(slice, 5, 0.8, true);
     if (this._n++ % 12 === 0) this._falls(12 * dt);
     for (let k = this.list.length - 1; k >= 0; k--) if (!this._move(this.list[k], dt, port, pull)) { this.list[k] = this.list[this.list.length - 1]; this.list.pop(); }
     if (this._n % 4 === 0) this._part();
@@ -73,6 +75,10 @@ export class Bubbles {
     const c = cells[i];
     q.v += ((still ? 0 : full ? -25 * Math.sign(c.fall || 1) : RIDE * F.speed[i]) - q.v) * Math.min(1, dt / 0.1);
     q.s += q.v * dt;
+    if (q.r < q.size) q.r = Math.min(q.size, q.r + (q.size * dt) / SWELLS_S);
+    // jostled where the fluid is stirred up
+    const stir = F.stir[i];
+    if (stir > 0.05 && !still) { q.turn += (7 + 5 * stir) * dt; q.s += 14 * stir * Math.sin(q.turn) * dt; q.x += (9 * stir * Math.cos(1.3 * q.turn + q.size * 9) * dt) / (q.half || c.r); }
     // on into the next airway that carries fluid, or back into the one before
     if (q.s > n * h) {
       let best = -1, most = THIN;

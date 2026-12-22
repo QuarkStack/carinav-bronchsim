@@ -25,8 +25,13 @@
 // and beads in the film), 0 colour only, no relief (graphics settings). UPPER leaves the upper airway's look out of
 // the shader when the airway drawn has none. Nothing inside a branch may take a gradient (fwidth, dFdx, or texture()
 // with its automatic level): Direct3D would then work out both sides of the branch for every point.
+//
+// Nothing may divide nothing by nothing, or take a power or a root of less than nothing: an NVIDIA card makes that
+// 'not a number', which came out as black dots and lines round the fluid on one computer and not on another
+// (23/12/2026). As a last guard main() clamps what it puts out, which turns such a point into a plain dark one.
 
 import * as THREE from '../../vendor/three.module.js';
+import { WAVES } from './waves.js';
 
 /**
  * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
@@ -44,6 +49,7 @@ vec4 fisheye(vec3 v) {
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${WAVES}
 uniform vec3 uBeam;
 uniform float uFold;     // suction shuts the airway: 0 open, 1 shut, a little under 0 as it springs back
 uniform vec3 uFoldAt;    // a point on the line it folds along
@@ -72,13 +78,15 @@ varying float vMark;
 varying vec4 vPool;      // how deep under the fluid's surface (mm), how much of the wall it covers, its speed, how wet it left it
 varying vec4 vFluid;     // 1 where it stands in a pool, 0 where it runs; its shares of mucus and of blood; how plain its edge is
 varying float vSeam;     // 0 well inside this branch, 1 on the boundary with the next
-void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid) { // between the middles of two slices, a bit of each
+varying float vWave;     // how high the waves stand on it (mm)
+void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave) { // between the middles of two slices, a bit of each
   int a = int(slice);
   float f = slice - float(a);
   vec4 pa = texelFetch(uFluid, ivec2(0, a), 0), pb = texelFetch(uFluid, ivec2(0, a + 1), 0);
   vec4 q = mix(texelFetch(uFluid, ivec2(1, a), 0), texelFetch(uFluid, ivec2(1, a + 1), 0), f);
   pool = vec4(mix(dot(pa.xyz, p) - pa.w, dot(pb.xyz, p) - pb.w, f), q.xyz);
-  fluid = vec4(q.w, mix(texelFetch(uFluid, ivec2(2, a), 0), texelFetch(uFluid, ivec2(2, a + 1), 0), f).xyz);
+  vec4 e = mix(texelFetch(uFluid, ivec2(2, a), 0), texelFetch(uFluid, ivec2(2, a + 1), 0), f);
+  fluid = vec4(q.w, e.xyz); wave = e.w;
 }
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
@@ -88,17 +96,19 @@ void main() {
     if (i >= uMarkN) break;
     vMark = max(vMark, uMarkK[i] * (1.0 - smoothstep(0.4 * uMarks[i].w, uMarks[i].w, distance(w.xyz, uMarks[i].xyz))));
   }
-  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam;
+  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0;
   if (uWet > 0.0 && aSlice.x >= 0.0) {
-    fluidAt(aSlice.x, w.xyz, vPool, vFluid);
+    float wave;
+    fluidAt(aSlice.x, w.xyz, vPool, vFluid, vWave);
     if (aSlice.w > 0.0) {
       vec2 k = vec2(floor(aSlice.w) / 1000.0, fract(aSlice.w));
       vec4 pool, fluid;
-      vPool *= 1.0 - k.x - k.y; vFluid *= 1.0 - k.x - k.y;
-      fluidAt(aSlice.y, w.xyz, pool, fluid);
-      vPool += k.x * pool; vFluid += k.x * fluid;
-      if (k.y > 0.0) { fluidAt(aSlice.z, w.xyz, pool, fluid); vPool += k.y * pool; vFluid += k.y * fluid; }
+      vPool *= 1.0 - k.x - k.y; vFluid *= 1.0 - k.x - k.y; vWave *= 1.0 - k.x - k.y;
+      fluidAt(aSlice.y, w.xyz, pool, fluid, wave);
+      vPool += k.x * pool; vFluid += k.x * fluid; vWave += k.x * wave;
+      if (k.y > 0.0) { fluidAt(aSlice.z, w.xyz, pool, fluid, wave); vPool += k.y * pool; vFluid += k.y * fluid; vWave += k.y * wave; }
     }
+    if (vWave > 0.0 && abs(vPool.x) < 6.0) vPool.x += vWave * waves(w.xz).x + smoothstep(0.0, 0.4, vWave) * churned(w.xz).x;
   }
   if (uFold != 0.0) {
     vec3 v = w.xyz - uFoldAt;
@@ -114,6 +124,7 @@ void main() {
 
 const fragmentShader = /* glsl */ `
 precision highp float;
+${WAVES}
 uniform vec3 uLight;
 uniform vec3 uBeam;
 uniform float uInWall;
@@ -129,7 +140,7 @@ uniform float uUnder; // the lens under water, 0..1
 uniform float uFold;
 uniform float uShine; // extra wet after a flush, 0..1
 uniform float uWet;
-uniform float uTime;
+uniform float uTime;  // the fluid's own time (s): it runs slower as the fluid settles
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vBranch;
@@ -141,6 +152,9 @@ varying float vMark;
 varying vec4 vPool;
 varying vec4 vFluid;
 varying float vSeam;
+varying float vWave;
+vec3 P;       // the place on the wall seen here: vWorld, or where the waves on the water over it bend the sight of it to
+float bends;  // and how much light they bend onto it (1 as it was)
 float roundPx, depthPx; // how much the place round the airway, and the depth of fluid, change from one point to the next (mm)
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
@@ -207,21 +221,21 @@ float beads(vec3 p, float mmPerPx, float share) {
 Wall treeWall(float mmPerPx) {
   Wall w;
   float s = vAround.x, r = max(vAround.w, 0.8);
-  vec2 cs = normalize(vAround.yz);
+  vec2 cs = vAround.yz / max(length(vAround.yz), 1e-4);
   float seam = smoothstep(0.0, 1.5, vWall.w);
   float off = vBranch * 7.31;
   // four octaves of colour noise shared by the patches: lo rose to beige, gate where vessels show, patchy the film
-  vec4 t1 = tint(vWorld * 0.15 + 3.1);
+  vec4 t1 = tint(P * 0.15 + 3.1);
 #if DETAIL > 0
-  vec4 t2 = tint(vWorld * 0.33 + 10.4), t3 = tint(vWorld * 0.70 + 14.0);
+  vec4 t2 = tint(P * 0.33 + 10.4), t3 = tint(P * 0.70 + 14.0);
   float lo = 0.55 * t1.r + 0.3 * t2.r + 0.15 * t3.r;
 #else
   float lo = 0.8 * t1.r + 0.1;
 #endif
 #if DETAIL > 1
-  float mid = fbm(vWorld * 0.42 + 9.7);
+  float mid = fbm(P * 0.42 + 9.7);
 #elif DETAIL > 0
-  float mid = 0.65 * vnoise(vWorld * 0.42 + 9.7) + 0.35 * vnoise(vWorld * 0.95 + 27.0);
+  float mid = 0.65 * vnoise(P * 0.42 + 9.7) + 0.35 * vnoise(P * 0.95 + 27.0);
 #else
   float mid = 0.8 * t1.g + 0.1;
 #endif
@@ -277,16 +291,17 @@ Wall treeWall(float mmPerPx) {
   float cord = near * (1.0 - smoothstep(0.5, 1.7, across / (0.30 + 0.25 * up))) * (1.0 - smoothstep(0.1, 2.0, up));
   float shoulder = near * (1.0 - smoothstep(0.2, 2.0, across)) * (1.0 - smoothstep(0.0, 1.4, up));
   float fanAt = vCarina.x / (0.45 + 0.85 * up) + 0.5 * (mid - 0.5);
+  float strand = 0.5 + 0.5 * cos(10.5 * fanAt);
   float fan = near * smoothstep(0.0, 0.6, up) * (1.0 - smoothstep(0.5, 2.6, up)) * (1.0 - smoothstep(0.5, 1.4, abs(fanAt)))
-    * (0.35 + 0.65 * pow(0.5 + 0.5 * cos(10.5 * fanAt), 2.0));
+    * (0.35 + 0.65 * strand * strand);
 #if DETAIL > 0
-  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.8, 3.4, across)) * smoothstep(0.5, 0.75, tint(vec3(across * 2.3, vWorld.xz * 0.16)).r);
+  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.8, 3.4, across)) * smoothstep(0.5, 0.75, tint(vec3(across * 2.3, P.xz * 0.16)).r);
 #else
   float strands = 0.0;
 #endif
 
 #if DETAIL > 1
-  float caps = capillaries(vWorld, mmPerPx, smoothstep(0.45, 0.72, 0.55 * t1.g + 0.3 * t2.g + 0.15 * t3.g));
+  float caps = capillaries(P, mmPerPx, smoothstep(0.45, 0.72, 0.55 * t1.g + 0.3 * t2.g + 0.15 * t3.g));
 #else
   float caps = 0.0;
 #endif
@@ -303,7 +318,7 @@ Wall treeWall(float mmPerPx) {
   c = mix(c, vec3(0.72, 0.47, 0.35), max(0.85 * cord, 0.55 * fan));
   // fine grain, in the colour and in the relief
 #if DETAIL > 1
-  float grain = vnoise(vWorld * 3.2);
+  float grain = vnoise(P * 3.2);
   c *= 0.90 + 0.12 * t3.a + 0.08 * grain;
 #else
   c *= 0.94 + 0.12 * t1.a;
@@ -326,8 +341,8 @@ Wall treeWall(float mmPerPx) {
 #if DETAIL > 1
   float threadW = patchy * (1.0 - smoothstep(0.10, 0.30, mmPerPx));
   if (threadW > 0.002) {
-    float thread = 2.0 * vnoise(vWorld * 1.1 + 2.0 * vec3(mid, lo, mid) + 41.0) - 1.0;
-    w.film = threadW * 0.14 / (1.0 + 14.0 * thread * thread) + patchy * 0.16 * beads(vWorld, mmPerPx, 0.35);
+    float thread = 2.0 * vnoise(P * 1.1 + 2.0 * vec3(mid, lo, mid) + 41.0) - 1.0;
+    w.film = threadW * 0.14 / (1.0 + 14.0 * thread * thread) + patchy * 0.16 * beads(P, mmPerPx, 0.35);
   }
 #endif
   return w;
@@ -374,7 +389,7 @@ void wetWall(inout Wall w, inout float glint, inout float run, inout float rough
   // light on it: bright lines along the threads, a millimetre or so apart, that swell and end in points as they run,
   // and along the edge that climbs what the fluid meets. No thinner than a point of the picture, but fainter; and
   // softer very near the lens, which cannot focus there
-  float soft = 0.7 * roundPx + 0.030 * max(0.0, 7.0 - d), far = smoothstep(0.35, 1.3, depthPx);
+  float soft = 0.7 * roundPx + 0.030 * max(0.0, 7.0 - d) + 1e-3, far = smoothstep(0.35, 1.3, depthPx);
   float at_ = 0.95 * q + 1.7 * n1 + 0.8 * v * n2, id = floor(at_), mm = abs(at_ - id - 0.5) / 0.95;
   float swell = smoothstep(0.50, 0.82, vnoise(vec3(id * 2.7 + 0.5, s * 0.52 - uTime * 22.0, off + 3.0)));
   float wide = 0.11 * swell, w1 = wide + soft;
@@ -389,7 +404,7 @@ void wetWall(inout Wall w, inout float glint, inout float run, inout float rough
   lines *= (0.25 + 1.1 * smoothstep(0.42, 0.62, n1)) * (1.0 - 0.75 * far);
   float wr = 0.05 + 0.7 * depthPx + 0.5 * soft, le = lie / wr, de = depth / wr;
   float edge = exp(-le * le) * (0.05 / wr) * smoothstep(0.02, 0.2, cover) * smoothstep(0.50, 0.70, n2);
-  float rim = vFluid.w * smoothstep(0.12, 0.45, depthPx / max(mmPerPx, 1e-4)) * exp(-de * de) * sqrt(0.05 / wr) * smoothstep(0.42, 0.66, vnoise(vec3(vWorld * 0.8 + vec3(0.0, 0.0, uTime * 0.6))));
+  float rim = vFluid.w * smoothstep(0.12, 0.45, depthPx / max(mmPerPx, 1e-4)) * exp(-de * de) * sqrt(0.05 / wr) * smoothstep(0.28, 0.58, vnoise(vec3(vWorld * 0.8 + vec3(0.0, 0.0, uTime * 0.6))));
   glint += seam * (runs * v * lines * 4.0 + (1.0 - pool) * edge * (0.4 + 1.8 * v)) + (0.35 + 0.65 * seam) * rim * 2.6 * smoothstep(0.02, 0.2, cover);
   // and its relief, which shades it from thread to thread
 #if DETAIL > 0
@@ -441,6 +456,7 @@ Wall upperWall(float mmPerPx, float cordT, float epiT) {
 void main() {
   if (length(gl_FragCoord.xy * uPx - 1.0) > 1.0) discard; // the corners of the square, outside the round image
   float mmPerPx = length(fwidth(vWorld));
+  P = vWorld; bends = 1.0;
   webPx = fwidth(vCarina.x); roundPx = vAround.w * length(fwidth(vAround.yz)); depthPx = fwidth(vPool.x);
   vec3 L = uLight - vWorld;
   float d2 = dot(L, L);
@@ -448,6 +464,14 @@ void main() {
   // lying on the wall. Otherwise it is only the far side of a thin edge, and is lit like the wall round it.
   if (!gl_FrontFacing && d2 < 16.0 * uInWall) { gl_FragColor = vec4(vec3(0.66, 0.13, 0.075) * uGain / (uD0 * uD0), 1.0); return; }
   vec3 l = L * inversesqrt(max(d2, 1e-6));
+  // seen through the waves of a pool the wall under it wavers, and they gather the light into bright, moving bands
+  if (uWet > 0.0 && vWave > 0.02 && vPool.x > 0.0) {
+    vec4 h = waves(vWorld.xz);
+    vec3 c = churned(vWorld.xz);
+    float under = min(vPool.x, 4.0) * vFluid.x * (1.0 - smoothstep(10.0, 32.0, sqrt(d2)));
+    P.xz += 0.9 * under * (vWave * h.yz + 0.6 * c.yz);
+    bends = mix(1.0, 1.0 / clamp(1.0 - 0.6 * vWave * under * h.w, 0.5, 1.5), smoothstep(0.0, 0.8, under));
+  }
 
   Wall w;
 #if UPPER > 0
@@ -492,7 +516,7 @@ void main() {
 #endif
 
   float ndl = dot(n, l);
-  float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0);
+  float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0) * bends;
   // the light is at the eye, so the half vector is the light direction. Wet film: a sharp highlight that clips to
   // white and a softer sheen, stronger where the film is thicker; the smooth cords take a broader, pearly one
 #if DETAIL > 1
@@ -504,7 +528,7 @@ void main() {
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT) + glint;
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
-  gl_FragColor = vec4((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall, 1.0);
+  gl_FragColor = vec4(clamp((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall, 0.0, 1e4), 1.0);
 }`;
 
 /**
@@ -553,7 +577,7 @@ export function makeAirwayMaterial() {
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
       uUnder: { value: 0 }, uShine: { value: 0 },
-      uFluid: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, // the fluid in the airways (water-surface.js)
+      uFluid: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },

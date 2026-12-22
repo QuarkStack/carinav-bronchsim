@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.12.0-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.12.1-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -225,7 +225,7 @@ streams past while you slide. Too much pressure does not wipe: the mucosa blanch
 held there it smears the lens. How hard you press is read from the gap between the lens and the wall, not from the tip
 force. In the trachea about half lever is right and full lever is too much.
 
-### Where the saline goes (0.11.0, moving fluid 0.12.0)
+### Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1)
 
 The patient lies flat on their back, so fluid runs toward the back. The airway is cut into about 700 slices, each about
 4 mm long. Each has a level, worked out from the airway's own shape, and passes fluid to a neighbour whose level is lower.
@@ -248,12 +248,19 @@ What it looks like:
   bronchus that lies lower, and leaves the wall wetter behind it for about half a minute.
 - **A pool** has a level surface that mirrors the airway, with a bright, broken line where it meets the wall, which is a
   deeper red under it. Where airways meet, their pools meet at one height, and each slopes from there into its own
-  bronchus. Seen from inside, the surface is a dark, rippling mirror overhead.
+  bronchus. Seen from inside, the surface is a dark mirror overhead.
+- **Waves.** A pool rocks and sloshes in a few smooth waves about as long as the airway is wide. They are highest where the
+  fluid has just been stirred by a flush, by suction, by the scope or by its level falling. Its edge on the wall moves with them,
+  the wall under it wavers, and they throw moving bands of light on it.
+- **It settles.** The movement is fast for the first seconds of a flush or of suction, slower while the level is still
+  falling, and slow once the fluid lies still. Everything stands still while the run is paused.
 - **A plug**: fluid that fills a small or a steep airway ends in a face across it (a meniscus), level where the airway is
-  wide and drawn up round the wall where it is narrow, as water stands in a straw.
+  wide and drawn up round the wall where it is narrow, as water stands in a straw. A full bronchus holds it at the lip of
+  its own opening.
 - **Bubbles** come with a flush, where a stream falls into a pool, and where suction takes air along with the fluid. They
-  ride the stream, gather at the edge of a pool, run to the channel under suction and burst after a few seconds. They are
-  for the look only and move neither the fluid nor the scope.
+  ride the stream, gather at the edge of a pool and burst after a few seconds. Suction churns the pool up: a hollow
+  and rings form round the channel, and larger bubbles swell up, jostle and run in to it. Waves and bubbles are for the
+  look only and move neither the fluid nor the scope.
 
 How much is lost differs from run to run and between segments. Lavage with the scope wedged returned 52% on average, 9 to
 86% (3 x 50 mL, [Shikano 2021](https://doi.org/10.1111/crj.13462)), and a median of 51%, the middle half 39 to 60%
@@ -657,7 +664,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 25. Graphics: High by default, settings kept and junk ignored, the frame limit on 60 and 120 Hz screens, the speed test's timing and its choice, the menu's buttons where they belong, no gradient taken inside a branch of the wall shader, and the noise table the same every time.
 26. Lens care: what a flush, suction, a wipe and the gauze each clear, by kind; the airway shutting and opening on the clip's timing; marks and blood when suction is held on the wall and none for short bursts; the same scope state with and without saline and suction, and the same lens in a replay; older replay files and settings; the legend for keys and controller.
 27. Fluid: nothing is lost or made as it runs; two places exactly level with each other stay finite; settings changed during a run are repeated by its replay; saline from the trachea ends in the segments that point backward; a flush floods a segment and backs up out of it; a wedged tip keeps it in; suction works only with the channel in the fluid; how much is returned, wedged and not, and that it differs between runs; more put in leaves more to suck out; a mix keeps its shares.
-28. Moving fluid: a surface never rocks from tick to tick, even in a flood; the trachea drains, and what lies still is not drawn as running; a film down a steep airway does not reach a lens in the middle of it; bubbles stay inside the airways, repeat with the seed and change nothing else; the picture of the fluid is finite and within its room; the wall shows the same fluid on both sides of every seam.
+28. Moving fluid: a surface never rocks from tick to tick, even in a flood; the trachea drains, and what lies still is not drawn as running; a film down a steep airway does not reach a lens in the middle of it; bubbles stay inside the airways, repeat with the seed and change nothing else; the picture of the fluid is finite and within its room; the wall shows the same fluid on both sides of every seam; the movement is fast while the fluid is stirred, slower as it drains, slow once still and stopped in a pause; a full steep airway holds it no higher than its own opening; suction brings large bubbles; no shader of the airway can put out a point that is not a number.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -696,7 +703,7 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
 - Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
 - Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices. The
-  threads, ripples and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
+  threads, waves and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
   from partly closing the airway at its tip. How fast it runs, how fast the small airways take it up and how fast suction
   returns it are estimates. The speed was chosen by eye: plain water on a smooth slope would run faster.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it

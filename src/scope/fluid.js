@@ -41,6 +41,7 @@ const N = 9;              // points across a slice, each way, to measure it
 const STEPS = 16;         // entries in a slice's table of depth against volume
 const HEAD = 60;          // mm of head when a full slice holds twice its volume
 const LIFT = 1.8;         // mm: suction lifts the surface this far to the channel, about the channel's own width
+const CALMS_S = 2.2;      // s, in which most of the stir in it dies down
 const DRY = 0.5;          // mm3 (half a microlitre) left in a slice counts as dry
 const STORE_MM = 8;       // the store's floor lies this far on from the end of the last airway drawn
 const STORE_ML = 2, STORE_RISE = 25; // and its surface rises this much (mm) with each so many mL
@@ -133,6 +134,7 @@ export class AirwayFluid {
     this.v = new Float64Array(n);                 // mm3 in each slice
     this.mix = new Float64Array(n * NK);          // of each kind
     this.speed = new Float64Array(n);             // mm/s, down the branch, for the look of it
+    this.stir = new Float64Array(n);              // 0..1, how much it has been stirred, by a flush, suction or the scope, for the look of it
     this._in = new Float64Array(n * NK); this._ran = new Uint8Array(n);
     this.lv = new Float64Array(n); this.floor = new Float64Array(n);
     for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
@@ -214,7 +216,11 @@ export class AirwayFluid {
     this.v[i] += ml * 1000; this.mix[i * NK + kind] += ml * 1000;
     this.lv[i] = this._level(i, this.v[i]);
     this.wet = true; this.version++;
+    this.stir[i] = 1;
   }
+
+  /** The scope moving through it, or anything else that stirs it. */
+  rouse(i, much) { if (i >= 0 && this.v[i] >= DRY) this.stir[i] = Math.max(this.stir[i], much); }
 
   /** The scope's tip in slice i leaves this share of the airway open behind it. */
   scope(i, r) {
@@ -227,6 +233,7 @@ export class AirwayFluid {
     const { cells, links, stores } = this.grid, v = this.v, lv = this.lv, C = this.set.runMmS;
     this._ran.fill(0);
     this._sound();
+    this._calm(dt);
     // one pair of slices after another, from the far ends back to the trachea, so that what has just run on makes room
     // for what follows. (Worked out all at once, a slice fed from three sides was sent past level and back every tick.)
     for (let l = links.length - 1; l >= 0; l--) {
@@ -276,6 +283,13 @@ export class AirwayFluid {
     for (const s of this.stores) any += s.v;
     if (any < DRY) this.wet = false;
     this.version++;
+  }
+
+  /** The stir in it spreads to the fluid on either side, and dies down. */
+  _calm(dt) {
+    const s = this.stir, v = this.v, k = Math.min(0.3, 6 * dt), keep = Math.exp(-dt / CALMS_S);
+    for (const { a, b } of this.grid.links) if (v[a] >= DRY && v[b] >= DRY && s[a] !== s[b]) { const d = k * (s[a] - s[b]); s[a] -= d; s[b] += d; }
+    for (let i = 0; i < s.length; i++) s[i] = v[i] < DRY || s[i] < 1e-4 ? 0 : s[i] * keep;
   }
 
   /** Empty any slice whose numbers have gone wrong, before it can spread to the rest and to the lens. */
@@ -338,7 +352,9 @@ export class AirwayFluid {
     for (const j of near) {
       if (left <= 0) break;
       if (this.lv[j] <= reach || this.v[j] < DRY) continue;
-      left -= this._take(j, Math.min(left, Math.max(0, this.v[j] - this._below(j, reach))));
+      const q = this._take(j, Math.min(left, Math.max(0, this.v[j] - this._below(j, reach))));
+      left -= q;
+      if (q > 0) this.stir[j] = 1;
     }
     // beyond the tip
     const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? this.set.openShare : 0);
