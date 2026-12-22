@@ -10,9 +10,12 @@
 // - a flush of 2 to 5 mL with brief suction takes most of everything; without the suction it leaves drops behind;
 // - what has stuck (thick mucus, clot) halves with each flush and suction. After two or three tries it is quicker to
 //   take the scope right out and wipe the tip with gauze: the handle all the way back, held for a moment.
+// Where the fluid goes is worked out in fluid.js: it runs on down with gravity, pools, and has to be sucked out. Here it
+// wets the lens, and suction draws it only while the channel is in it.
 // The times the airway takes to shut and spring open, and the look of the water, are read from published clips.
 
 import { LensFX } from '../render/lens-fx.js';
+import { AirwayFluid } from './fluid.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -28,7 +31,7 @@ export const CARE = {
     note: 'water drawn through scopes of 5.0, 5.8 and 3.8 mm at about 360 mmHg: 8 to 14, 13 to 20 and 2 to 4 mL/s '
       + '(Lamb 2022, doi 10.1186/s12890-022-01982-4), scaled by the square root of the pressure to about 150 mmHg',
   },
-  drainMlS: { value: [0.6, 4], basis: 'estimate', note: 'saline that runs on by itself, in a segment and in the trachea, mL/s' },
+  drainMlS: { value: 4, basis: 'estimate', note: 'saline that runs away by itself in the mouth and throat, mL/s' },
   markS: {
     value: 1.5, basis: 'estimate',
     note: 'suction held on the wall this long leaves petechiae. In animals the damage grows with the pressure and the '
@@ -64,7 +67,9 @@ function joinAt(curve, share, falling) {
 }
 
 const RED_S = 0.05;         // how fast the view reddens as the lens meets the wall
-const POOL_MAX = 8;         // mL round the tip; more runs on at once
+const POOL_MAX = 8;         // mL round the tip in the throat; more runs on at once
+const WETS = [-0.8, 0.5];   // mm the surface stands over the middle of the lens: from the first touch to under water
+const STALL = 0.4;          // mL/s coming up the channel: below this there is only air to draw, and the wall comes in
 const MARKS_MAX = 8;        // marks kept on the wall
 const CREASE = [0.766, 0.643]; // across the line the airway folds along: upper left to lower right in the view
 const CREASE_MM = -0.9;     // that line passes this far to the left of and below the lens
@@ -84,6 +89,7 @@ export class LensCare {
    * @param o.gap       free distance ahead of the lens at the start (mm)
    * @param o.seed      the run's seed string
    * @param o.cold      start with a cold lens, which fogs in the warm mouth
+   * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
     this.sdf = o.sdf;
@@ -97,17 +103,24 @@ export class LensCare {
     this.red = this.redAt(o.gap ?? 50); // 0 clear of the wall, 1 on it
 
     // saline and suction
-    this.pool = 0;        // mL round the tip
+    this.fluid = o.fluid || new AirwayFluid(o.sdf, () => this._rand());
+    this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
+    this.over = -99;      // mm the surface there stands over the middle of the lens
+    this.pool = 0;        // mL round the tip in the mouth and throat, where it soon runs away
+    this.flow = 0;        // mL/s of fluid coming up the channel
+    this._rate = 0; this._dipped = false; // the same this tick; the channel's mouth is in fluid
     this.under = 0;       // 0..1, the lens under water
     this.pushing = false; // saline going in
     this.jetS = 9;        // since the last push began
     this.white = 0; this.murk = 0; this.tone = 0; // the jet's white-out, how cloudy the water is, how pale
     this.swirl = 0; this.swirlDir = [1, 0]; this.swirlN = 0; // streaks as suction draws the water off
-    this.arc = { x: 0, y: 0, r: 1, k: 0 }; this.milk = 0;    // the water's surface passing the lens as air returns
+    this.arc = { x: 0, y: 0, r: 1, k: 0, n: 0, v: 1, r0: 1, s: 0.1 }; this.milk = 0;    // the water's surface passing the lens as air returns
     this.shine = 0;       // 0..1, extra wet for a while after a flush
     this.q = 0;           // suction in the channel, 0..1
     this._pushed = 0; this._flushHeld = false; this._deep = 0; this._sucked = 0; this._washed = false;
     this._air = 0; this._arcS = 0; this._arcN = 0; this._swirlS = 0;
+    this._jet = 0;        // 0..1, the lens wet by the jet itself
+    this._dip = false; this._dab = 0; // the lens has been under; time to the next drop as it touches the surface (s)
     this._lateS = 0;      // time left in which suction still takes the drops a flush has just left (s)
 
     // the wall drawn onto the channel
@@ -126,7 +139,7 @@ export class LensCare {
     this._outS = 0; this._out = false;
     this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
 
-    this.count = { salineMl: 0, flushes: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    this.count = { salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
   }
 
@@ -154,7 +167,8 @@ export class LensCare {
   update(dt, { suction = 0, flush = false, withdraw = false, insertion = 100, lens = null, gap = 50, wet = 0.3 } = {}) {
     this.t += dt;
     this.red += (this.redAt(gap) - this.red) * Math.min(1, dt / RED_S);
-    this._saline(dt, flush);
+    this._where(lens, flush);
+    this._saline(dt, flush, lens);
     this._draw(dt, clamp(suction, 0, 1), lens);
     this._water(dt, lens);
     this._wall(dt, lens, gap, wet);
@@ -162,8 +176,17 @@ export class LensCare {
     this._tally(dt);
   }
 
+  /** Which slice of the airway the lens is in; fluid gets past the scope only where there is room round it. */
+  _where(lens, flush) {
+    if (!lens) { this.slice = -1; return; }
+    if (!this.fluid.wet && !flush && !this.pushing) return; // dry: nothing asks
+    this.sdf.phiGrad(lens.pos, this._g || (this._g = [0, 0, 0]));
+    this.slice = this.sdf.lastUpper ? -1 : this.fluid.at(lens.pos);
+    this.fluid.scope(this.slice, this.tipR);
+  }
+
   /** Saline going in: a tap gives 2 mL, holding it goes on to 5. */
-  _saline(dt, held) {
+  _saline(dt, held, lens) {
     if (held && !this._flushHeld && !this.pushing) {
       this.pushing = true; this._pushed = 0; this.jetS = 0;
       this.tone = this.under > 0.4 ? 1.6 : 1;
@@ -176,7 +199,11 @@ export class LensCare {
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml;
       this.count.salineMl += ml;
-      this.pool = Math.min(POOL_MAX, this.pool + ml);
+      // it lands just ahead of the lens
+      const ahead = this.slice < 0 ? -1 : this.fluid.at(move(lens.pos, lens.fwd, 2));
+      if (this.slice < 0) this.pool = Math.min(POOL_MAX, this.pool + ml);
+      else this.fluid.add(ahead < 0 ? this.slice : ahead, ml);
+      if (this.slice < 0) this.count.throatMl += ml;
       if (this._pushed >= upTo - 1e-9) this.pushing = false;
       // the jet rinses the lens
       this._washed = true;
@@ -199,7 +226,7 @@ export class LensCare {
     this.q += (cmd - this.q) * ease(dt, 0.05);
     if (cmd === 0 && this.q < 0.01) this.q = 0;
     if (cmd > 0.05) this.count.suctionS += dt;
-    const at = this.q > 0.05 && lens && this.pool < 0.35 ? this._sealed(lens) : null;
+    const at = this.q > 0.05 && lens && this.pool < 0.35 && Math.max(this.flow, this._rate) < STALL && !this._dipped ? this._sealed(lens) : null;
     const pull = at ? this.q * at.seal : 0;
     const shut = pull > (this._shutting ? 0.15 : 0.4);
     if (shut !== this._shutting) {
@@ -266,17 +293,36 @@ export class LensCare {
     if (held && !m.petechiae) { m.petechiae = true; this.count.marks++; this._tell('mark'); }
   }
 
-  /** The water round the tip: drawn off, running on, and the air coming back. */
+  /** The fluid round the tip: running on, drawn off, and the air coming back. */
   _water(dt, lens) {
+    const F = this.fluid, want = this.drawMlS * this.q * (1 - clamp(this.fold, 0, 1)) * dt;
+    let got = 0;
+    F.step(dt);
+    const port = lens && this.slice >= 0 ? move(lens.pos, cross(lens.fwd, lens.up), PORT * this.tipR) : null;
+    this._dipped = !!port && F.over(this.slice, port) > 0;
     if (this.pool > 0) {
-      const out = this.drawMlS * this.q * (1 - clamp(this.fold, 0, 1));
-      this.pool = Math.max(0, this.pool - (out + this._drain(lens)) * dt);
-      this._deep = Math.max(this._deep, this.pool);
-      if (this.q > 0.2) this._sucked += dt;
+      got = Math.min(this.pool, want);
+      this.pool = Math.max(0, this.pool - got - CARE.drainMlS.value * dt);
+    } else if (want > 0 && port && F.wet) {
+      const lumen = F.grid.cells[this.slice].r;
+      got = F.suck(this.slice, port, want, smoothstep(0.62, 0.9, this.tipR / lumen), dt);
     }
-    this.under = smoothstep(0.2, 0.9, this.pool);
+    this.count.suckedMl += got;
+    this._rate = got / dt;
+    this.flow += (this._rate - this.flow) * ease(dt, 0.08);
+    // the lens: under the jet, and under the surface where it lies
+    this._jet += ((this.pushing ? 1 : 0) - this._jet) * ease(dt, this.pushing ? 0.03 : 0.12);
+    this.over = this.slice >= 0 && lens ? F.over(this.slice, lens.pos) : -99;
+    const deep = this.pool > 0 ? smoothstep(0.2, 0.9, this.pool) : smoothstep(WETS[0], WETS[1], this.over);
+    this.under += (Math.max(this._jet, deep) - this.under) * ease(dt, 0.05);
+    if (this.under < 0.01 && deep === 0) this.under = 0;
+    if (this.under > 0.6) { this._deep += dt; if (!this._washed) this._dip = true; }
+    if (this.q > 0.2 && this.under > 0) this._sucked += dt;
+    // touching the surface leaves drops
+    this._dab -= dt;
+    if (deep > 0.02 && deep < 0.6 && this.q < 0.2 && this._dab <= 0) { this._dab = 0.8 + 1.2 * this._rand(); this.fx.splash(0.08); }
     // suction streaks the water, a new way every tenth of a second or so, and scrubs the lens
-    const pulls = this.q * this.under;
+    const pulls = this.q * this.under * Math.min(1, this.flow / (0.3 * this.drawMlS));
     this.swirl += (pulls - this.swirl) * ease(dt, 0.05);
     if (this.swirl < 0.01) this.swirl = 0;
     if (pulls > 0.05) {
@@ -289,39 +335,32 @@ export class LensCare {
         if (this._rand() < 0.12) this.milk = 0.8;
       }
     }
-    if (this._washed && !this.pushing && this.pool < 0.25) this._airBack();
+    if ((this._washed || this._dip) && !this.pushing && this.under < 0.12) this._airBack();
     if (this._lateS > 0) {
       this._lateS -= dt;
       if (this.q > 0.3 && (this._sucked += dt) > 0.12) { this._lateS = 0; this._rinsed(true, true); }
     }
-    if (this._air > 0) this._arcs(dt);
+    if (this._air > 0) this._arcs(dt, lens);
     else { this.arc.k = 0; this.milk *= Math.exp(-dt / 0.03); }
     this.shine = Math.max(0, this.shine - dt / 40);
   }
 
-  /** Saline runs on slowly from round a wedged tip and at once in the trachea. */
-  _drain(lens) {
-    const [slow, fast] = CARE.drainMlS.value;
-    if (!lens) return slow;
-    this.sdf.phiGrad(lens.pos, this._g || (this._g = [0, 0, 0]));
-    return this.sdf.lastUpper ? fast : slow + (fast - slow) * smoothstep(3.5, 8, this.sdf.lastR);
-  }
-
   /**
    * The end of a flush: air returns past the lens, which is left clean if suction took the water and spotted if it
-   * ran off by itself. Suction within the next second still takes the spots.
+   * ran off by itself. Suction within the next second still takes the spots. The same when the lens comes up out of a pool.
    */
   _airBack() {
-    const sucked = this._sucked > 0.12;
-    this._air = this._deep > 0.8 ? (sucked ? 0.5 : 0.25) : 0.1;
+    const sucked = this._sucked > 0.12, flushed = this._washed;
+    this._air = this._deep > 0.5 ? (sucked ? 0.5 : 0.25) : 0.1;
     this._arcS = 0; this._arcN = 0;
-    this._washed = false; this._deep = 0; this._sucked = 0;
+    this._washed = false; this._dip = false; this._deep = 0; this._sucked = 0;
     this.shine = 1;
     if (!sucked) {
-      if (this.dirt() < 0.06) this._ownSpots = true; // a clean lens spotted by the flush itself
+      if (this.dirt() < 0.06) this._ownSpots = true; // a clean lens spotted by the water itself
       this.fx.splash(0.35); this._lateS = 1;
     }
-    this._rinsed(sucked);
+    if (flushed) this._rinsed(sucked);
+    else if (sucked) { this.fx.drops = []; this._did('flush'); }
   }
 
   /**
@@ -336,19 +375,31 @@ export class LensCare {
     if (!late) this._tried(); else if (this.dirt() < 0.15) this.tries = 0;
   }
 
-  /** Air returning: the water's edge passes as a hard white arc, three to five times, with milky moments between. */
-  _arcs(dt) {
+  /**
+   * Air returning: the last of the water is drawn off the lens in three to five quick passes, with milky moments
+   * between. Its edge starts beyond the rim and closes in on where it is going: the channel under suction, or down.
+   */
+  _arcs(dt, lens) {
     this._air = Math.max(0, this._air - dt);
     this._arcS -= dt;
+    const A = this.arc;
     if (this._arcS <= 0) {
       this._arcN++;
       if (this._arcN % 2) {
-        const [x, y] = this._dir(), far = 0.7 + 0.5 * this._rand();
-        this.arc = { x: x * far, y: y * far, r: far + 0.5 * (this._rand() - 0.4), k: 1 };
-        this.milk = 0; this._arcS = 0.05 + 0.04 * this._rand();
-      } else { this.arc.k = 0; this.milk = 0.55; this._arcS = 0.035; }
+        let x = 1, y = 0;
+        if (this.q < 0.2 && lens) {
+          const r = cross(lens.fwd, lens.up), l = Math.hypot(r[1], lens.up[1]); // which way is down in the view
+          if (l > 0.2) { x = r[1] / l; y = lens.up[1] / l; } else { x = 0; y = -1; }
+        }
+        const far = 0.55 + 0.35 * this._rand(), side = 0.7 * (this._rand() - 0.5);
+        A.x = x * far - y * side; A.y = y * far + x * side;
+        A.r = A.r0 = 0.9 + 0.7 * this._rand();
+        A.n = Math.floor(this._rand() * 97); A.v = this.q > 0.2 ? 1 : 0.5;
+        A.k = 1; this.milk = 0; this._arcS = A.s = 0.08 + 0.06 * this._rand();
+      } else { A.k = 0; this.milk = 0.4; this._arcS = 0.03; }
     }
-    if (this._air === 0) { this.arc.k = 0; }
+    if (A.k > 0) A.r = A.r0 * (0.35 + 0.65 * clamp(this._arcS / A.s, 0, 1));
+    if (this._air === 0) A.k = 0;
   }
 
   /** The lens on the wall: what it picks up there, and what a wipe takes off. */
@@ -439,11 +490,14 @@ export class LensCare {
     if (what === 'fog') { this.cold = 1; this.fog = 0.5; }
   }
 
+  /** Where the fluid is now, mL: in the airways, further down but still within reach of suction, and lost to it. */
+  fluidMl() { const f = this.fluid.total(); return { airways: f.airways, distal: f.distal, lost: f.gone + Math.max(0, this.count.throatMl - this.pool) }; }
+
   /** What was done, for the results. */
   summary() {
-    const c = this.count, r1 = (x) => Math.round(x * 10) / 10;
+    const c = this.count, r1 = (x) => Math.round(x * 10) / 10, f = this.fluidMl();
     return {
-      salineMl: r1(c.salineMl), flushes: c.flushes, suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
+      salineMl: r1(c.salineMl), flushes: c.flushes, suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
       marks: c.marks, cleared: { wipe: c.wipe, flush: c.flush, gauze: c.gauze }, dirtyS: r1(c.dirtyS),
     };
   }

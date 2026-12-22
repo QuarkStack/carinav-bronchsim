@@ -1,0 +1,309 @@
+// Fluid in the airways (22/12/2026): saline, mucus and blood that run, pool and flood by gravity with the patient
+// supine, until suction takes them out or they run too far down to come back.
+//
+// Every branch is cut into slices about 4 mm long. A slice knows how deep a given volume stands in it (measured once
+// from the airway's own shape), and passes fluid to a neighbour whose surface is lower, over whatever sill lies
+// between them. So a flush in the trachea runs down its back wall, turns into whichever bronchus lies lower and ends in
+// the dependent segments, and a segment that is full backs up into the one above it.
+//
+// Beyond the smallest airways drawn there is a store for each: part of what gets there is lost to the lung and the
+// rest can be drawn back, best with the scope wedged. How much comes back differs from run to run.
+//
+// It reads the airway and changes nothing the scope feels. All of it is plain arithmetic at a fixed step, so a replay
+// floods the same airways again.
+
+import { clamp, smoothstep } from '../math.js';
+
+/** Where the numbers come from; estimates are listed in the debug panel. */
+export const FLUID = {
+  speedMmS: { value: 220, basis: 'estimate', note: 'how fast a stream 2 mm deep would run straight down; it slows with the slope and when shallow' },
+  returnShare: {
+    value: { mean: 0.51, sd: 0.13, lo: 0.1, hi: 0.85 }, basis: 'derived',
+    note: 'of the fluid that gets past the airways drawn, how much suction can bring back. Lavage with the scope wedged returned 52% '
+      + 'on average, 9 to 86% (Shikano 2021, doi 10.1111/crj.13462), median 51%, middle half 39 to 60% (Shimoda 2022, doi 10.1371/journal.pone.0275377)',
+  },
+  siteShare: { value: 0.04, basis: 'derived', note: 'more from the middle lobe and lingula than elsewhere (53.5 against 49.2%, Shikano 2021)' },
+  distalMlS: { value: 0.02, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more)' },
+  wedgedMlS: { value: 2, basis: 'estimate', note: 'how fast suction brings it back with the scope wedged, mL/s' },
+  openShare: { value: 0.08, basis: 'estimate', note: 'share of that rate when the scope is in the segment but not wedged' },
+};
+
+export const KINDS = ['saline', 'mucus', 'blood'];
+const NK = KINDS.length;
+const SLICE = 4;          // mm
+const N = 9;              // points across a slice, each way, to measure it
+const STEPS = 16;         // entries in a slice's table of depth against volume
+const HEAD = 60;          // mm of head when a full slice holds twice its volume
+const LIFT = 1.2;         // mm: suction lifts the surface this far to the channel
+const DRY = 0.5;          // mm3 (half a microlitre) left in a slice counts as dry
+const STORE_MM = 8;       // the store's floor lies this far on from the end of the last airway drawn
+const STORE_ML = 2, STORE_RISE = 25; // and its surface rises this much (mm) with each so many mL
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const DOWN = [0, 1, 0]; // supine: the back is down
+
+/** The slices of an airway, with their depths and neighbours. Made once for each distance field. */
+const made = new WeakMap();
+export function slicesOf(sdf) {
+  let g = made.get(sdf);
+  if (!g) made.set(sdf, (g = buildSlices(sdf)));
+  return g;
+}
+
+function buildSlices(sdf) {
+  const B = sdf.airway.branches, cells = [], first = [], count = [];
+  B.forEach((b, i) => {
+    const n = Math.max(1, Math.round(b.length / SLICE)), h = b.length / n;
+    first[i] = cells.length; count[i] = n;
+    const a = b.dir, fall = a[1]; // how steeply the branch runs down, -1 to 1
+    let side = cross(a, DOWN);
+    const l = Math.hypot(side[0], side[1], side[2]);
+    side = l > 1e-3 ? side.map((x) => x / l) : [1, 0, 0];
+    const low = cross(side, a); // square to the axis, as near to down as it goes
+    const lowY = low[1] < 0 ? -1 : 1;
+    const steep = smoothstep(0.6, 0.85, Math.abs(fall));
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, c = [0, 1, 2].map((x) => b.start[x] + a[x] * h * (k + 0.5));
+      const r = b.r0 + (b.r1 - b.r0) * smoothstep(0.5, 1, t0 + 0.5 / n);
+      const own = [], all = [], step = (2 * r) / N, p = [0, 0, 0];
+      for (let q = 0; q < 3; q++) {
+        const z = ((q + 0.5) / 3 - 0.5) * h;
+        for (let u = 0; u < N; u++) for (let v = 0; v < N; v++) {
+          const x = (u + 0.5) * step - r, y = ((v + 0.5) * step - r) * lowY;
+          for (let m = 0; m < 3; m++) p[m] = c[m] + a[m] * z + side[m] * x + low[m] * y;
+          if (sdf.capsule(i, p) >= 0) continue;
+          const e = -(p[1] - a[1] * z * (1 - steep)); // height; along a gentle slope the slice counts as level
+          all.push(e);
+          const at = sdf.locate(p);
+          if (at && at.index === i) own.push(e);
+        }
+      }
+      const pts = own.length >= 0.25 * all.length && own.length > 12 ? own : all;
+      pts.sort((x, y) => x - y);
+      const level = new Float64Array(STEPS + 1);
+      for (let s = 0; s <= STEPS; s++) level[s] = pts[Math.min(pts.length - 1, Math.round((s / STEPS) * (pts.length - 1)))];
+      for (let s = 1; s <= STEPS; s++) level[s] = Math.max(level[s], level[s - 1] + 1e-3);
+      cells.push({ i: cells.length, branch: i, k, c, r, h, a, side, low: low.map((x) => x * lowY), fall, steep: steep > 0.5, full: (pts.length * step * step * h) / 3, level, links: [], store: -1 });
+    }
+  });
+  const links = [];
+  const join = (x, y) => { const l = { a: x, b: y, mm: Math.max(2, Math.hypot(...cells[x].c.map((q, m) => q - cells[y].c[m]))), r: Math.min(cells[x].r, cells[y].r) }; cells[x].links.push(links.length); cells[y].links.push(links.length); links.push(l); };
+  B.forEach((b, i) => {
+    for (let k = 1; k < count[i]; k++) join(first[i] + k - 1, first[i] + k);
+    const p = sdf.parentIdx[i];
+    if (p < 0) return;
+    // from its parent's end, or from the slice it leaves (a tracheal bronchus)
+    const back = b.startOffsetFromParentEnd || 0, h = B[p].length / count[p];
+    join(first[p] + clamp(count[p] - 1 - Math.floor(back / h), 0, count[p] - 1), first[i]);
+  });
+  const stores = [];
+  B.forEach((b, i) => {
+    if (b.children.length) return;
+    const cell = first[i] + count[i] - 1;
+    cells[cell].store = stores.length;
+    stores.push({ cell, floor: -(b.end[1] + b.dir[1] * STORE_MM), good: /^(RML|LING)$/.test(b.lobe || '') || /^(RB[45]|LB[45])/.test(b.slot || '') });
+  });
+  return { cells, links, stores, first, count };
+}
+
+export class AirwayFluid {
+  /** rand: the run's own generator, 0..1 */
+  constructor(sdf, rand) {
+    this.sdf = sdf;
+    const g = (this.grid = slicesOf(sdf));
+    const n = g.cells.length;
+    this.v = new Float64Array(n);                 // mm3 in each slice
+    this.mix = new Float64Array(n * NK);          // of each kind
+    this.speed = new Float64Array(n);             // mm/s, down the branch, for the look of it
+    this._in = new Float64Array(n * NK); this._out = new Float64Array(g.links.length);
+    this.lv = new Float64Array(n); this.floor = new Float64Array(n);
+    for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
+    const m = FLUID.returnShare.value, run = m.mean + m.sd * bell(rand);
+    this.stores = g.stores.map((s) => ({ v: 0, mix: new Float64Array(NK), share: clamp(run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value, m.lo, m.hi) }));
+    this.gone = 0;     // mm3 that will not come back
+    this.wet = false;
+    this.block = -1; this.blockBy = 1; // the slice the tip is in, and how much of it the scope leaves open
+    this.version = 0;
+  }
+
+  /** The height of the surface with this much in slice i. */
+  _level(i, v) {
+    const c = this.grid.cells[i], L = c.level;
+    if (v <= 0) return L[0];
+    const f = v / c.full;
+    if (f >= 1) return L[STEPS] + (f - 1) * HEAD;
+    const x = f * STEPS, s = Math.floor(x);
+    return L[s] + (L[s + 1] - L[s]) * (x - s);
+  }
+  /** How much slice i holds up to a height. */
+  _below(i, e) {
+    const c = this.grid.cells[i], L = c.level;
+    if (e <= L[0]) return 0;
+    if (e >= L[STEPS]) return c.full * (1 + (e - L[STEPS]) / HEAD);
+    let s = 0;
+    while (L[s + 1] < e) s++;
+    return (c.full * (s + (e - L[s]) / (L[s + 1] - L[s]))) / STEPS;
+  }
+  /** mm3 that raises the surface of slice i by 1 mm. */
+  _area(i) {
+    const c = this.grid.cells[i], f = this.v[i] / c.full;
+    if (f >= 1) return c.full / HEAD;
+    const s = Math.floor(f * STEPS);
+    return c.full / STEPS / (c.level[s + 1] - c.level[s]);
+  }
+
+  /** The slice a point lies in, or -1 (outside the tree). */
+  at(p) {
+    const w = this.sdf.locate(p);
+    if (!w) return -1;
+    const g = this.grid;
+    return g.first[w.index] + Math.min(g.count[w.index] - 1, Math.floor(w.t * g.count[w.index]));
+  }
+  /** How far the surface at slice i stands above a point (mm, negative: the point is clear of it), or -99 when dry. */
+  over(i, p) { return i < 0 || this.v[i] < DRY ? -99 : this.lv[i] + p[1]; }
+  /** 0..1, how full slice i is. */
+  fill(i) { return i < 0 ? 0 : Math.min(1, this.v[i] / this.grid.cells[i].full); }
+
+  add(i, ml, kind = 0) {
+    if (i < 0 || ml <= 0) return;
+    this.v[i] += ml * 1000; this.mix[i * NK + kind] += ml * 1000;
+    this.lv[i] = this._level(i, this.v[i]);
+    this.wet = true; this.version++;
+  }
+
+  /** The scope's tip in slice i leaves this share of the airway open behind it. */
+  scope(i, r) {
+    this.block = i;
+    this.blockBy = i < 0 ? 1 : Math.max(0.02, 1 - (r / this.grid.cells[i].r) ** 2);
+  }
+
+  step(dt) {
+    if (!this.wet) return;
+    const { cells, links, stores } = this.grid, v = this.v, lv = this.lv, out = this._out, C = FLUID.speedMmS.value;
+    for (let l = 0; l < links.length; l++) {
+      const { a, b, mm, r } = links[l];
+      out[l] = 0;
+      if (v[a] < DRY && v[b] < DRY) continue;
+      const dz = lv[a] - lv[b], from = dz > 0 ? a : b, to = dz > 0 ? b : a, drop = Math.abs(dz);
+      if (v[from] < DRY) continue;
+      const over = lv[from] - Math.max(this.floor[a], this.floor[b]); // over the sill between them
+      if (over <= 0.02) continue;
+      const x = Math.min(1, over / (2 * r));
+      let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
+      if (from === this.block || to === this.block) if (l === this._behind()) area *= this.blockBy * Math.sqrt(this.blockBy);
+      const s = Math.min(300, C * Math.sqrt(drop / mm) * Math.min(1, Math.pow(over / 2, 2 / 3)));
+      const even = drop / (1 / this._area(from) + 1 / this._area(to));
+      // never past level with each other: a small step on the flat, where it would rock, a long one down a slope
+      const q = Math.min(area * s * dt, (0.3 + 0.6 * clamp((this.floor[from] - this.floor[to]) / drop, 0, 1)) * even, (0.9 * v[from]) / cells[from].links.length);
+      out[l] = dz > 0 ? q : -q;
+    }
+    this._in.fill(0);
+    for (let l = 0; l < links.length; l++) {
+      const q = out[l];
+      if (q === 0) continue;
+      const { a, b, r } = links[l], from = q > 0 ? a : b, to = q > 0 ? b : a, m = Math.abs(q);
+      for (let k = 0; k < NK; k++) { const x = (m * this.mix[from * NK + k]) / v[from]; this._in[from * NK + k] -= x; this._in[to * NK + k] += x; }
+      const wetA = Math.max(0.3, Math.PI * r * r * this.fill(from));
+      this.speed[from] += (clamp((q / dt) / wetA, -300, 300) - this.speed[from]) * 0.2;
+    }
+    // on into the small airways, or slowly back out of those that lie higher
+    for (let s = 0; s < stores.length; s++) {
+      const { cell, floor } = stores[s], st = this.stores[s];
+      if (v[cell] < DRY && st.v < DRY) continue;
+      const top = Math.max(floor + (st.v / (STORE_ML * 1000)) * STORE_RISE, this.floor[cell]);
+      const head = lv[cell] - top;
+      if (head > 0 && v[cell] >= DRY) {
+        const q = Math.min(FLUID.distalMlS.value * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]);
+        for (let k = 0; k < NK; k++) {
+          const x = (q * this.mix[cell * NK + k]) / v[cell];
+          this._in[cell * NK + k] -= x; st.mix[k] += x * st.share; st.v += x * st.share; this.gone += x * (1 - st.share);
+        }
+      } else if (floor > lv[cell] && st.v > 0) this._fromStore(st, Math.min(st.v, 0.2 * FLUID.distalMlS.value * 1000 * dt), (k, x) => { this._in[cell * NK + k] += x; });
+    }
+    let any = 0;
+    for (let i = 0; i < v.length; i++) {
+      let t = 0;
+      for (let k = 0; k < NK; k++) { const j = i * NK + k; this.mix[j] = Math.max(0, this.mix[j] + this._in[j]); t += this.mix[j]; }
+      if (t !== v[i]) { v[i] = t; lv[i] = this._level(i, t); }
+      if (t > 0) any += t; else this.speed[i] = 0;
+    }
+    for (const s of this.stores) any += s.v;
+    if (any < DRY) this.wet = false;
+    this.version++;
+  }
+
+  /** The link from the tip's slice back toward the trachea. */
+  _behind() {
+    const c = this.grid.cells[this.block];
+    return this.block > 0 ? c.links.find((l) => this.grid.links[l].b === this.block) : -1;
+  }
+
+  _fromStore(st, q, put) {
+    if (st.v <= 0) return 0;
+    for (let k = 0; k < NK; k++) { const x = (q * st.mix[k]) / st.v; st.mix[k] -= x; if (put) put(k, x); }
+    st.v = Math.max(0, st.v - q);
+    return q;
+  }
+  _take(i, q) {
+    if (q <= 0) return 0;
+    const f = 1 - q / this.v[i];
+    for (let k = 0; k < NK; k++) { this._got[k] += this.mix[i * NK + k] * (1 - f); this.mix[i * NK + k] *= f; }
+    this.v[i] *= f;
+    this.lv[i] = this._level(i, this.v[i]);
+    return q;
+  }
+
+  /**
+   * Suction at the channel's mouth (port, in slice i), up to ml. The channel must be in the fluid, or within a
+   * millimetre of it. Wedged (0..1), it also empties the airways beyond and draws on what has run further down.
+   * Returns what came up, in mL; this.taken holds how much of it was of each kind.
+   */
+  suck(i, port, ml, wedged, dt) {
+    const got = (this._got = [0, 0, 0]);
+    this.taken = got;
+    if (!this.wet || i < 0 || ml <= 0) return 0;
+    const g = this.grid, want = ml * 1000, reach = -port[1] - LIFT;
+    let left = want;
+    const near = [i];
+    for (let ring = 0, a = 0; ring < 2; ring++) for (const end = near.length; a < end; a++) for (const l of g.cells[near[a]].links) { const L = g.links[l], j = L.a === near[a] ? L.b : L.a; if (!near.includes(j)) near.push(j); }
+    for (const j of near) {
+      if (left <= 0) break;
+      if (this.lv[j] <= reach || this.v[j] < DRY) continue;
+      left -= this._take(j, Math.min(left, Math.max(0, this.v[j] - this._below(j, reach))));
+    }
+    // beyond the tip
+    const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? FLUID.openShare.value : 0);
+    if (left > 0 && pull > 0) {
+      let far = Math.min(left, FLUID.wedgedMlS.value * 1000 * pull * dt);
+      const under = this._beyond(i);
+      for (const j of under) { if (far <= 0) break; if (this.v[j] >= DRY) { const q = this._take(j, Math.min(far, this.v[j])); far -= q; left -= q; } }
+      for (const j of under) {
+        if (far <= 0) break;
+        const s = g.cells[j].store;
+        if (s < 0 || this.stores[s].v <= 0) continue;
+        const q = this._fromStore(this.stores[s], Math.min(far, this.stores[s].v), (k, x) => { got[k] += x; });
+        far -= q; left -= q;
+      }
+    }
+    if (left < want) this.version++;
+    return (want - left) / 1000;
+  }
+  /** The slices beyond slice i, nearest first. */
+  _beyond(i) {
+    if (this._byI === i) return this._byList;
+    const list = [], { cells, links } = this.grid;
+    for (let q = [i], a = 0; a < q.length; a++) for (const l of cells[q[a]].links) if (links[l].a === q[a]) { q.push(links[l].b); list.push(links[l].b); }
+    this._byI = i; this._byList = list;
+    return list;
+  }
+
+  /** mL in the airways drawn, and further down but still within reach of suction. */
+  total() {
+    let a = 0, b = 0;
+    if (this.wet) { for (const x of this.v) a += x; for (const s of this.stores) b += s.v; }
+    return { airways: a / 1000, distal: b / 1000, gone: this.gone / 1000 };
+  }
+}
+
+/** Roughly normal, mean 0, spread 1, within 2.4. */
+function bell(rand) { return clamp((rand() + rand() + rand() + rand() - 2) * 1.732, -2.4, 2.4); }

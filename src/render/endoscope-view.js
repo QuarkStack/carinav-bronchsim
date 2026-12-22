@@ -13,6 +13,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
+import { WaterSurface } from './water-surface.js';
 import { smoothstep } from '../math.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
@@ -49,7 +50,8 @@ uniform float uFog;
 // saline
 uniform vec4 uWater;   // the lens under water, how cloudy, the jet's white-out, how pale the cloud is (0 tan to 1.6 cream)
 uniform vec4 uSwirl;   // streaks as it is drawn off: strength, direction, a number that changes with each
-uniform vec4 uArc;     // the water's edge passing: centre, radius, strength
+uniform vec4 uArc;     // the last water being drawn off the lens: where it goes, how far out its edge is, strength
+uniform vec2 uRush;    // a number that changes with each pass, and how fast it goes (0..1)
 uniform float uMilk;
 varying vec2 vUv;
 
@@ -68,7 +70,8 @@ vec3 toSRGB(vec3 c) {
 }
 // the drawn image at q (0 at the middle of the circle, 1 at its rim), held inside the part that was drawn
 // (textureLod, not texture: with an automatic level Direct3D would work through every drop at every point)
-vec3 at(vec2 q) { return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), 0.0).rgb; }
+vec2 bend = vec2(0.0); // how far the water on the lens shifts what is seen through it
+vec3 at(vec2 q) { q += bend; return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), 0.0).rgb; }
 // a film lying on one side of the lens, ragged at its edge; as it clears it draws back to a crescent at the rim
 float film(vec2 q, vec2 side, float k, float seed) {
   float s = dot(q, side) + 0.3 * (n2(q * 3.5 + seed) - 0.5) + 0.12 * (n2(q * 9.0 + seed) - 0.5);
@@ -81,6 +84,20 @@ void main() {
   float edge = 1.0 - smoothstep(0.985, 1.0, rho);
   if (rho > 1.0) { gl_FragColor = vec4(0.02, 0.02, 0.025, 1.0); return; }
   vec2 q = px / uRadius;
+  // the edge of the water leaving the lens, uneven like any film: the way out from where it is going, and how far
+  // outside the edge this point is. The water bends the view, most of all along its edge
+  vec3 rim = vec3(1.0, 0.0, 9.0);
+  if (uArc.w > 0.01) {
+    vec2 p = q - uArc.xy;
+    float r = max(length(p), 1e-3);
+    rim.xy = p / r;
+    float edgeAt = uArc.z * (1.0 + 0.55 * (n2(rim.xy * 1.4 + uRush.x) - 0.5)) + 0.16 * (n2(rim.xy * 3.4 + uRush.x * 1.7 + 9.0) - 0.5) + 0.05 * (n2(rim.xy * 9.0 + uRush.x * 3.1) - 0.5);
+    rim.z = r - edgeAt;
+    float in_ = 1.0 - smoothstep(-0.05, 0.02, rim.z);
+    bend = uArc.w * (rim.xy * (0.13 * exp(-rim.z * rim.z / 0.0032) - 0.10 * in_ * r)
+      + 0.10 * in_ * (vec2(n2(q * 3.1 + uRush.x), n2(q * 3.1 + uRush.x + 50.0)) - 0.5));
+  }
+  if (uSwirl.x > 0.01) bend += 0.09 * uSwirl.x * (vec2(n2(q * 2.7 + uSwirl.w * 1.9), n2(q * 2.7 + uSwirl.w * 1.9 + 60.0)) - 0.5);
   vec3 c = at(q);
   float mucus = uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0;
   float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
@@ -187,12 +204,28 @@ void main() {
     c = mix(c, vec3(0.80, 0.47, 0.25), 0.7 * uSwirl.x * streak);
   }
   if (uMilk > 0.01) c = mix(c, vec3(0.591, 0.270, 0.141) * (0.9 + 0.3 * n2(q * 2.0 + uSwirl.w)), uMilk);
-  // air coming back: the water's edge crosses the lens, a hard white arc with a fainter one beside it
+  // air coming back: the scope's light on the edge of the last water as it is drawn off the lens, and on the bubbles
+  // running with it: short bright dashes along the edge, and streaks drawn out toward where it is going
   if (uArc.w > 0.01) {
-    vec2 p = q - uArc.xy;
-    float r = length(p), off = r - uArc.z, along = acos(clamp(-dot(p, uArc.xy) / max(r * length(uArc.xy), 1e-4), -1.0, 1.0)) * uArc.z;
-    float line = 1.0 - smoothstep(0.012, 0.026, abs(off)) + 0.35 * (1.0 - smoothstep(0.008, 0.022, abs(off - 0.075)));
-    c = mix(c, vec3(1.0), min(1.0, uArc.w * line * (1.0 - smoothstep(0.30, 0.50, along))) * (1.0 - min(1.0, on)));
+    float gone = 1.0 - min(1.0, on), hot = 0.0, wide = 0.012 + 0.045 * smoothstep(0.45, 0.9, n2(rim.xy * 2.3 + uRush.x * 5.3));
+    float dash = smoothstep(0.54, 0.74, n2(rim.xy * 5.2 + uRush.x * 2.9 + 40.0));
+    hot = dash * (1.0 - smoothstep(0.35 * wide, wide, abs(rim.z + 0.4 * wide)));
+    // a second, fainter edge behind the first, broken into beads
+    float bead = smoothstep(0.55, 0.8, n2(rim.xy * 17.0 + uRush.x * 7.7));
+    hot = max(hot, 0.75 * bead * (1.0 - smoothstep(0.004, 0.016, abs(rim.z + 0.10 + 0.05 * n2(rim.xy * 4.0 + 3.0)))));
+    vec3 pale = vec3(0.0);
+    for (int i = 0; i < 6; i++) {
+      float k = float(i), h = h21(vec2(k + 1.3, uRush.x + 2.1)), g = h21(vec2(uRush.x + 5.7, k + 3.9)), a = 6.2832 * (h + 0.13 * k);
+      vec2 P = uArc.xy + vec2(cos(a), sin(a)) * uArc.z * (0.45 + 0.6 * g) * (1.0 + 0.3 * h), way = normalize(uArc.xy - P + 0.25 * vec2(g - 0.5, h - 0.5));
+      vec2 d = q - P;
+      float len = (0.05 + 0.26 * g * g) * (0.5 + uRush.y), t = clamp(dot(d, way) / len, 0.0, 1.0);
+      d -= way * t * len + vec2(-way.y, way.x) * 0.10 * len * sin(3.1416 * t) * (h - 0.5) * 4.0;
+      float r = (0.016 + 0.028 * h) * mix(1.0, 0.35, t), s = length(d);
+      hot = max(hot, 1.0 - smoothstep(0.45 * r, r, s));
+      pale += vec3(0.20, 0.18, 0.17) * exp(-s * s / (6.0 * r * r));
+    }
+    c = min(c + pale * uArc.w * gone, vec3(1.0));
+    c = mix(c, vec3(1.0, 0.99, 0.97), min(1.0, uArc.w * hot) * gone);
   }
   // lens vignette, less where the wall lies on the lens
   c *= 1.0 - 0.28 * smoothstep(0.6, 1.0, rho) * (1.0 - 0.7 * min(1.0, on));
@@ -226,7 +259,7 @@ export class EndoscopeView {
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uMucus: { value: new THREE.Vector3(0, 1, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
-        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uMilk: { value: 0 },
+        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 },
       },
       depthTest: false, depthWrite: false,
     });
@@ -238,6 +271,8 @@ export class EndoscopeView {
     this.circle = { cx: 0, cy: 0, r: 100 }; // in CSS pixels, for overlays
     this.markers = new Map(); // `${key}|${level}` -> { group, level }
     this.markerT = 0;
+    this.water = new WaterSurface(this.material); // the fluid lying in the airways
+    this.scene.add(this.water.mesh);
   }
 
   /**
@@ -355,10 +390,12 @@ export class EndoscopeView {
     u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1]);
     u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
+    this.fluid = care.fluid;
     // saline
     u.uWater.value.set(care.under, care.murk, care.white, care.tone);
     u.uSwirl.value.set(care.swirl, care.swirlDir[0], care.swirlDir[1], care.swirlN);
     u.uArc.value.set(care.arc.x, care.arc.y, care.arc.r, care.arc.k);
+    u.uRush.value.set(care.arc.n, care.arc.v);
     u.uMilk.value = care.milk;
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;
@@ -400,6 +437,7 @@ export class EndoscopeView {
     this._ensureTarget(size);
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
+    if (this.fluid) this.water.update(this.fluid, dt, this.pose.pos);
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);

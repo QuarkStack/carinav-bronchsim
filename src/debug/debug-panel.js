@@ -6,6 +6,7 @@
 // main.js acts on them.
 import { MARKER_RANGES } from '../input/settings.js';
 import { CARE } from '../scope/lens-care.js';
+import { FLUID } from '../scope/fluid.js';
 
 // Physics sliders: [key, label, min, max, step, what it does in plain words and which way to move it]
 const PHYSICS = [
@@ -343,7 +344,8 @@ export class DebugPanel {
     const sc = cfg.scoring;
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
-    for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running off by itself, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
+    for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running away in the throat, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
+    for (const [k, name] of [['speedMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid coming back with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged']]) add(name, FLUID[k]);
     est.append(ul);
   }
 

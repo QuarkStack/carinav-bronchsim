@@ -950,6 +950,11 @@ function lensRows(c) {
   const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
   return [
     ['Saline flushed', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
+    // (runs recorded before v0.11.0 have no account of where it went)
+    ...(c.flushes && c.suckedMl !== undefined ? [
+      ['Saline sucked back', `${c.suckedMl.toFixed(1)} mL (${Math.round((100 * c.suckedMl) / c.salineMl)}%)`],
+      ['Left behind', `${c.airwaysMl.toFixed(1)} mL in the airways, ${c.distalMl.toFixed(1)} mL further down that suction could still reach, ${Math.max(0, c.salineMl - c.suckedMl - c.airwaysMl - c.distalMl).toFixed(1)} mL that will not come back`],
+    ] : []),
     ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
     ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
     ...(gfx.drops ? [['Lens cleared', by.length ? by.join(', ') : c.dirtyS ? 'Not cleared' : '-'], ['Time with the lens dirty', `${c.dirtyS.toFixed(1)} s`]] : []),

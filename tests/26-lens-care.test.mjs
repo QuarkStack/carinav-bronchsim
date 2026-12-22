@@ -61,6 +61,7 @@ test('the view whites out, turns cloudy, and clears over about a second; the wat
   near(seen.white, 0.1, 0.02, 'white for a tenth of a second');
   assert.ok(c.under > 0.9 && c.murk > 0.7, `under ${c.under}, murk ${c.murk}`);
   assert.equal(c.state(), 'under water');
+  run(c, 0.6, { flush: true }); // held to 5 mL: there is enough to fill the segment
   run(c, 1);
   assert.ok(c.murk < 0.15, `still cloudy ${c.murk}`);
   assert.ok(c.under > 0.5, 'a segment holds the water for a while');
@@ -69,10 +70,24 @@ test('the view whites out, turns cloudy, and clears over about a second; the wat
   run(dry, 1, { flush: true });
   run(dry, 0.8, { suction: 1 }, (t, k) => { if (k.swirl > 0.3) streaks += DT; });
   assert.ok(streaks > 0.2, `streaks for ${streaks} s`);
-  assert.equal(dry.pool, 0);
+  assert.equal(dry.under, 0);
   // a bigger channel empties the same water sooner
-  const left = (id) => { const k = make({ presetId: id }); run(k, 1, { flush: true }); run(k, 0.3, { suction: 1 }); return k.pool; };
+  const left = (id) => { const k = make({ presetId: id }); run(k, 1, { flush: true }); run(k, 0.3, { suction: 1 }); return k.count.salineMl - k.count.suckedMl; };
   assert.ok(left('ultrathin') > left('standard') && left('standard') > left('therapeutic'));
+});
+
+test('as air returns the last water is drawn off toward the channel, or down when nothing is sucking', () => {
+  const passes = (lens, o) => {
+    const c = make(), seen = [];
+    run(c, 1.05, { flush: true, lens });
+    run(c, 3, { lens, ...o }, (t, k) => { if (k.arc.k > 0) seen.push({ ...k.arc }); });
+    return seen;
+  };
+  const sucked = passes(TRACHEA, { suction: 1 }), left = passes(TRACHEA, {});
+  assert.ok(new Set(sucked.map((a) => a.n)).size >= 2, 'more than one pass');
+  assert.ok(sucked.every((a) => a.x > 0.3), 'to the right of the view, where the channel is');
+  assert.ok(left.length > 3 && left.every((a) => a.y < -0.3), 'down');
+  for (let i = 1; i < sucked.length; i++) if (sucked[i].n === sucked[i - 1].n && sucked[i].r0 === sucked[i - 1].r0) assert.ok(sucked[i].r < sucked[i - 1].r, 'closing in');
 });
 
 test('one flush with suction takes drops, thin mucus, fresh blood and fog; without suction it leaves drops', () => {
@@ -173,8 +188,8 @@ test('suction in the open, or with water to draw, does not take the wall', () =>
   const c = run(make(), 4, { suction: 1, lens: TRACHEA });
   assert.equal(c.fold, 0); assert.equal(c.summary().wallS, 0); assert.equal(c.marks.length, 0);
   const w = run(make(), 1, { flush: true });
-  run(w, 0.2, { suction: 1 });
-  assert.ok(w.pool > 0.5); assert.equal(w.fold, 0);
+  run(w, 0.15, { suction: 1 });
+  assert.ok(w.under > 0.5 && w.count.suckedMl > 0.3); assert.equal(w.fold, 0);
 });
 
 test('taking the scope right out and holding wipes the tip with gauze, whatever is on it', () => {

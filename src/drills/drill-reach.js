@@ -21,7 +21,7 @@ import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.10.0-m4';
+export const SIM_VERSION = '0.11.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -439,7 +439,7 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
-      lens: this.care.state(), salineMl: this.care.count.salineMl, suctionS: this.care.count.suctionS,
+      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, fluidMl: this.care.fluid.total().airways, suctionS: this.care.count.suctionS,
     };
   }
 }
