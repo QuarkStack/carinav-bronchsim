@@ -31,6 +31,7 @@
 
 <aside id="hud" class="hud" aria-label="Run and scope status"></aside>
 <div id="touch"></div>
+<div id="fps" class="fps" aria-hidden="true" hidden></div>
 
 <div id="replay-bar" class="replay-bar" hidden>
   <span>Replay</span>
@@ -56,7 +57,7 @@
 <div id="start" class="modal" hidden>
   <div class="card">
     <h1>Carinav <span class="h1-sub">bronchoscopy simulator</span></h1>
-    <p class="sub">Segment reach, name-as-you-go and target drills &#xB7; M3 training build</p>
+    <p class="sub">Segment reach, name-as-you-go and target drills &#xB7; milestone 4 build</p>
     <p id="start-intro">Enter all 18 segmental bronchi (RB1 to RB10, LB1+2 to LB10) in any order. The clock starts with your first move. A segment counts as entered when the tip is 1 mm past its mouth for 0.3 s.</p>
     <div class="row">
       <label>Drill
@@ -127,6 +128,7 @@
     <div class="actions">
       <button id="start-go" class="btn primary">Start (Enter)</button>
       <button id="start-controls" class="btn ghost">Controls</button>
+      <button id="start-graphics" class="btn ghost">Graphics</button>
       <button id="start-help" class="btn ghost">Help</button>
     </div>
     <p class="fine">Education prototype, not a validated assessment. Airway sizes come from published CT morphometry; values marked estimate in the debug panel (backtick) are being tuned by feel. Non-commercial use only: code under PolyForm Noncommercial 1.0.0, data and text under CC BY-NC 4.0, three.js under MIT; sources and credits in NOTICE.md.</p>
@@ -141,6 +143,7 @@
       <button id="pause-finish" class="btn">Finish this run</button>
       <button id="pause-controls" class="btn ghost">Controls</button>
       <button id="pause-restart" class="btn ghost">Restart</button>
+      <button id="pause-graphics" class="btn ghost">Graphics</button>
       <button id="pause-menu" class="btn ghost">Main menu</button>
     </div>
   </div>
@@ -189,6 +192,7 @@
 </div>
 
 <div id="controls" class="modal top" hidden></div>
+<div id="graphics" class="modal top" hidden></div>
 
 <div id="confirm" class="modal top" role="alertdialog" aria-labelledby="confirm-title" hidden>
   <div class="card narrow">
@@ -221,6 +225,7 @@
     <dt>Target</dt><dd>Start screen, Drill. Reach each segment named at the top of the view in turn (1, 3 or 5 random, all 18 in a random order, or one you pick). A target counts when the tip is 1 mm past its mouth for 0.3 s; another segment the tip goes 3 mm or more into on the way is a wrong turn (the results give how far). The run ends when the last one is reached. The results give each target's time, wrong turns and peak tip force; the reach and naming drills also say whether you went in a standard order.</dd>
     <dt>Lost start</dt><dd>Start screen, Start: Lost. The scope begins a few mm short of a carina somewhere past the main carina (a main, lobar or trunk bronchus), with every aid hidden: work out where you are from what you see. It takes a second or so to place the scope; the clock starts with your first move, and the results say where you started.</dd>
     <dt>Pause, debug</dt><dd>Esc, backtick ( ` )</dd>
+    <dt>Graphics</dt><dd>Start menu or pause menu. If the picture is not smooth, press Test this computer there: it times each preset and picks the best-looking one that keeps up.</dd>
   </dl>
   <h3>DualSense (USB cable, Chrome or Edge)</h3>
   <dl>
@@ -229,7 +234,7 @@
     <dt>Lever by D-pad</dt><dd>D-pad down tips up, D-pad up tips down; the lever stays where you leave it. Circle eases it back to neutral.</dd>
     <dt>Rotate</dt><dd>Tilt the controller like a steering wheel. The angle is measured against gravity, so levelling the controller always brings the scope back. Holding it upright? Choose the upright grip in Controls, which follows the turn from the gyro (Cross recentres any drift). Hold L1 to freeze rotation while you re-grip (clutch), or set Controls so that rotation follows only while L1 is held. Cross recentres.</dd>
     <dt>Connecting</dt><dd>Connect once; after that the controller reconnects by itself when plugged in. If it stops responding (for example while Steam holds it), the button offers Reconnect.</dd>
-    <dt>Other</dt><dd>Menus (start, pause, results, Help, Controls): D-pad or left stick to move, left and right to change a drop-down, Cross to press, Circle to close, right stick to scroll. R1 fine, L2 suction, Triangle labels, Square name the opening (name-as-you-go: then the D-pad, left stick or right stick chooses, Cross or Square selects, Circle closes, D-pad left and right switch the ring), touchpad click outside view, Options pause. The clock ring, segment tracker and tip position can be given to any free button in Controls. The controller rumbles as the force at the tip rises, along the curve set in Controls, and by default only while you move the scope or press the lever further; bumps add a short pulse when the force at the tip jumps (threshold in Controls).</dd>
+    <dt>Other</dt><dd>Menus (start, pause, results, Help, Controls, Graphics): D-pad or left stick to move, left and right to change a drop-down, Cross to press, Circle to close, right stick to scroll. R1 fine, L2 suction, Triangle labels, Square name the opening (name-as-you-go: then the D-pad, left stick or right stick chooses, Cross or Square selects, Circle closes, D-pad left and right switch the ring), touchpad click outside view, Options pause. The clock ring, segment tracker and tip position can be given to any free button in Controls. The controller rumbles as the force at the tip rises, along the curve set in Controls, and by default only while you move the scope or press the lever further; bumps add a short pulse when the force at the tip jumps (threshold in Controls).</dd>
   </dl>
   <h3>Touch</h3>
   <dl>

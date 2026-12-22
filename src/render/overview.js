@@ -6,12 +6,28 @@
 // everything beyond it), so it closes in one level each time the tip goes a level deeper: whole tree from the
 // trachea, one lung from a main bronchus, a lobe, a segment, a subsegment. The zoom buttons scale that framing;
 // zoomed in past it, the view drifts to centre on the tip. Display only: nothing here touches the physics.
+//
+// It is drawn into a picture of its own with smooth edges and then copied to the page's canvas, which has none.
 
 import * as THREE from '../../vendor/three.module.js';
+
+const copyVertex = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const copyFragment = /* glsl */ `
+uniform sampler2D tMap;
+varying vec2 vUv;
+void main() { gl_FragColor = vec4(texture2D(tMap, vUv).rgb, 1.0); }`;
 
 export class OverviewView {
   constructor(renderer) {
     this.renderer = renderer;
+    this.samples = 4; // edge smoothing (graphics settings)
+    this.target = null;
+    this.copyScene = new THREE.Scene();
+    this.copyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.copyMat = new THREE.ShaderMaterial({ vertexShader: copyVertex, fragmentShader: copyFragment, uniforms: { tMap: { value: null } }, depthTest: false, depthWrite: false });
+    this.copyScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.copyMat));
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-80, 80, 110, -110, 1, 2000);
     this.angle = 0; // rotation of the view about the patient's long axis (rad); 0 = anterior view
@@ -154,6 +170,19 @@ export class OverviewView {
     this.tip.position.set(t[0], t[1], t[2]);
   }
 
+  _ensureTarget(w, h) {
+    const t = this.target;
+    if (t && t.width === w && t.height === h && t.samples === this.samples) return;
+    if (t) t.dispose();
+    this.target = new THREE.WebGLRenderTarget(w, h, {
+      samples: this.samples, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', // screen colours, stored as they are
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    });
+    // three.js writes screen colours, as it does to the canvas, only into a target flagged like this; any other gets
+    // linear light, in which the see-through airways would blend differently
+    this.target.isXRRenderTarget = true;
+  }
+
   /** Render into a rectangle (x, y from the bottom-left, w, h) in CSS pixels. */
   render(rect) {
     const r = this.renderer;
@@ -172,12 +201,17 @@ export class OverviewView {
     this.camera.left = -halfW; this.camera.right = halfW;
     this.camera.top = halfW / aspect; this.camera.bottom = -halfW / aspect;
     this.camera.updateProjectionMatrix();
+    const dpr = r.getPixelRatio();
+    this._ensureTarget(Math.max(1, Math.round(rect.w * dpr)), Math.max(1, Math.round(rect.h * dpr)));
+    r.setClearColor(0x0d1117, 1);
+    r.setRenderTarget(this.target);
+    r.render(this.scene, this.camera);
+    r.setRenderTarget(null);
+    this.copyMat.uniforms.tMap.value = this.target.texture;
     r.setScissorTest(true);
     r.setScissor(rect.x, rect.y, rect.w, rect.h);
     r.setViewport(rect.x, rect.y, rect.w, rect.h);
-    r.setClearColor(0x0d1117, 1);
-    r.clear(true, true, false);
-    r.render(this.scene, this.camera);
+    r.render(this.copyScene, this.copyCam);
     r.setScissorTest(false);
     r.setClearColor(0x000000, 1);
   }

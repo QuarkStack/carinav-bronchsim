@@ -27,6 +27,8 @@ import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, Ru
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
 import { ControlsDialog } from './ui/controls-dialog.js';
+import { GraphicsDialog } from './ui/graphics-dialog.js';
+import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
 import { PadMenu } from './ui/pad-menu.js';
 import { LensFX } from './render/lens-fx.js';
 import { newSeedString, makeRng } from './rng.js';
@@ -58,10 +60,11 @@ const app = {
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
   red: 0,
-  dialog: null, // 'controls' or 'confirm' while one is open: the scope ignores input
+  dialog: null, // 'controls', 'graphics' or 'confirm' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
 const settings = loadSettings();
+const gfx = loadGraphics(); // this computer's graphics settings (render/graphics.js)
 const viewPose = { fwd: null, up: null }; // smoothed camera direction (display only)
 const rumbleGate = new RumbleGate(); // rumble only while moving (settings.rumble.onlyMoving)
 const bumps = new BumpDetector(); // short pulses when the tip force jumps (settings.rumble.bump)
@@ -73,7 +76,8 @@ const overlay = $('overlay');
 const octx = overlay.getContext('2d');
 let renderer, scopeView, overview;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // no edge smoothing for the page's whole canvas: each view smooths its own picture before it is put there
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (err) {
   fatal('This browser could not start WebGL, which the simulator needs. Try an up-to-date Chrome, Edge or Firefox.');
   throw err;
@@ -84,7 +88,6 @@ overview = new OverviewView(renderer);
 // water and mucus on the lens (visual only; lens-fx.js), seeded per run so a replay leaves the same drops
 const lensFx = new LensFX(1);
 app.lensFx = lensFx;
-app.lensDrops = true;
 /** A 32-bit number from a run's seed string (FNV-1a), for the lens drops' generator. */
 function seedNumber(seed) {
   let h = 0x811c9dc5;
@@ -164,10 +167,40 @@ function openControls() {
   app.dialog = 'controls';
   controls.show(settings);
 }
-// Escape closes the Controls dialog (the x button in its corner does the same); while a key is being reassigned
-// the dialog's own capture takes Escape first and cancels that instead.
+/** Draw by the graphics settings (picture: other values for them, while the speed test tries each preset). */
+function applyGraphics(picture = gfx) {
+  scopeView.setQuality(picture);
+  overview.samples = picture.edges;
+  debug.setLensDrops(gfx.drops);
+  if (!gfx.drops) lensFx.clear();
+  $('fps').hidden = !gfx.showFps;
+}
+const graphics = new GraphicsDialog($('graphics'), {
+  onChange: () => { saveGraphics(gfx); applyGraphics(); },
+  onTest: async (onStep) => {
+    const gl = renderer.getContext(), px = new Uint8Array(4);
+    app.testing = true; // the frame loop stands still meanwhile
+    try {
+      return await speedTest({
+        apply: applyGraphics, draw: () => draw(0), finish: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px),
+        now: () => performance.now(), rest: () => new Promise((res) => { setTimeout(res, 30); }), onStep,
+      });
+    } finally { app.testing = false; lastT = performance.now(); applyGraphics(); }
+  },
+  onClose: () => { app.dialog = null; document.body.classList.remove('graphics-open'); },
+});
+function openGraphics() {
+  app.dialog = 'graphics';
+  document.body.classList.add('graphics-open');
+  graphics.show(gfx);
+}
+applyGraphics();
+// Escape closes the Controls or Graphics dialog (the x button in its corner does the same); while a key is being
+// reassigned the Controls dialog's own capture takes Escape first and cancels that instead.
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && app.dialog === 'controls' && !kbm.capture) { controls.hide(); e.preventDefault(); }
+  if (e.code !== 'Escape') return;
+  if (app.dialog === 'controls' && !kbm.capture) { controls.hide(); e.preventDefault(); }
+  if (app.dialog === 'graphics') { graphics.hide(); e.preventDefault(); }
 }, true);
 kbm.attach(window, canvas);
 kbm.onToggle = (name) => { if (name === 'debug') debug.toggle(); };
@@ -431,7 +464,7 @@ function rebuildDebug() {
     markers: settings.markers,
     physics: { ...presetPhysics(scopes, app.presetId), ...(app.overrides.physics || {}) }, physicsDefaults: presetPhysics(scopes, app.presetId),
     ui: app.ui,
-    look: { lensDrops: app.lensDrops },
+    look: { lensDrops: gfx.drops },
   });
 }
 
@@ -504,7 +537,7 @@ function menuContext() {
   if (app.namer) return null;
   const card = (root) => root.querySelector('.card') || root;
   if (app.dialog === 'confirm') { const root = $('confirm'); return { key: 'confirm', root, scroll: card(root), def: $('confirm-cancel'), close: $('confirm-cancel') }; }
-  if (app.dialog === 'controls') { const root = $('controls'); return { key: 'controls', root, scroll: card(root), close: root.querySelector('.ctl-close') }; }
+  if (app.dialog === 'controls' || app.dialog === 'graphics') { const root = $(app.dialog); return { key: app.dialog, root, scroll: card(root), close: root.querySelector('.ctl-close') }; }
   if (app.dialog || !app.overlay) return null;
   if (!$('help').hidden) return { key: 'help', root: $('help'), scroll: $('help'), def: $('help-close'), close: $('help-close') };
   const root = $(app.overlay);
@@ -1048,6 +1081,7 @@ function wireOverlays() {
   $('pause-restart').addEventListener('click', () => confirmLeave(() => { newRun(); showOverlay(null); }, 'restart'));
   $('pause-menu').addEventListener('click', () => confirmLeave(() => { newRun(); buildStart(); showOverlay('start'); }));
   $('pause-controls').addEventListener('click', openControls);
+  $('pause-graphics').addEventListener('click', openGraphics);
   $('sum-new').addEventListener('click', () => { newRun(); showOverlay(null); });
   $('sum-menu').addEventListener('click', () => { newRun(); buildStart(); showOverlay('start'); });
   $('sum-download').addEventListener('click', () => app.last && download(`bronchsim-run-${stamp()}.bsrp`, app.last.buffer, 'application/octet-stream'));
@@ -1064,6 +1098,7 @@ function wireOverlays() {
   $('start-help').addEventListener('click', () => $('help').toggleAttribute('hidden'));
   $('btn-controls').addEventListener('click', openControls);
   $('start-controls').addEventListener('click', openControls);
+  $('start-graphics').addEventListener('click', openGraphics);
   $('ov-left').addEventListener('click', () => { overview.angle -= 30 * DEG; });
   $('ov-right').addEventListener('click', () => { overview.angle += 30 * DEG; });
   $('ov-zin').addEventListener('click', () => overview.zoomBy(1.4));
@@ -1173,7 +1208,7 @@ function wireDebug() {
     setTimeout(() => download(`dualsense-capture-${stamp()}.json`, JSON.stringify(ds.takeCapture()), 'application/json'), 1000);
   });
   debug.on('wireframe', (on) => scopeView.setWireframe(on));
-  debug.on('lens-drops', (on) => { app.lensDrops = on; if (!on) lensFx.clear(); });
+  debug.on('lens-drops', (on) => { gfx.drops = on; saveGraphics(gfx); applyGraphics(); });
   debug.on('lens-splash', () => lensFx.splash(1, true));
   debug.on('aid', ({ name, on }) => setAid(name, on));
   debug.on('variants', async (ids) => {
@@ -1323,7 +1358,7 @@ function draw(dt) {
   // that clears them (visual only; the clock stands still behind a menu)
   const lensDt = app.overlay || app.dialog ? 0 : dt * (app.mode === 'replay' ? app.replaySpeed : 1);
   lensFx.update(lensDt, { red: app.red, wet: d.upperSteps && d.upperSteps.region ? 1 : 0.3, lens, gap: d.lensMm });
-  if (!app.lensDrops) { lensFx.drops = []; lensFx.smear = 0; }
+  if (!gfx.drops) { lensFx.drops = []; lensFx.smear = 0; }
   scopeView.setLens(lensFx);
   scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
@@ -1438,7 +1473,8 @@ function rumble(d) {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
+  if (app.testing || !frameDue(now, lastT, gfx.cap)) return;
+  const real = Math.max(0, (now - lastT) / 1000), dt = Math.min(0.1, real);
   lastT = now;
   acc += dt * (app.mode === 'replay' ? app.replaySpeed : 1);
   let n = 0;
@@ -1447,13 +1483,26 @@ function loop(now) {
   if (n >= 24) acc = 0;
   if (n) physMs = physMs * 0.9 + ((performance.now() - t0) / n) * 0.1;
   draw(dt);
-  fpsAcc += dt; fpsN++;
-  if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  fpsAcc += real; fpsN++;
+  if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; showFps(); }
   dbgAcc += dt;
   if (dbgAcc > 0.125 && app.drill) {
     dbgAcc = 0;
     debug.updateLive({ drill: app.drill, fps, physMs, red: app.red, exposure: scopeView.exposure, seed: app.seed, gyro: ds.connected ? ds.gyro : null, rumble: app.rumbleParts });
   }
+}
+
+let slowS = 0;
+/** Twice a second: the frame rate where it is shown, and one hint, ever, if a run stays slow for ten seconds. */
+function showFps() {
+  if (gfx.showFps) $('fps').textContent = `${Math.round(fps)} frames/s`;
+  if (app.dialog === 'graphics') graphics.setFps(fps);
+  const running = app.mode === 'live' && !app.overlay && !app.dialog && app.drill && app.drill.phase === 'running';
+  slowS = running && fps < 40 && gfx.cap !== 30 ? slowS + 0.5 : 0;
+  if (slowS < 10 || gfx.hinted) return;
+  gfx.hinted = true;
+  saveGraphics(gfx);
+  toast(`The picture is running at ${Math.round(fps)} frames a second. Graphics, in the pause menu, can speed it up.`, 8000);
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -1468,12 +1517,12 @@ function setLoading(text) {
   if (text) $('loading-text').textContent = text;
 }
 let toastTimer = null;
-function toast(text) {
+function toast(text, ms = 3500) {
   const t = $('toast');
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 function fatal(text) {
   const e = document.getElementById('loading');

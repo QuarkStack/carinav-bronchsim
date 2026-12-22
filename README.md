@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.9.2-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.9.3-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -327,6 +327,30 @@ advances and rotates (no gyro), left stick is the lever.
 Leaving a run that has started (Main menu, Restart, or closing the tab) asks first, because runs are saved only
 when they finish.
 
+## Graphics
+
+If the picture is not smooth, open **Graphics** (start menu, or pause menu above Main menu) and press **Test this
+computer and choose for me**. It draws the present view over and over at each preset for a few seconds, says how many
+frames a second each gives, and picks the best-looking one that holds 60 (or 30). The menu stands at the right edge, so
+every change shows in the picture at once. The settings are kept in the browser, so a laptop and a desktop each have
+their own.
+
+| Setting | Low | Medium | High (default) | Ultra | What it costs |
+| --- | --- | --- | --- | --- | --- |
+| Sharpness: points drawn per screen point, along a line | 60% | 80% | 100% | 140% | Most. The work goes with the square: 70% is half of 100% |
+| Airway wall | Plain | Simple | Full | Full | Much. Simple leaves out vessels, creases and the threads and beads of the film; Plain also has no relief |
+| Edge smoothing | Some | Best | Best | Best | A little to a fair amount on a laptop |
+| Glare round bright highlights | Off | On | On | On | A little |
+
+Not part of a preset: water and mucus on the lens (on or off), a frame limit (60 or 30 a second, for a cooler laptop or
+a steadier picture), and the frame rate in the corner of the picture. If a run stays under 40 frames a second for ten
+seconds, a note points here, once. None of this touches the physics, the scoring or a replay.
+
+How the picture is drawn (0.9.3): the wide-angle image is projected as such at each corner of the airway surface, so
+every point worked out is a point seen. Before, a flat image twice the size was drawn and bent afterwards. The wall's
+patterns read their random numbers from a small table instead of computing them, and nothing in the drawing code makes
+Windows work out both halves of a choice for every point.
+
 ## How much the scope bends, and how it is modelled
 
 Three parts, with very different stiffness:
@@ -504,9 +528,9 @@ in any browser and in Node.
 - `serve.py`, `start-windows.bat`: the local server and the double-click launcher
 - `src/input`: keyboard and mouse, touch, DualSense over WebHID, Gamepad API, the control composer and the saved
   control settings
-- `src/ui`: the Controls dialog
-- `src/render`: endoscope view, outside view, HUD and overlays, and the results map (`results-map.js`, a 2D
-  drawing of the tree with the tip's path, shown when a run finishes)
+- `src/ui`: the Controls and Graphics dialogs, controller navigation of the menus, learning points
+- `src/render`: endoscope view, outside view, HUD and overlays, the graphics settings and speed test (`graphics.js`),
+  and the results map (`results-map.js`, a 2D drawing of the tree with the tip's path, shown when a run finishes)
 - `src/drills`: the segment-reach drill, scoring and the static reach check
 - `src/debug`: debug panel and replay format
 - `data`: anatomy table, scope presets and scoring thresholds, each value with its basis (published, model or estimate)
@@ -549,6 +573,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 22. Lens drops and the wipe: drops only once the lens lifts off the wall, more and larger where the wall is wetter; left alone they stay for at least 30 s; sliding gently over the wall takes them off and the lens comes away clean; lying still or lifting straight off does not; pressed flat it blanches the wall, does not wipe and smears; at most 12 drops, and the same seed leaves the same ones.
 23. Outside view: the drawn shaft ends at the tip marker, whatever the number of nodes in the scope.
 24. Wall look: no triangle of the drawn mesh is stretched between two branches, the thin edge of a carina is drawn on the edge and faces the parent, and its web runs on up the parent's wall and is gone in mid-trachea.
+25. Graphics: High by default, settings kept and junk ignored, the frame limit on 60 and 120 Hz screens, the speed test's timing and its choice, the menu's buttons where they belong, no gradient taken inside a branch of the wall shader, and the noise table the same every time.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -588,6 +613,9 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
 - The drawn back wall of the trachea and main bronchi is smoothed by up to about 1 mm near the ends of a branch; the
   wall the scope feels is unchanged.
+- The graphics presets were set by the work they ask for and checked by eye, not timed on many computers: the speed test
+  in Graphics is the measure that counts. It times the view on screen, and a close look into a wet junction can take a
+  little longer than the open trachea.
 - The upper airway (mouth start) is a fixed, low-detail model: the tongue, jaw and epiglottis do not move, the cords
   stay open, and the walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
   this table's trachea and subglottis), shorter than the 251 mm (women) and 271 mm (men) measured with a

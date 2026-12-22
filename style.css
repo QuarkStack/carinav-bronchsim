@@ -210,6 +210,18 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .ctl-table select { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; color: var(--text); font-size: 13px; }
 .ctl-key { display: inline-block; min-width: 90px; padding: 2px 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
 .ctl-warn { color: #e0a040; font-size: 12px; min-height: 0; }
+
+/* graphics menu: at the right edge, the picture left clear; the start or pause card steps aside meanwhile */
+#graphics { justify-content: flex-end; background: none; padding: 12px; }
+#graphics .card { width: min(420px, 100%); max-height: 100%; box-shadow: 0 0 24px rgba(0, 0, 0, 0.6); }
+body.graphics-open .modal:not(#graphics), body.graphics-open .help { visibility: hidden; }
+.gfx-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px; }
+.gfx-note { font-size: 12px; margin: 6px 0 8px; }
+.gfx .gfx-help { margin: 0 0 12px; }
+.card label.gfx-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; font-size: 13px; color: var(--text); margin: 6px 0 4px; }
+.card label.gfx-row.with-out { grid-template-columns: 110px 1fr 48px; }
+.gfx-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.fps { position: fixed; z-index: 6; top: 8px; right: calc(var(--hudw) + 10px); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
 .dbg-row output.tuned { color: #6fd3c9; }
 
 /* M3: training aids, training mode and the results */

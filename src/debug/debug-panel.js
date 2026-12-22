@@ -265,6 +265,7 @@ export class DebugPanel {
     const drops = this._check(view, 'Lens drops and smears', cfg.look ? cfg.look.lensDrops : true,
       'Water and mucus left on the lens when the tip touches the wall, out of focus as on a real scope; more in the upper airway. They stay for up to a minute: slide the lens gently along the wall for a second or two to wipe them off.');
     drops.addEventListener('change', () => this.emit('lens-drops', drops.checked));
+    this.dropsCheck = drops;
     const splash = el('button', 'btn small ghost', 'Splash the lens (test)');
     splash.title = 'Leave a handful of drops and a smear on the lens now, to see how they look.';
     splash.addEventListener('click', () => this.emit('lens-splash'));
@@ -349,6 +350,9 @@ export class DebugPanel {
     parent.append(row);
     return inp;
   }
+  /** Keep the lens tick box in step with the Graphics menu, which has the same setting. */
+  setLensDrops(on) { if (this.dropsCheck) this.dropsCheck.checked = on; }
+
   _check(parent, label, checked, tip) {
     const row = el('label', 'dbg-check');
     if (tip) row.title = tip;

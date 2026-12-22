@@ -1,15 +1,21 @@
-// The bronchoscope image: a camera at the lens looking along the tip axis, rendered square at the lens's full
-// field angle into a linear HDR target, then one post pass that maps it to an equidistant fisheye circle
-// (radius proportional to view angle, as a real wide-angle bronchoscope lens), applies exposure, tone mapping,
-// red-out with blur, a soft glare round blown highlights, drops and smears on the lens (lens-fx.js: out of
-// focus, each a blurred, flipped image of what lies behind it with a milky, brighter rim where the scope's own
-// light catches it), vignette and the circular mask. Nothing is mirrored: the picture follows the scope.
+// The bronchoscope image: a camera at the lens looking along the tip axis, drawn straight as an equidistant fisheye
+// circle (radius proportional to view angle, as a real wide-angle bronchoscope lens; airway-material.js, FISHEYE)
+// into a linear HDR target, then one post pass over the circle that applies exposure, tone mapping, red-out with
+// blur, a soft glare round blown highlights, drops and smears on the lens (lens-fx.js: out of focus, each a blurred,
+// flipped image of what lies behind it with a milky, brighter rim where the scope's own light catches it), vignette
+// and the circular mask. Nothing is mirrored: the picture follows the scope.
 // The name-as-you-go marker (a ring in the opening's mouth and an arrow down the bronchus) is drawn in the same
 // scene, so the airway walls hide whatever part of it lies behind them.
+// How much is drawn (points per screen point, edge smoothing, wall detail, glare) comes from the graphics settings
+// through setQuality().
 
 import * as THREE from '../../vendor/three.module.js';
-import { makeAirwayMaterial, airwayGeometry } from './airway-material.js';
+import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
 import { smoothstep } from '../math.js';
+
+// the round image fills this much of the square it is drawn in, so its rim has something to blend with
+const FILL = 0.98;
+const SURROUND = 0x050506; // the dark round the circle, the same as the post pass's own
 
 const postVertex = /* glsl */ `
 varying vec2 vUv;
@@ -21,8 +27,7 @@ uniform sampler2D tScene;
 uniform vec2 uRes;
 uniform vec2 uCenter;
 uniform float uRadius;
-uniform float uHalfFov;
-uniform float uTanHalf;
+uniform float uFill;
 uniform float uExposure;
 uniform float uRed;
 uniform float uTime;
@@ -48,32 +53,25 @@ vec3 aces(vec3 x) {
 vec3 toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
-vec2 fisheyeUV(vec2 px) {
-  float r = length(px);
-  float rho = r / uRadius;
-  float th = rho * uHalfFov;
-  float rin = tan(min(th, 1.55)) / uTanHalf;
-  vec2 dir = r > 1e-4 ? px / r : vec2(0.0);
-  return 0.5 + 0.5 * dir * rin;
-}
+// the drawn image at q (0 at the middle of the circle, 1 at its rim), held inside the part that was drawn
+// (textureLod, not texture: with an automatic level Direct3D would work through every drop at every point)
+vec3 at(vec2 q) { return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), 0.0).rgb; }
 void main() {
   vec2 px = vUv * uRes - uCenter;
   float rho = length(px) / uRadius;
   float edge = 1.0 - smoothstep(0.985, 1.0, rho);
   if (rho > 1.0) { gl_FragColor = vec4(0.02, 0.02, 0.025, 1.0); return; }
-  vec2 uv = fisheyeUV(px);
-  vec3 c = texture2D(tScene, uv).rgb;
   vec2 q = px / uRadius;
+  vec3 c = at(q);
   // mucus smear: part of the view behind a film, blurred, flattened and milky, with a ragged edge
   if (uSmear > 0.01) {
     float side = dot(q, uSmearDir) + 0.3 * (n2(q * 3.5 + 7.0) - 0.5) + 0.12 * (n2(q * 9.0) - 0.5);
     float m = smoothstep(-0.35, 0.15, side) * uSmear;
     if (m > 0.0) {
-      float b = 0.022;
-      vec3 acc = texture2D(tScene, uv).rgb;
-      acc += texture2D(tScene, uv + vec2(b, 0.0)).rgb + texture2D(tScene, uv - vec2(b, 0.0)).rgb;
-      acc += texture2D(tScene, uv + vec2(0.0, b)).rgb + texture2D(tScene, uv - vec2(0.0, b)).rgb;
-      acc += texture2D(tScene, uv + vec2(b, b) * 0.7).rgb + texture2D(tScene, uv - vec2(b, b) * 0.7).rgb;
+      float b = 0.058;
+      vec3 acc = c;
+      acc += at(q + vec2(b, 0.0)) + at(q - vec2(b, 0.0)) + at(q + vec2(0.0, b)) + at(q - vec2(0.0, b));
+      acc += at(q + vec2(b, b) * 0.7) + at(q - vec2(b, b) * 0.7);
       acc /= 7.0;
       c = mix(c, acc, 0.9 * m);
     }
@@ -88,30 +86,24 @@ void main() {
     if (dist > 1.2) continue;
     float body = 1.0 - smoothstep(0.6, 1.0, dist);
     float rim = smoothstep(0.45, 0.88, dist) * (1.0 - smoothstep(0.88, 1.15, dist));
-    vec2 quv = fisheyeUV((D.xy - dq * 0.55) * uRadius);
-    float b = 0.02 + 0.05 * D.z;
-    vec3 behind = 2.0 * texture2D(tScene, quv).rgb;
-    behind += texture2D(tScene, quv + vec2(b, 0.0)).rgb + texture2D(tScene, quv - vec2(b, 0.0)).rgb;
-    behind += texture2D(tScene, quv + vec2(0.0, b)).rgb + texture2D(tScene, quv - vec2(0.0, b)).rgb;
+    vec2 o = D.xy - dq * 0.55;
+    float b = 0.052 + 0.13 * D.z;
+    vec3 behind = 2.0 * at(o) + at(o + vec2(b, 0.0)) + at(o - vec2(b, 0.0)) + at(o + vec2(0.0, b)) + at(o - vec2(0.0, b));
     behind /= 6.0;
     c = mix(c, behind * 1.1, body * D.w);
     dropGlow += D.w * (0.42 * body + 0.3 * rim);
   }
   // glare: a soft halo round blown highlights, as the lens and sensor give
   if (uGlare > 0.0) {
-    float gb = 0.006;
-    vec3 g = texture2D(tScene, uv + vec2(gb, 0.0)).rgb + texture2D(tScene, uv - vec2(gb, 0.0)).rgb;
-    g += texture2D(tScene, uv + vec2(0.0, gb)).rgb + texture2D(tScene, uv - vec2(0.0, gb)).rgb;
-    g += texture2D(tScene, uv + vec2(gb, gb) * 2.2).rgb + texture2D(tScene, uv - vec2(gb, gb) * 2.2).rgb;
-    g += texture2D(tScene, uv + vec2(gb, -gb) * 2.2).rgb + texture2D(tScene, uv - vec2(gb, -gb) * 2.2).rgb;
+    float gb = 0.016;
+    vec3 g = at(q + vec2(gb, 0.0)) + at(q - vec2(gb, 0.0)) + at(q + vec2(0.0, gb)) + at(q - vec2(0.0, gb));
+    g += at(q + vec2(gb, gb) * 2.2) + at(q - vec2(gb, gb) * 2.2) + at(q + vec2(gb, -gb) * 2.2) + at(q - vec2(gb, -gb) * 2.2);
     g *= uExposure / 8.0;
     c += uGlare * 0.35 * max(g - vec3(1.2), vec3(0.0)) / max(uExposure, 1e-3);
   }
   if (uRed > 0.02) {
-    float b = uRed * 0.012;
-    vec3 acc = c;
-    acc += texture2D(tScene, uv + vec2(b, 0.0)).rgb + texture2D(tScene, uv - vec2(b, 0.0)).rgb;
-    acc += texture2D(tScene, uv + vec2(0.0, b)).rgb + texture2D(tScene, uv - vec2(0.0, b)).rgb;
+    float b = uRed * 0.032;
+    vec3 acc = c + at(q + vec2(b, 0.0)) + at(q - vec2(b, 0.0)) + at(q + vec2(0.0, b)) + at(q - vec2(0.0, b));
     c = mix(c, acc / 5.0, smoothstep(0.0, 0.5, uRed));
   }
   c *= uExposure;
@@ -151,11 +143,12 @@ export class EndoscopeView {
     this.renderer = renderer;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0, 0, 0);
-    this.camera = new THREE.PerspectiveCamera(120, 1, 0.2, 400);
+    this.camera = new THREE.PerspectiveCamera(120, 1, 0.1, 400); // for its pose only: the projection is FISHEYE
     this.material = makeAirwayMaterial();
     this.mesh = null;
     this.halfFov = 60 * Math.PI / 180;
-    this.renderScale = 1.3;
+    this.renderScale = 1; // points drawn per screen point, along a line
+    this.samples = 4;     // edge smoothing
     this.target = null;
     this.postScene = new THREE.Scene();
     this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -164,7 +157,7 @@ export class EndoscopeView {
       fragmentShader: postFragment,
       uniforms: {
         tScene: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCenter: { value: new THREE.Vector2() },
-        uRadius: { value: 100 }, uHalfFov: { value: this.halfFov }, uTanHalf: { value: Math.tan(this.halfFov) },
+        uRadius: { value: 100 }, uFill: { value: FILL },
         uExposure: { value: 1 }, uRed: { value: 0 }, uTime: { value: 0 },
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uSmear: { value: 0 }, uSmearDir: { value: new THREE.Vector2(1, 0) }, uGlare: { value: 1 },
@@ -203,7 +196,7 @@ export class EndoscopeView {
     }
     for (const [key, m] of want) {
       if (this.markers.has(key)) continue;
-      const mk = buildMarker(m, st);
+      const mk = buildMarker(m, st, this.material.uniforms.uHalf);
       this.scene.add(mk.group);
       this.markers.set(key, mk);
     }
@@ -223,7 +216,7 @@ export class EndoscopeView {
       const k = mk.level === 'card' ? 0.8 + 0.2 * Math.cos(this.markerT * 2 * Math.PI * 1.2) : 0.75;
       // amber, or a cool blue for an opening already named on this run (21/12/2026)
       const c = mk.named ? NAMED_RGB : MARK_RGB;
-      mk.group.traverse((o) => { if (o.material) o.material.color.setRGB((c[0] * k) / e, (c[1] * k) / e, (c[2] * k) / e); });
+      mk.group.traverse((o) => { if (o.material) o.material.uniforms.uColor.value.set((c[0] * k) / e, (c[1] * k) / e, (c[2] * k) / e); });
       if (mk.arrow) faceCamera(mk, cam);
     }
   }
@@ -233,15 +226,31 @@ export class EndoscopeView {
     this.mesh = new THREE.Mesh(airwayGeometry(meshData), this.material);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
+    this._define('UPPER', this.mesh.geometry.attributes.aTis.array.some((t) => t > 0) ? 1 : 0);
+  }
+
+  /** Set one of the wall shader's switches; it is compiled again only if that changes it. */
+  _define(name, value) {
+    if (this.material.defines[name] === value) return;
+    this.material.defines[name] = value;
+    this.material.needsUpdate = true;
   }
 
   setFov(fullDeg) {
     this.halfFov = (fullDeg / 2) * Math.PI / 180;
-    const renderHalf = Math.min(this.halfFov + 2 * Math.PI / 180, 80 * Math.PI / 180);
-    this.camera.fov = (2 * renderHalf * 180) / Math.PI;
-    this.camera.updateProjectionMatrix();
-    this.postMat.uniforms.uHalfFov.value = this.halfFov;
-    this.postMat.uniforms.uTanHalf.value = Math.tan(renderHalf);
+    this.material.uniforms.uHalf.value = this.halfFov / FILL;
+  }
+
+  /**
+   * How much work a frame takes (graphics.js): sharp, points drawn per screen point along a line; edges, samples per
+   * point for edge smoothing (4, 2 or 0); detail, how much of the wall is drawn (2 all, 1 simple, 0 plain); glare,
+   * the soft halo round bright highlights.
+   */
+  setQuality({ sharp, edges, detail, glare }) {
+    this.renderScale = sharp;
+    this.samples = edges;
+    this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
+    this._define('DETAIL', detail);
   }
 
   setWireframe(on) { this.material.wireframe = !!on; }
@@ -276,38 +285,44 @@ export class EndoscopeView {
   }
 
   _ensureTarget(size) {
-    if (this.target && this.target.width === size) return;
+    if (this.target && this.target.width === size && this.target.samples === this.samples) return;
     if (this.target) this.target.dispose();
     this.target = new THREE.WebGLRenderTarget(size, size, {
-      type: THREE.HalfFloatType, samples: 4, depthBuffer: true,
+      type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true,
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     });
   }
 
-  /** Render the scope image into the circle (cx, cy, r) given in device pixels of the canvas. */
+  /**
+   * Render the scope image into the circle (cx, cy, r) given in device pixels of the canvas; the rest of the canvas is
+   * cleared to the dark surround.
+   */
   render(circle, dt) {
-    const r = this.renderer;
-    const size = Math.max(256, Math.min(2048, Math.round(2 * circle.r * this.renderScale)));
+    const r = this.renderer, dpr = r.getPixelRatio();
+    const size = Math.max(256, Math.min(2560, 2 * Math.round((circle.r / FILL) * this.renderScale)));
     this._ensureTarget(size);
-    this.camera.aspect = 1;
-    this.camera.updateProjectionMatrix();
+    this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
-    r.clear();
     r.render(this.scene, this.camera);
     r.setRenderTarget(null);
-    const W = r.domElement.width, H = r.domElement.height;
-    r.setViewport(0, 0, W / r.getPixelRatio(), H / r.getPixelRatio());
+    // the post pass covers only the square round the circle
+    const cy = r.domElement.height - circle.cy; // from the canvas bottom, as GL counts
+    const x0 = Math.floor(circle.cx - circle.r) - 1, y0 = Math.floor(cy - circle.r) - 1, side = Math.ceil(2 * circle.r) + 3;
     const u = this.postMat.uniforms;
     u.tScene.value = this.target.texture;
-    u.uRes.value.set(W, H);
-    u.uCenter.value.set(circle.cx, H - circle.cy);
+    u.uRes.value.set(side, side);
+    u.uCenter.value.set(circle.cx - x0, cy - y0);
     u.uRadius.value = circle.r;
     u.uExposure.value = this.exposure;
     u.uRed.value = this.red;
     u.uTime.value += dt || 0;
+    r.setClearColor(SURROUND, 1);
+    r.setViewport(x0 / dpr, y0 / dpr, side / dpr, side / dpr);
     r.render(this.postScene, this.postCam);
+    r.setViewport(0, 0, r.domElement.width / dpr, r.domElement.height / dpr);
+    r.setClearColor(0x000000, 1);
   }
 
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
@@ -339,16 +354,30 @@ export class EndoscopeView {
   }
 }
 
-/** One opening's marker: the ring, and the flat arrow for the card and target levels. */
 // marker colours before tone mapping: amber (comes out near #ffd166) and, once named on this run, a cool blue
 const MARK_RGB = [1.3, 0.42, 0.1], NAMED_RGB = [0.22, 0.62, 1.45];
+const markVertex = /* glsl */ `
+${FISHEYE}
+void main() { gl_Position = fisheye((modelViewMatrix * vec4(position, 1.0)).xyz); }`;
+const markFragment = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOpacity;
+void main() { gl_FragColor = vec4(uColor, uOpacity); }`;
 
-function buildMarker(m, st) {
+/**
+ * One opening's marker: the ring, and the flat arrow for the card and target levels. uHalf: the wall's own uniform
+ * for the angle at the edge of the image, shared so both are drawn through the same lens.
+ */
+function buildMarker(m, st, uHalf) {
   const lv = m.level === 'card' ? { ring: st.cardRing, arrow: st.cardArrow, tube: 0.07 }
     : m.level === 'target' ? { ring: st.targetRing, arrow: st.targetArrow, tube: 0.045 } : { ring: st.otherRing, arrow: 0, tube: 0.03 };
   const r = Math.max(0.8, m.radius);
   const dir = new THREE.Vector3(m.dir[0], m.dir[1], m.dir[2]).normalize();
-  const mat = (o) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false, depthTest: true, side: THREE.DoubleSide, toneMapped: false });
+  const mat = (o) => new THREE.ShaderMaterial({
+    vertexShader: markVertex, fragmentShader: markFragment,
+    uniforms: { uHalf, uColor: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: o } },
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+  });
   const group = new THREE.Group();
   // ring: 0.8 of the lumen radius, so it sits clear of the wall and reads as "this mouth"
   if (!m.near && lv.ring > 0) {

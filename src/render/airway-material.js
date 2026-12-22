@@ -12,10 +12,33 @@
 //
 // The rings and folds are drawn from each vertex's place along and around its own branch (mesh.js) and fade out
 // where one branch meets the next, so no pattern runs across a boundary.
+//
+// Speed (22/12/2026): this shader is nearly all of the cost of a frame. The wide-angle image is drawn as such, vertex
+// by vertex (fisheye), so every point shaded is a point seen: drawn flat and bent afterwards, as before, it took
+// more than twice as many. The patterns read their random numbers from a small 3D texture instead of working them
+// out. DETAIL sets how much of the wall is drawn: 2 all of it, 1 without the fine work (capillaries, creases, threads
+// and beads in the film), 0 colour only, no relief (graphics settings). UPPER leaves the upper airway's look out of
+// the shader when the airway drawn has none. Nothing inside a branch may take a gradient (fwidth, dFdx, or texture()
+// with its automatic level): Direct3D would then work out both sides of the branch for every point.
 
 import * as THREE from '../../vendor/three.module.js';
 
+/**
+ * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
+ * scope's own lens. uHalf is the angle at the edge of the square drawn. The distance goes in w, so what is painted
+ * on a triangle stays in perspective. Anything well behind the lens is sent past the far plane.
+ */
+export const FISHEYE = /* glsl */ `
+uniform float uHalf;
+vec4 fisheye(vec3 v) {
+  float d = length(v), s = length(v.xy), th = atan(s, -v.z);
+  vec2 f = s > 1e-6 ? v.xy * (th / (s * uHalf)) : vec2(0.0);
+  float z = th > 2.2 ? 2.0 * d : (d * (400.0 + 0.1) - 2.0 * 400.0 * 0.1) / (400.0 - 0.1);
+  return vec4(f * d, z, d);
+}`;
+
 const vertexShader = /* glsl */ `
+${FISHEYE}
 attribute float aBranch;
 attribute float aTis;
 attribute vec4 aAround;
@@ -33,7 +56,7 @@ void main() {
   vWorld = w.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
   vBranch = aBranch; vTis = aTis; vAround = aAround; vWall = aWall; vCarina = aCarina;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = fisheye((viewMatrix * w).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -45,6 +68,8 @@ uniform float uGain;
 uniform float uD0;
 uniform float uWrap;
 uniform float uRingPitch;
+uniform float uPx;
+uniform sampler3D uNoise;
 uniform vec3 uGlottis;
 uniform vec3 uLarynxUp;
 varying vec3 vWorld;
@@ -54,22 +79,33 @@ varying float vTis;
 varying vec4 vAround;
 varying vec4 vWall;
 varying vec3 vCarina;
+float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
 float hash13(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
   return fract((p.x + p.y) * p.z);
 }
+// smooth noise from the lattice in uNoise (noiseTexture), 0..1. Exact, for anything that shapes the relief, whose
+// slope has to be smooth: two reads, since each texel also holds its neighbours toward +x, +y and both
 float vnoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
+  vec3 i = floor(p), f = p - i;
   f = f * f * (3.0 - 2.0 * f);
-  float n000 = hash13(i), n100 = hash13(i + vec3(1, 0, 0)), n010 = hash13(i + vec3(0, 1, 0)), n110 = hash13(i + vec3(1, 1, 0));
-  float n001 = hash13(i + vec3(0, 0, 1)), n101 = hash13(i + vec3(1, 0, 1)), n011 = hash13(i + vec3(0, 1, 1)), n111 = hash13(i + vec3(1, 1, 1));
-  return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y), mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
+  ivec3 c = ivec3(i) & 63;
+  vec4 m = mix(texelFetch(uNoise, c, 0), texelFetch(uNoise, ivec3(c.xy, (c.z + 1) & 63), 0), f.z);
+  vec2 n = mix(m.xz, m.yw, f.x);
+  return mix(n.x, n.y, f.y);
 }
 float fbm(vec3 p) {
   return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 7.3) + 0.15 * vnoise(p * 4.3 + 1.7);
 }
+// the same noise blended by the graphics card, four different fields in one read. Its steps are too coarse for relief
+// but do not show in colour
+vec4 tint(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0);
+}
+vec4 tints(vec3 p) { return 0.55 * tint(p) + 0.3 * tint(p * 2.1 + 7.3) + 0.15 * tint(p * 4.3 + 1.7); }
 
 // bump mapping from screen-space derivatives. The slope of the relief is taken along the triangle itself, not in the
 // plane of the smoothed normal: on the thin edge of a carina the two can be almost at right angles, and a slope
@@ -85,13 +121,13 @@ vec3 perturb(vec3 pos, vec3 n, float height) {
 struct Wall { vec3 albedo; float height; float wet; float film; };
 
 // capillaries: thin lines where a warped noise field crosses its middle, at two scales, faded out where they would
-// be thinner than a pixel; gate leaves whole patches without any
-float capillaries(vec3 p, float gate) {
-  vec3 warp = vec3(vnoise(p * 0.31 + 11.0), vnoise(p * 0.31 + 23.0), vnoise(p * 0.31 + 37.0));
-  vec3 q = p + 2.2 * warp;
-  float v1 = fbm(q * 0.5), w1 = max(0.02, 1.2 * fwidth(v1));
+// be thinner than a pixel (0.25 and 0.8: how fast the two fields change per mm, on average); gate leaves whole
+// patches without any
+float capillaries(vec3 p, float mmPerPx, float gate) {
+  vec3 q = p + 2.2 * tint(p * 0.31 + 11.0).rgb;
+  float v1 = tints(q * 0.5).r, w1 = max(0.02, 0.25 * mmPerPx);
   float l1 = (1.0 - smoothstep(0.0, w1, abs(v1 - 0.5))) * min(1.0, 0.032 / w1);
-  float v2 = vnoise(q * 1.7 + 5.0), w2 = max(0.028, 1.2 * fwidth(v2));
+  float v2 = tint(q * 1.7 + 5.0).r, w2 = max(0.028, 0.8 * mmPerPx);
   float l2 = (1.0 - smoothstep(0.0, w2, abs(v2 - 0.5))) * min(1.0, 0.045 / w2);
   return max(l1 * (0.25 + 0.75 * gate), 0.45 * l2 * gate * gate);
 }
@@ -110,41 +146,86 @@ Wall treeWall(float mmPerPx) {
   vec2 cs = normalize(vAround.yz);
   float seam = smoothstep(0.0, 1.5, vWall.w);
   float off = vBranch * 7.31;
-  float lo = fbm(vWorld * 0.13 + 3.1), mid = fbm(vWorld * 0.42 + 9.7);
+  // four octaves of colour noise shared by the patches: lo rose to beige, gate where vessels show, patchy the film
+  vec4 t1 = tint(vWorld * 0.15 + 3.1);
+#if DETAIL > 0
+  vec4 t2 = tint(vWorld * 0.33 + 10.4), t3 = tint(vWorld * 0.70 + 14.0);
+  float lo = 0.55 * t1.r + 0.3 * t2.r + 0.15 * t3.r;
+#else
+  float lo = 0.8 * t1.r + 0.1;
+#endif
+#if DETAIL > 1
+  float mid = fbm(vWorld * 0.42 + 9.7);
+#elif DETAIL > 0
+  float mid = 0.65 * vnoise(vWorld * 0.42 + 9.7) + 0.35 * vnoise(vWorld * 0.95 + 27.0);
+#else
+  float mid = 0.8 * t1.g + 0.1;
+#endif
 
   // cartilage: raised, paler bands with redder grooves between them; each ring wanders, and differs in strength
   float membrane = vWall.z * smoothstep(0.30, 0.62, cs.x + 0.25 * (mid - 0.5));
   float pitch = uRingPitch * mix(0.6, 1.0, smoothstep(2.0, 8.0, r));
+#if DETAIL > 0
   float sw = s / pitch + 0.55 * (vnoise(vec3(cs * 1.7, s * 0.11 + off)) - 0.5);
+#else
+  float sw = s / pitch + 0.55 * (tint(vec3(cs * 1.7, s * 0.11 + off)).r - 0.5);
+#endif
   float ph = fract(sw);
   float ring = smoothstep(0.10, 0.34, ph) * (1.0 - smoothstep(0.60, 0.88, ph));
+#if DETAIL > 0
   float plates = mix(smoothstep(0.35, 0.65, vnoise(vec3(cs * 1.4, sw * 0.7 + off))), 1.0, smoothstep(0.35, 0.9, vWall.x));
   float cart = vWall.x * seam * (1.0 - membrane) * plates * (0.55 + 0.45 * vnoise(vec3(sw - 0.47, vBranch, 2.0)));
+#else
+  float cart = 0.75 * vWall.x * seam * (1.0 - membrane);
+#endif
 
   // lengthwise folds: one about every 3 mm round the wall, that wander, fade and come back along the bronchus
-  float turns = floor(2.0944 * r + 0.5);
-  float wander = vnoise(vec3(cs * 1.9, s / 11.0 + off)) + 0.5 * vnoise(vec3(cs * 4.3, s / 7.0 + off + 13.0));
-  float plain = smoothstep(0.22, 0.62, vnoise(vec3(cs * 2.6, s / 16.0 + off + 40.0)));
-  float stripe = 0.5 + 0.5 * sin(turns * atan(cs.y, cs.x) + 5.0 * wander);
-  stripe = mix(0.5, stripe, plain) + 0.3 * (vnoise(vec3(cs * r / 0.8, s / 9.0 + off)) - 0.5);
   float foldW = seam * vWall.y * max(membrane, (1.0 - vWall.z) * (0.45 + 0.55 * smoothstep(-0.2, 0.6, cs.x))) * (1.0 - smoothstep(0.35, 0.9, mmPerPx));
+  float stripe = 0.5;
+  if (foldW > 0.002) {
+    float turns = floor(2.0944 * r + 0.5);
+#if DETAIL > 1
+    float wander = vnoise(vec3(cs * 1.9, s / 11.0 + off)) + 0.5 * vnoise(vec3(cs * 4.3, s / 7.0 + off + 13.0));
+    float plain = smoothstep(0.22, 0.62, vnoise(vec3(cs * 2.6, s / 16.0 + off + 40.0)));
+#elif DETAIL > 0
+    float wander = 0.25 + vnoise(vec3(cs * 1.9, s / 11.0 + off)), plain = 0.8;
+#else
+    float wander = 0.75, plain = 0.6;
+#endif
+    stripe = 0.5 + 0.5 * sin(turns * atan(cs.y, cs.x) + 5.0 * wander);
+    stripe = mix(0.5, stripe, plain);
+#if DETAIL > 1
+    stripe += 0.3 * (vnoise(vec3(cs * r / 0.8, s / 9.0 + off)) - 0.5);
+#endif
+  }
   // fine creases round the smaller bronchi
-  float crease = vnoise(vec3(cs * r / 2.6, s / 0.7 + off)) * seam * (1.0 - vWall.z) * (1.0 - smoothstep(0.12, 0.35, mmPerPx));
+  float crease = 0.0;
+#if DETAIL > 1
+  float creaseW = seam * (1.0 - vWall.z) * (1.0 - smoothstep(0.12, 0.35, mmPerPx));
+  if (creaseW > 0.002) crease = vnoise(vec3(cs * r / 2.6, s / 0.7 + off)) * creaseW;
+#endif
 
   // the carina: a thin pale cord on its edge with paler shoulders, strands alongside it on the daughters' walls,
   // and at both ends a fan of strands that spreads up the parent's wall and is lost in it
   // (none on a triangle that spans the webs of two carinas, where the place on the web jumps)
   float across = abs(vCarina.x), up = vCarina.y;
-  float near = vCarina.z * (1.0 - smoothstep(2.4, 3.2, fwidth(vCarina.x) / max(mmPerPx, 1e-5)));
+  float near = vCarina.z * (1.0 - smoothstep(2.4, 3.2, webPx / max(mmPerPx, 1e-5)));
   float cord = near * (1.0 - smoothstep(0.5, 1.7, across / (0.30 + 0.25 * up))) * (1.0 - smoothstep(0.1, 2.0, up));
   float shoulder = near * (1.0 - smoothstep(0.2, 2.0, across)) * (1.0 - smoothstep(0.0, 1.4, up));
   float fanAt = vCarina.x / (0.45 + 0.85 * up) + 0.5 * (mid - 0.5);
   float fan = near * smoothstep(0.0, 0.6, up) * (1.0 - smoothstep(0.5, 2.6, up)) * (1.0 - smoothstep(0.5, 1.4, abs(fanAt)))
     * (0.35 + 0.65 * pow(0.5 + 0.5 * cos(10.5 * fanAt), 2.0));
-  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.8, 3.4, across)) * smoothstep(0.5, 0.75, vnoise(vec3(across * 2.3, vWorld.xz * 0.16)));
+#if DETAIL > 0
+  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.8, 3.4, across)) * smoothstep(0.5, 0.75, tint(vec3(across * 2.3, vWorld.xz * 0.16)).r);
+#else
+  float strands = 0.0;
+#endif
 
-  float gate = smoothstep(0.45, 0.72, fbm(vWorld * 0.17 + 2.3));
-  float caps = capillaries(vWorld, gate);
+#if DETAIL > 1
+  float caps = capillaries(vWorld, mmPerPx, smoothstep(0.45, 0.72, 0.55 * t1.g + 0.3 * t2.g + 0.15 * t3.g));
+#else
+  float caps = 0.0;
+#endif
 
   vec3 rose = vec3(0.62, 0.205, 0.136), beige = vec3(0.62, 0.28, 0.18), pale = vec3(0.70, 0.42, 0.30), deep = vec3(0.50, 0.115, 0.085);
   vec3 c = mix(rose, beige, smoothstep(0.36, 0.62, lo));
@@ -156,56 +237,93 @@ Wall treeWall(float mmPerPx) {
   c = mix(c, vec3(0.45, 0.06, 0.05), 0.42 * caps * (1.0 - 0.8 * cord));
   c = mix(c, pale, 0.35 * shoulder + 0.35 * strands);
   c = mix(c, vec3(0.72, 0.47, 0.35), max(0.85 * cord, 0.55 * fan));
-  c *= 0.90 + 0.12 * vnoise(vWorld * 0.9 + 31.0) + 0.08 * vnoise(vWorld * 3.1 + 57.0);
+  // fine grain, in the colour and in the relief
+#if DETAIL > 1
+  float grain = vnoise(vWorld * 3.2);
+  c *= 0.90 + 0.12 * t3.a + 0.08 * grain;
+#else
+  c *= 0.94 + 0.12 * t1.a;
+#endif
   w.albedo = c;
 
-  w.height = 0.30 * cart * ring + 0.20 * foldW * stripe + 0.05 * crease + 0.10 * mid
-    + 0.03 * vnoise(vWorld * 3.2) * (1.0 - smoothstep(0.08, 0.2, mmPerPx));
+#if DETAIL > 1
+  w.height = 0.30 * cart * ring + 0.20 * foldW * stripe + 0.05 * crease + 0.10 * mid + 0.03 * grain * (1.0 - smoothstep(0.08, 0.2, mmPerPx));
+#elif DETAIL > 0
+  w.height = 0.30 * cart * ring + 0.20 * foldW * stripe + 0.10 * mid;
+#else
+  w.height = 0.0;
+#endif
   // the film: thicker in patches, where it stands in threads and beads
-  float patchy = smoothstep(0.42, 0.70, fbm(vWorld * 0.38 + 17.0));
+  w.wet = 0.6; w.film = 0.0;
+#if DETAIL > 0
+  float patchy = smoothstep(0.42, 0.70, 0.6 * t2.b + 0.4 * t3.b);
   w.wet = 0.35 + 0.65 * patchy;
-  float thread = 2.0 * vnoise(vWorld * 1.1 + 2.0 * vec3(mid, lo, mid) + 41.0) - 1.0;
-  w.film = patchy * (0.14 / (1.0 + 14.0 * thread * thread) * (1.0 - smoothstep(0.10, 0.30, mmPerPx)) + 0.16 * beads(vWorld, mmPerPx, 0.35));
+#endif
+#if DETAIL > 1
+  float threadW = patchy * (1.0 - smoothstep(0.10, 0.30, mmPerPx));
+  if (threadW > 0.002) {
+    float thread = 2.0 * vnoise(vWorld * 1.1 + 2.0 * vec3(mid, lo, mid) + 41.0) - 1.0;
+    w.film = threadW * 0.14 / (1.0 + 14.0 * thread * thread) + patchy * 0.16 * beads(vWorld, mmPerPx, 0.35);
+  }
+#endif
   return w;
 }
 
+#if UPPER > 0
 Wall upperWall(float mmPerPx, float cordT, float epiT) {
   Wall w;
   w.film = 0.0;
-  float gate = smoothstep(0.45, 0.72, fbm(vWorld * 0.17 + 2.3));
-  float caps = capillaries(vWorld, gate);
-  float blot = smoothstep(0.48, 0.78, fbm(vWorld * 0.21 + 13.0));
-  float pale = smoothstep(0.5, 0.82, fbm(vWorld * 0.29 + 21.0));
-  w.wet = 0.45 + 0.55 * smoothstep(0.3, 0.72, fbm(vWorld * 0.38 + 17.0));
+  vec4 patches = tints(vWorld * 0.21 + 13.0); // blotches, pale patches, where vessels show
+  float blot = smoothstep(0.48, 0.78, patches.r), pale = smoothstep(0.5, 0.82, patches.g);
+#if DETAIL > 1
+  float caps = capillaries(vWorld, mmPerPx, smoothstep(0.45, 0.72, patches.b));
+#else
+  float caps = 0.0;
+#endif
+#if DETAIL > 0
+  w.wet = 0.45 + 0.55 * smoothstep(0.3, 0.72, tints(vWorld * 0.38 + 17.0).r);
+#else
+  w.wet = 0.7;
+#endif
   // the cords are smooth: little relief there
-  w.height = 0.05 * fbm(vWorld * 3.0) * (1.0 - 0.8 * cordT)
-    + (1.0 - 0.8 * cordT) * (0.03 * vnoise(vWorld * 3.2) + 0.14 * fbm(vWorld * 0.5 + 3.7) + 0.07 * beads(vWorld, mmPerPx, 0.55) * w.wet);
+#if DETAIL > 1
+  w.height = (1.0 - 0.8 * cordT) * (0.058 * vnoise(vWorld * 3.1) + 0.022 * vnoise(vWorld * 6.7 + 7.3)
+    + 0.14 * fbm(vWorld * 0.5 + 3.7) + 0.07 * beads(vWorld, mmPerPx, 0.55) * w.wet);
+#elif DETAIL > 0
+  w.height = (1.0 - 0.8 * cordT) * (0.05 * vnoise(vWorld * 3.1) + 0.14 * (0.65 * vnoise(vWorld * 0.5 + 3.7) + 0.35 * vnoise(vWorld * 1.1 + 15.0)));
+#else
+  w.height = 0.0;
+#endif
   // creamier in the larynx, pinker above it in the pharynx and mouth (height above the glottis, mm)
   float aUp = dot(vWorld - uGlottis, uLarynxUp);
   vec3 c = mix(vec3(0.78, 0.50, 0.34), vec3(0.80, 0.43, 0.35), smoothstep(26.0, 44.0, aUp));
   c = mix(c, vec3(0.72, 0.29, 0.23), 0.55 * blot);
   c = mix(c, vec3(0.86, 0.68, 0.48), 0.45 * pale);
-  c *= 0.93 + 0.14 * fbm(vWorld * 0.9 + 31.0);
+  c *= 0.93 + 0.14 * tint(vWorld * 0.9 + 31.0).r;
   c = mix(c, vec3(0.55, 0.10, 0.09), 0.55 * caps * (1.0 - 0.85 * cordT) * (1.0 - 0.3 * epiT));
   c = mix(c, vec3(0.80, 0.74, 0.60), 0.9 * cordT);
   w.albedo = mix(c, vec3(0.88, 0.71, 0.52), 0.55 * epiT);
   return w;
 }
+#endif
 
 void main() {
+  if (length(gl_FragCoord.xy * uPx - 1.0) > 1.0) discard; // the corners of the square, outside the round image
+  float mmPerPx = length(fwidth(vWorld));
+  webPx = fwidth(vCarina.x);
   vec3 L = uLight - vWorld;
   float d2 = dot(L, L);
   // a back face close to a lens that is pressed onto the mucosa means the view is inside the wall: show it as red-out.
   // Otherwise it is only the far side of a thin edge, and is lit like the wall round it.
   if (!gl_FrontFacing && d2 < 16.0 * uInWall) { gl_FragColor = vec4(0.30, 0.03, 0.03, 1.0); return; }
   vec3 l = L * inversesqrt(max(d2, 1e-6));
-  float mmPerPx = length(fwidth(vWorld));
 
+  Wall w;
+#if UPPER > 0
   // the upper airway (mouth start) fades into the tree below the cords
   float upperT = clamp(vTis, 0.0, 1.0);
   float cordT = clamp(1.0 - abs(vTis - 2.0), 0.0, 1.0);
   float epiT = clamp(1.0 - abs(vTis - 3.0), 0.0, 1.0);
-  Wall w;
   if (upperT <= 0.0) w = treeWall(mmPerPx);
   else {
     w = upperWall(mmPerPx, cordT, epiT);
@@ -214,13 +332,25 @@ void main() {
       w.albedo = mix(t.albedo, w.albedo, upperT); w.height = mix(t.height, w.height, upperT); w.wet = mix(t.wet, w.wet, upperT); w.film = mix(t.film, w.film, upperT);
     }
   }
+#else
+  float cordT = 0.0;
+  w = treeWall(mmPerPx);
+#endif
+#if DETAIL > 0
   vec3 n = perturb(vWorld, normalize(vNormal), w.height);
+#else
+  vec3 n = normalize(vNormal);
+#endif
 
   float ndl = dot(n, l);
   float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0);
   // the light is at the eye, so the half vector is the light direction. Wet film: a sharp highlight that clips to
   // white and a softer sheen, stronger where the film is thicker; the smooth cords take a broader, pearly one
+#if DETAIL > 1
   float cl = max(dot(perturb(vWorld, n, w.film), l), 0.0);
+#else
+  float cl = max(ndl, 0.0);
+#endif
   float spec = (pow(cl, 380.0) * 3.0 + pow(cl, 48.0) * 0.32) * w.wet + pow(cl, 10.0) * 0.04;
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT);
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
@@ -228,11 +358,42 @@ void main() {
   gl_FragColor = vec4((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec) * fall, 1.0);
 }`;
 
+/**
+ * Random values on a 64 x 64 x 64 lattice that tiles, for the shader's noise: r the value at the point, g, b and a
+ * those of its neighbours toward +x, +y and both. The same numbers every time.
+ */
+export function noiseTexture() {
+  const n = 64, v = new Uint8Array(n * n * n);
+  let s = 0x6d2b79f5;
+  for (let i = 0; i < v.length; i++) { // xorshift32
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
+    v[i] = s >>> 24;
+  }
+  const data = new Uint8Array(4 * v.length);
+  for (let z = 0, o = 0; z < n; z++)
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++, o += 4) {
+        const a = n * (y + n * z), b = n * (((y + 1) & (n - 1)) + n * z), x1 = (x + 1) & (n - 1);
+        data[o] = v[a + x]; data[o + 1] = v[a + x1]; data[o + 2] = v[b + x]; data[o + 3] = v[b + x1];
+      }
+  const t = new THREE.Data3DTexture(data, n, n, n);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function makeAirwayMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
+    defines: { DETAIL: 2, UPPER: 1 },
     uniforms: {
+      uHalf: { value: Math.PI / 3 }, // the angle at the edge of the square drawn (endoscope-view.js)
+      uPx: { value: 2 / 1024 },      // 2 over its side in pixels
+      uNoise: { value: noiseTexture() },
       uLight: { value: new THREE.Vector3() },
       uBeam: { value: new THREE.Vector3(0, 0, -1) }, // the way the lens looks
       uInWall: { value: 1 }, // 1 with the lens on or in the wall, 0 clear of it
