@@ -57,7 +57,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
     put([k('advance'), k('withdraw')], 'Advance', { or: 'wheel' });
     put([k('rollLeft'), k('rollRight')], 'Rotate', { or: 'drag' });
     put(flip ? [k('tipDown'), k('tipUp')] : [k('tipUp'), k('tipDown')], 'Tip up, down', { or: 'right drag' });
-    for (const a of ['fine', 'suction', 'flush', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
+    for (const a of ['suction', 'flush', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
     if (!naming) put([k('labels')], WORDS.labels);
     put([{ text: 'C' }], WORDS.clock);
     put([k('overview')], WORDS.overview);
@@ -76,7 +76,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
   put([stick(lever, 'StickV'), ...both('tipUp', 'tipDown')], settings.invertLever.stick ? 'Lever (up = tip up)' : 'Lever (down = tip up)');
   if (gyro) put(caps('clutch'), settings.clutchMode === 'steer' ? 'Rotate while held' : 'Freeze rotation', { held: settings.clutchMode !== 'steer' });
   const aids = naming ? ['clock', 'overview'] : ['labels', 'clock', 'overview', 'tracker', 'where'];
-  for (const a of ['fine', 'suction', 'flush', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
+  for (const a of ['suction', 'flush', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
   return out;
 }
 
@@ -93,7 +93,18 @@ function capEl(c) {
 
 /** Draws the entries into root and the menu's own cap on its button, and only when they change. */
 export class Legend {
-  constructor(root, menuBtn) { this.root = root; this.menuBtn = menuBtn; this.key = null; }
+  /** more: the button that shows every key, or keeps the legend to its first line. */
+  constructor(root, menuBtn, more) { this.root = root; this.menuBtn = menuBtn; this.more = more; this.key = null; }
+  /** One line or as many as it needs; the button is there only while a line would hide something. */
+  fit(open) {
+    const r = this.root;
+    r.classList.add('one-line');
+    const hides = r.scrollHeight > r.clientHeight + 4;
+    r.classList.toggle('one-line', !open);
+    this.more.hidden = !hides;
+    this.more.textContent = open ? 'Fewer keys' : 'All keys';
+    this.more.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
   show(settings, o) {
     const items = legendItems(settings, o), menu = menuCaps(settings, o.kind), key = JSON.stringify([items, menu]);
     if (key === this.key) return false;

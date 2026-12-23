@@ -37,7 +37,7 @@ const SPARE = 0.8;    // mm: a surface goes this far into the wall, which hides 
 const HIGH = 0.24, SHALLOW = 0.40;
 const TURNS = 13;     // radians a second, at full pace
 // the fluid's own time: how fast it goes while it is stirred, while the level still falls, and once it lies still
-const PACE = { stirred: 1, falling: 0.42, still: 0.09 };
+const PACE = { stirred: 1, falling: 0.2, still: 0.03 };
 const LOOPS = 640;    // s, after which every moving pattern has come round to where it began
 
 const vertexShader = /* glsl */ `

@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.12.1-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.12.2-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -76,8 +76,8 @@ listed in the debug panel and in `data/scoring.json`.
 ### Name as you go
 
 Work down from the main carina and name each opening as it comes into view. Aim the view at it and press Name: N,
-Square on the controller (the side panel shows the key, or the controller symbol, that Controls gives Name, for whichever you used last), or the button on the
-side panel. Up to four openings (the most centred first) whose marks are within 50 degrees of the view's axis and 2 to 50 mm away, not hidden behind
+Square on the controller (the panel shows the key, or the controller symbol, that Controls gives Name, for whichever you used last), or the button on the
+panel. Up to four openings (the most centred first) whose marks are within 50 degrees of the view's axis and 2 to 50 mm away, not hidden behind
 a spur and no more than two generations below the airway the tip is in, gets a ring in its mouth: the most centred
 one is less see-through, has a faint arrow and is the one Name asks about (the Name button lights up while there is
 one); the others are mostly see-through. The tip may have gone up to 3 mm into a bronchus past its mark and still
@@ -155,10 +155,22 @@ adds a note on the start screen. Every finished target drill also adds to a per-
 (localStorage `carinav.segments`: tries, reached, best and last time, last wrong turns and peak force, per segment
 code; nothing else), which Bubblesheet, on the same site, shows as a "sim" line in its CT segment tiles.
 
+### The window
+
+The scope's picture comes first: it fills the height of the window, and nothing stands on it. What is needed at every
+moment stays in view on the panel: the time, where the tip is, and the lever, roll and insertion. Segments, training
+aids, procedure data (contacts, red-out, forces, saline, suction) and controls fold away under it. A click on a fold's
+line opens or closes it, and a closed one still shows its main figure. Folds you have not touched open as far as the
+window has room; the ones you have stay as you left them (kept in this browser). The outside view and the learning
+points share the dark background at the left, and the picture steps aside for them where there is room. In a window
+about as high as it is wide, or higher, the panel lies below the picture instead, with the two aids in a strip between.
+The keys along the bottom keep to one line in a small window; All keys shows the rest. `src/ui/layout.js` holds the
+sums, and test 29 checks them from a phone to an ultrawide screen.
+
 ### Learning points
 
 An aid (I, or the Learning points button), on by default in practice, hidden in training like the others and
-counted when used. The bottom of the side panel gives two or three lines on the airway the tip is in: how to
+counted when used. On the dark background beside the picture stand two or three lines on the airway the tip is in: how to
 recognise it, what branches next and how to get there, and common variants with their rates from the anatomy
 table. In a subsegment or deeper it explains the a, b and c letters (the Japanese system: each letter names the
 part of the segment supplied) and repeats the segment's line. The text is our own wording, in
@@ -268,7 +280,7 @@ How much is lost differs from run to run and between segments. Lavage with the s
 85%, and is a little higher in the middle lobe and lingula. **No published figure was found for a flush without wedging**;
 what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
 
-The side panel shows the volume instilled and the volume returned by suction, as a suction trap would; the results add the
+The panel shows the volume instilled and the volume returned by suction, as a suction trap would; the results add the
 percentage return. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
 in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
 and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
@@ -304,7 +316,7 @@ shutting and opening are read from a published clip. **The 1.5 s and 3 s are est
 growing with the pressure and the time (Sackner 1973, Czarnik 1991), but no published time was found.
 
 The flow through each scope's channel comes from a bench measurement (Lamb 2022, doi 10.1186/s12890-022-01982-4), scaled
-from its 360 mmHg to about 150 mmHg. The side panel shows the state of the lens, the saline given and the suction time;
+from its 360 mmHg to about 150 mmHg. The panel shows the state of the lens, the saline given and the suction time;
 the results add the time on the wall, the marks left, and what cleared the lens. None of these has a pass mark.
 
 The lens, the water and the suction never move the scope and change no other measure, except that a wipe is a wall contact
@@ -313,7 +325,7 @@ or fog on the lens to practise on.
 
 The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
 ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
-off, with the keys or the buttons under Training aids on the side panel.
+off, with the keys or the buttons under Training aids on the panel.
 
 The outside view has its own buttons: turn it, zoom out and in (also - and =), Fit, Auto and a size button
 (S, M, L, XL; remembered). With Auto on, it frames the part of the tree ahead of the tip and closes in one level
@@ -337,9 +349,9 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
-| Segment tracker, tip position | T, P (or the Training aids buttons on the side panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
+| Segment tracker, tip position | T, P (or the Training aids buttons on the panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
 | Pause, debug panel | Esc (also before the first move), backtick | Options | Pause button |
-| Name the opening (name-as-you-go) | N; then arrow keys and N, or 1 to 4; Esc cancels | Square; then the right stick and Square | Name button on the side panel, then tap a name |
+| Name the opening (name-as-you-go) | N; then arrow keys and N, or 1 to 4; Esc cancels | Square; then the right stick and Square | Name button on the panel, then tap a name |
 
 The legend along the bottom of the page follows the device you used last (keys, or the controller's own symbols) and is
 built from your settings, so a control you move in Controls shows where you put it. The Menu button carries its own key.
@@ -665,6 +677,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 26. Lens care: what a flush, suction, a wipe and the gauze each clear, by kind; the airway shutting and opening on the clip's timing; marks and blood when suction is held on the wall and none for short bursts; the same scope state with and without saline and suction, and the same lens in a replay; older replay files and settings; the legend for keys and controller.
 27. Fluid: nothing is lost or made as it runs; two places exactly level with each other stay finite; settings changed during a run are repeated by its replay; saline from the trachea ends in the segments that point backward; a flush floods a segment and backs up out of it; a wedged tip keeps it in; suction works only with the channel in the fluid; how much is returned, wedged and not, and that it differs between runs; more put in leaves more to suck out; a mix keeps its shares.
 28. Moving fluid: a surface never rocks from tick to tick, even in a flood; the trachea drains, and what lies still is not drawn as running; a film down a steep airway does not reach a lens in the middle of it; bubbles stay inside the airways, repeat with the seed and change nothing else; the picture of the fluid is finite and within its room; the wall shows the same fluid on both sides of every seam; the movement is fast while the fluid is stirred, slower as it drains, slow once still and stopped in a pause; a full steep airway holds it no higher than its own opening; suction brings large bubbles; no shader of the airway can put out a point that is not a number.
+29. The window: nothing covers the picture at any window size, with any of the aids; on a laptop the aids do not make it smaller; folds and the legend are kept as they were left.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

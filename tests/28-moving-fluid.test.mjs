@@ -150,7 +150,7 @@ test('the fluid moves fast while it is stirred, slower as it drains, slowly once
   assert.ok(run(1) > 0.6, `${w.pace.toFixed(2)} a second after`);
   const draining = run(4);
   assert.ok(draining > 0.2 && draining < 0.6, `${draining.toFixed(2)} as it drains`);
-  assert.ok(run(14) < 0.2, `${w.pace.toFixed(2)} once it has settled`);
+  assert.ok(run(14) < 0.06, `${w.pace.toFixed(2)} once it has settled`);
   // paused: the same picture, however long it is looked at
   const as = () => [u.uTime.value, u.uWave.value, w.pace, ...w.v, ...w.stir];
   const was = as();

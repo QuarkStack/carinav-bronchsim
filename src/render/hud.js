@@ -1,6 +1,9 @@
-// Heads-up display. The side panel (HTML) shows the run: timer, the 18-slot tracker, contacts and red-out, and
-// the handle: lever gauge (with the controller's hold-mode lock), handle roll against the soft and hard limits,
-// insertion depth, tip and push force, and device status. The overlay (2D canvas over the view) draws the
+// Heads-up display. The panel (HTML) keeps in view what is needed at every moment: the timer, where the tip is, and
+// the handle (lever gauge with the controller's hold-mode lock, roll against the soft and hard limits, insertion).
+// Everything else folds away below it: the 18-slot tracker, the training aids, the procedure data (contacts, red-out,
+// forces, saline) and the controls. A closed fold still shows its main figure. Folds the trainee has not set
+// themselves open as far as the window has room (fit). The learning points stand beside the picture (ui/layout.js).
+// The overlay (2D canvas over the view) draws the
 // training aids: orifice labels and the clock ring that shows where anterior is. The aid buttons switch each
 // training aid (labels, clock ring, outside view, segment tracker, tip position); training mode starts with all
 // of them off. CSP-safe: no inline styles, values are set through the CSSOM or SVG attributes.
@@ -37,6 +40,14 @@ export const AID_TITLES = {
   learn: 'Learning points: how to recognise the airway the tip is in, and tips for moving on from it',
 };
 
+/** Where the tip is, in words, for the airways whose label is short. */
+const WHERE = { TR: 'trachea', RMB: 'right main bronchus', LMB: 'left main bronchus', BI: 'bronchus intermedius' };
+
+/** The panel's folds, in order: [id, title]; and the order in which they open while there is room. */
+const FOLDS = [['segments', 'Segments'], ['aids', 'Training aids'], ['data', 'Procedure data'], ['controls', 'Controls']];
+
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+
 export function fmtTime(s) {
   if (!(s >= 0)) s = 0;
   const m = Math.floor(s / 60), r = s - m * 60;
@@ -44,8 +55,12 @@ export function fmtTime(s) {
 }
 
 export class Hud {
-  constructor(root) {
+  /** root: the panel; learnRoot: the learning points beside the picture; folds: { id: open } as the trainee left them. */
+  constructor(root, learnRoot, folds = {}, onFold = () => {}) {
     this.root = root;
+    this.learnEl = learnRoot;
+    this.folds = folds;
+    this.onFold = onFold;
     this.slotEls = {};
     this._build();
     this.labelsOn = true;
@@ -67,6 +82,8 @@ export class Hud {
     this.root.classList.toggle('no-where', !ui.where);
     this.learnOn = !!ui.learn;
     this.learnEl.hidden = !ui.learn;
+    put(this.foldEls.aids.info, `${AIDS.filter(([name]) => ui[name]).length} on`);
+    this.fitted = false;
     if (!ui.learn) this._learnId = undefined;
     this.modeEl.hidden = !training && !naming && !this.targetText;
     this.naming = !!naming;
@@ -122,6 +139,7 @@ export class Hud {
 
   /** The target drill's line on the view (null: back to the mode line). */
   setTarget(text) {
+    this.fitted = false;
     this.targetText = text || null;
     this.modeEl.classList.toggle('target', !!text);
     if (text) { this.modeEl.hidden = false; this.modeEl.textContent = text; }
@@ -147,22 +165,32 @@ export class Hud {
     this.status = el('div', 'hud-status', 'Loading');
     this.modeEl = el('div', 'hud-mode', 'Training: aids hidden. Esc, then Finish when you are done');
     this.modeEl.hidden = true;
-    const counts = el('div', 'hud-counts');
-    this.enteredEl = el('b', null, '0');
-    this.progressEl = el('b', null, '0');
-    this.ofEl = document.createTextNode(' / 18');
-    const c1 = el('span', null, 'Entered '); c1.append(this.enteredEl, this.ofEl);
-    const c2 = el('span', null, 'Structured progress '); c2.append(this.progressEl);
-    counts.append(c1, c2);
     this.whereEl = el('div', 'hud-where', '');
     this.nameKeys = 'N, or Square';
     this.nameBtn = el('button', 'btn small primary hud-name', 'Name the opening (N, or Square)');
     this.nameBtn.title = 'Aim the centre of the view at an opening, then name it';
     this.nameBtn.hidden = true;
-    run.append(this.timer, this.status, this.modeEl, this.nameBtn, counts, this.whereEl);
+    const time = el('div', 'hud-time');
+    time.append(this.timer, this.status);
+    run.append(time, this.whereEl, this.modeEl, this.nameBtn);
+    // the folds: a line with the title and the main figure, and what opens under it
+    this.foldEls = {};
+    for (const [id, title] of FOLDS) {
+      const box = el('details', 'hud-fold'), head = el('summary', null), info = el('span', 'fold-info', '');
+      head.append(el('span', 'fold-title', title), info);
+      box.dataset.fold = id;
+      box.append(head);
+      head.addEventListener('click', () => {
+        // the element opens or closes by itself after this
+        this.folds[id] = !box.open;
+        this.onFold(this.folds);
+        head.blur(); // so that Space stays a control of the scope
+        if (this.folds[id]) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest' }));
+      });
+      this.foldEls[id] = { box, info };
+    }
     // training aid buttons
-    const aids = el('section', 'hud-aids');
-    aids.append(el('h3', null, 'Training aids'));
+    const aids = el('div', 'hud-aids');
     const row = el('div', 'aid-row');
     this.aidBtns = {};
     for (const [name, text, key] of AIDS) {
@@ -174,9 +202,8 @@ export class Hud {
       row.append(b);
     }
     aids.append(row);
-    this.aidsEl = aids;
     // slots
-    const slots = el('section', 'hud-slots');
+    const slots = el('div', 'hud-slots');
     for (const [title, list] of [['Right', RIGHT_SLOTS], ['Left', LEFT_SLOTS]]) {
       const col = el('div', 'slot-col');
       col.append(el('h3', null, title));
@@ -193,8 +220,12 @@ export class Hud {
     const legend = el('div', 'slot-legend');
     legend.append(el('span', 'slot seen', 'seen'), el('span', 'slot entered', 'entered'), el('span', 'slot current', 'tip here'));
     slots.append(legend);
+    this.progressEl = el('b', null, '0');
+    const prog = el('div', 'hud-counts', 'Structured progress ');
+    prog.append(this.progressEl);
+    slots.append(prog);
     // metrics
-    const met = el('section', 'hud-metrics');
+    const met = el('div', 'hud-metrics');
     this.contactsEl = el('b', null, '0'); this.excessEl = el('b', null, '0'); this.redEl = el('b', null, '0.0 s');
     const m1 = el('span', null, 'Tip contacts '); m1.append(this.contactsEl);
     const m2 = el('span', null, 'Excess force '); m2.append(this.excessEl);
@@ -256,26 +287,44 @@ export class Hud {
     this.slipEl = el('div', 'slip-flag', 'Slipping');
     ins.append(this.slipEl);
     g.append(lever, roll, ins);
-    const forces = el('section', 'hud-forces');
+    const forces = el('div', 'hud-forces');
     forces.append(this.tipBar.w, this.pushBar.w);
     forces.title = 'Tip: largest wall force on the distal 10 mm (contact counts from 0.02 N straight ahead; excess above 0.5 N). Push: resistance at the hand; the hand slips at 1 N.';
     // devices
-    const dev = el('section', 'hud-devices');
+    const dev = el('div', 'hud-devices');
     this.devList = el('div', 'dev-list');
     this.connectBtn = el('button', 'btn small', 'Connect DualSense (USB)');
     this.devNote = el('div', 'dev-note', '');
-    dev.append(el('h3', null, 'Controls'), this.devList, this.connectBtn, this.devNote);
-    // learning points (practice aid), last in the panel
-    const learn = el('section', 'hud-learn');
-    learn.hidden = true;
+    dev.append(this.devList, this.connectBtn, this.devNote);
+    // learning points (practice aid), beside the picture
     this.learnTitle = el('h3', null, 'Learning points');
     this.learnList = el('ul', 'learn-list');
-    learn.append(this.learnTitle, this.learnList);
-    this.learnEl = learn;
-    r.append(run, aids, slots, met, g, forces, dev, learn);
+    this.learnEl.replaceChildren(this.learnTitle, this.learnList);
+    const main = el('div', 'hud-main');
+    main.append(run, g);
+    this.foldEls.segments.box.append(slots);
+    this.foldEls.aids.box.append(aids);
+    this.foldEls.data.box.append(met, forces);
+    this.foldEls.controls.box.append(dev);
+    const folds = el('div', 'hud-folds');
+    folds.append(...FOLDS.map(([id]) => this.foldEls[id].box));
+    this.mainEl = main; this.foldsEl = folds;
+    r.append(main, folds);
   }
 
-  /** Per-frame update from drill.readout() plus UI state. */
+  /**
+   * Open the folds the trainee has not set themselves, in order, as far as they fit without scrolling. most: px the
+   * whole panel may take (a tall window), or null when the panel has the window's height.
+   */
+  fit(most = null) {
+    this.fitted = true;
+    const free = FOLDS.filter(([id]) => typeof this.folds[id] !== 'boolean').map(([id]) => this.foldEls[id].box);
+    for (const [id] of FOLDS) if (typeof this.folds[id] === 'boolean') this.foldEls[id].box.open = this.folds[id];
+    for (const box of free) box.open = false;
+    const fits = () => (most == null ? this.foldsEl.scrollHeight <= this.foldsEl.clientHeight + 1 : this.mainEl.offsetHeight + this.foldsEl.scrollHeight <= most);
+    for (const box of free) { box.open = true; if (!fits()) box.open = false; }
+  }
+
   /** Learning points for the airway the tip is in: { id, title, points } or null (redrawn only on change). */
   setLearn(lp) {
     const id = lp ? lp.id : null;
@@ -287,6 +336,7 @@ export class Hud {
     for (const t of lp.points) this.learnList.append(el('li', null, t));
   }
 
+  /** Per-frame update from drill.readout() plus UI state. */
   update(ro, drill, ui) {
     this.timer.textContent = fmtTime(ro.t);
     const phaseText = {
@@ -296,8 +346,7 @@ export class Hud {
     };
     this.status.textContent = phaseText[ro.phase] || ro.phase;
     this.status.dataset.phase = ro.phase;
-    this.enteredEl.textContent = String(ro.entered);
-    this.ofEl.textContent = ` / ${ro.available ?? 18}`;
+    put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);
     this.progressEl.textContent = String(ro.progress);
     const sc = drill.scorer;
     for (const s of SLOTS) {
@@ -307,13 +356,15 @@ export class Hud {
       t.classList.toggle('entered', st.entered);
       t.classList.toggle('current', this.whereOn && sc.current === s);
     }
-    const where = ro.live.region ? UPPER_REGIONS[ro.live.region] : ro.live.branch ? LABEL_NAMES[ro.live.branch] || ro.live.branch : null;
+    const where = ro.live.region ? UPPER_REGIONS[ro.live.region] : ro.live.branch ? WHERE[ro.live.branch] || LABEL_NAMES[ro.live.branch] || ro.live.branch : null;
     this.whereEl.textContent = this.whereOn && where ? `Tip in ${ro.live.region ? where.charAt(0).toLowerCase() + where.slice(1) : where}` : '';
     this.contactsEl.textContent = String(ro.contacts);
     this.excessEl.textContent = String(ro.excess);
     this.redEl.textContent = `${ro.redOutS.toFixed(1)} s`;
     this.lensEl.textContent = ro.lens;
     this.lensEl.classList.toggle('amber', ro.lens !== 'clear');
+    put(this.foldEls.data.info, `lens ${ro.lens}`);
+    this.foldEls.data.info.classList.toggle('amber', ro.lens !== 'clear');
     const ml = (x) => (x > 0 && x < 0.95 ? x.toFixed(1) : String(Math.round(x)));
     this.salineEl.textContent = ro.salineMl ? `${ml(ro.salineMl)} mL instilled, ${ml(ro.suckedMl)} mL returned` : '0 mL';
     this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
@@ -352,6 +403,9 @@ export class Hud {
       this.devList.append(c);
     }
     this.devNote.textContent = note || '';
+    const pad = list.find((d) => /DualSense|Gamepad/.test(d.name) && d.state !== 'off');
+    put(this.foldEls.controls.info, pad ? pad.name : list.some((d) => d.name === 'Touch') ? 'Touch' : 'Keyboard and mouse');
+    this.foldEls.controls.info.classList.toggle('amber', !!pad && pad.state === 'warn');
   }
 
   /**

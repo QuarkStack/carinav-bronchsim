@@ -12,6 +12,7 @@ import { buildAirwayMesh } from './anatomy/mesh.js';
 import { EndoscopeView } from './render/endoscope-view.js';
 import { OverviewView } from './render/overview.js';
 import { Hud, fmtTime, AIDS } from './render/hud.js';
+import { arrange, isTall, loadPanel, savePanel, keysOpen } from './ui/layout.js';
 import { ResultsMap, drawOrientation, slotStatus } from './render/results-map.js';
 import { ControlComposer, BTN, quant } from './input/control-frame.js';
 import { KeyboardMouse } from './input/keyboard-mouse.js';
@@ -87,10 +88,13 @@ scopeView = new EndoscopeView(renderer);
 overview = new OverviewView(renderer);
 
 // ---------------------------------------------------------------- HUD, debug panel, inputs
-const hud = new Hud($('hud'));
+const panel = loadPanel(); // the folds and the legend, as the trainee left them
+const hud = new Hud($('hud'), $('learn'), panel.folds, () => savePanel(panel));
 const resultsMap = new ResultsMap($('sum-map'));
 const debug = new DebugPanel($('debug'));
-const legend = new Legend($('legend'), $('btn-menu'));
+const legend = new Legend($('legend'), $('btn-menu'), $('btn-keys'));
+const fitLegend = () => legend.fit(keysOpen(panel, window.innerWidth, window.innerHeight));
+$('btn-keys').addEventListener('click', (e) => { panel.keys = !keysOpen(panel, window.innerWidth, window.innerHeight); savePanel(panel); fitLegend(); e.currentTarget.blur(); });
 const composer = new ControlComposer();
 const kbm = composer.add(new KeyboardMouse());
 const touch = composer.add(new TouchControls());
@@ -109,7 +113,7 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled }); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled })) fitLegend(); }
 
 /** The keys and controller buttons for Name, as the side panel shows them (feedback 19/12/2026): "N, or Square". */
 function nameKeysLabel() {
@@ -227,8 +231,8 @@ window.addEventListener('keydown', (e) => {
 
 for (const [name] of AIDS) {
   hud.aidBtns[name].addEventListener('click', (e) => { setAid(name, !app.ui[name]); e.currentTarget.blur(); });
-}hud.nameBtn.addEventListener('click', (e) => { e.currentTarget.blur(); openNamer(); });
-
+}
+hud.nameBtn.addEventListener('click', (e) => { e.currentTarget.blur(); openNamer(); });
 
 hud.connectBtn.addEventListener('click', async () => {
   try {
@@ -1339,26 +1343,33 @@ function canvasSize() {
   return { W: window.innerWidth, H: Math.max(100, window.innerHeight - bar), bar };
 }
 
+/** Where the picture, the outside view and the learning points go this frame (ui/layout.js), and the panel's folds. */
 function layout() {
   const { W, H, bar } = canvasSize();
-  const hudEl = $('hud');
-  const wide = window.innerWidth >= 900;
-  const hudW = wide ? hudEl.offsetWidth : 0;
-  const top = wide ? 0 : hudEl.offsetHeight; // narrow screens: the HUD is a strip along the top
-  const areaW = W - hudW, areaH = H - top;
-  const r = Math.max(60, Math.min(areaW / 2, areaH / 2) * 0.86);
-  const circle = { cx: areaW / 2, cy: top + areaH / 2, r };
-  // outside view box: the medium size is the original one; larger sizes are capped so the scope view stays usable
-  const k = (MAP_SIZES[settings.map.size] || MAP_SIZES.m)[1];
-  const ow0 = Math.min(240, Math.max(150, W * 0.18));
-  const ow = Math.min(ow0 * k, W * 0.45), oh = Math.min(ow * 1.3, H * (k > 1 ? 0.85 : 0.45));
-  // the debug panel sits along the left edge: move the outside view out from under it while it is open
-  const dbg = $('debug'), dbgW = wide && dbg && !dbg.hidden ? dbg.offsetWidth : 0;
-  const ov = { x: 12 + dbgW, y: 12, w: Math.round(ow), h: Math.round(oh) }; // from the canvas bottom
-  return { W, H, bar, circle, ov };
+  const tall = document.body.classList.contains('tall'), hudEl = $('hud'), dbg = $('debug');
+  if (!hud.fitted) hud.fit(tall ? Math.max(H - W - 200, H * 0.12) : null);
+  const at = arrange({
+    W, H, tall, panel: tall ? hudEl.offsetHeight : hudEl.offsetWidth,
+    map: app.ui.overview ? (MAP_SIZES[settings.map.size] || MAP_SIZES.m)[1] : 0, learn: !!app.ui.learn,
+    left: !tall && dbg && !dbg.hidden ? dbg.offsetWidth : 0, // the debug panel sits along the left edge
+  });
+  const css = document.documentElement.style, seen = `${at.circle.cx} ${tall && hudEl.offsetHeight} ${JSON.stringify(at.learn)}`;
+  if (seen !== layout.seen) {
+    layout.seen = seen;
+    css.setProperty('--picx', `${at.circle.cx}px`);
+    css.setProperty('--hudh', `${tall ? hudEl.offsetHeight : 0}px`);
+    if (at.learn) {
+      const l = $('learn').style;
+      l.left = `${at.learn.x}px`; l.top = `${at.learn.y}px`; l.width = `${at.learn.w}px`; l.maxHeight = `${at.learn.h}px`;
+    }
+  }
+  return { W, H, bar, circle: at.circle, ov: at.ov };
 }
 
 function resize() {
+  document.body.classList.toggle('tall', isTall(window.innerWidth, window.innerHeight));
+  fitLegend();
+  hud.fitted = false;
   const { W, H } = canvasSize();
   renderer.setSize(W, H, false);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
