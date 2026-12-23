@@ -97,6 +97,8 @@ const FLUID_SLIDERS = [
     + 'Sputum in COPD: 1 to 40 Pa; in cystic fibrosis up to about 100 Pa.'],
   ['clouds', 'How cloudy mucus makes the fluid (light lost per mm)', 0, 0.6, 0.01,
     'For fluid that is all mucus; less in proportion when it is diluted. Raise it for a shorter view under the surface, and for pools that look milkier from above.'],
+  ['bleedMlS', 'Bleeding (mL/s)', 0, 0.5, 0.01, 'How fast the bleeding segment oozes at the start (Secretions: Bleeding). It slows over the next minutes, and stops sooner with the scope wedged in it.'],
+  ['clotS', 'Blood clots after (s)', 10, 900, 10, 'How long blood must stand still, and little diluted, before it turns to clot.'],
 ];
 // and the model's own volumes, which nobody could read off in a real procedure
 const FLUID_LIVE = [
@@ -106,7 +108,9 @@ const FLUID_LIVE = [
   ['fShareM', 'Cloudiness at the lens (mL/L)', 'mL of thick mucus in each litre of the fluid there, for the volume it has now. Mucus washed into it brings it up, and so does saline the lung takes up; more saline brings it down. Suction by itself leaves it as it is. Dilute secretions are 3.5, mucoid 32.'],
   ['fSight', 'Sight through it (mm)', 'How far ahead the lens still makes out the wall under the surface: 5% of the light comes back from there.'],
   ['fThick', 'Mucus: stuck / in the fluid / returned (mL)', 'All as thick mucus: what still sticks, what the fluid has taken up (in the airways drawn and further down), and what suction has taken out.'],
-  ['fClog', 'Channel filled with mucus', 'At 100% it is blocked until it is flushed.'],
+  ['fBlood', 'Blood: at the lens / in the airways / clot / returned', 'The share of blood in the fluid at the lens, then mL of it in the airways drawn, clotted, and taken out by suction (clot included).'],
+  ['fSite', 'Bleeding from', 'The segment that oozes, how much it has lost (mL), and how far wedging has sealed it. The trainee only learns this from the results.'],
+  ['fClog', 'Channel filled with mucus or clot', 'At 100% it is blocked until it is flushed.'],
   ['fLost', 'Lost to the lung (mL)', 'Will not be returned on this run.'],
   ['fOver', 'Surface above the lens (mm)', 'Negative: the lens is clear of the fluid by that much.'],
   ['fShare', 'Return share where the tip is', 'Of the next saline to run past the airways drawn beyond the tip, the share suction will be able to return. It rises with what the segment has already taken.'],
@@ -306,7 +310,7 @@ export class DebugPanel {
     fl.append(flReset);
     const put = el('div', 'dbg-row-btns');
     put.append(el('span', 'dbg-note', 'Put ahead of the lens: '));
-    for (const [what, label, tip] of [['dilute', 'Dilute fluid', 'Almost clear, with floating debris: 3.5 mL of thick mucus a litre.'], ['thin', 'Mucoid fluid', 'Cloudy: 32 mL of thick mucus a litre. It runs, slowly.'], ['thick', 'Thick mucus', 'It sticks where it lands. Press again for more.']]) {
+    for (const [what, label, tip] of [['dilute', 'Dilute fluid', 'Almost clear, with floating debris: 3.5 mL of thick mucus a litre.'], ['thin', 'Mucoid fluid', 'Cloudy: 32 mL of thick mucus a litre. It runs, slowly.'], ['thick', 'Thick mucus', 'It sticks where it lands. Press again for more.'], ['stained', 'Blood-stained', 'A little over 1% blood.'], ['blood', 'Blood', 'Undiluted. It clots if it is left to stand.'], ['clot', 'Clot', 'It sticks where it lands, and is slower to wash away than mucus.']]) {
       const b = el('button', 'btn tiny ghost', label);
       b.title = tip;
       b.addEventListener('click', () => this.emit('put-mucus', what));
@@ -490,6 +494,9 @@ export class DebugPanel {
     const wet = care.slice >= 0 && care.fluid.fill(care.slice) > 0.01, sight = 1.5 / Math.max(1e-6, care.fluid.cloud(care.slice));
     L.fShareM.textContent = wet ? care.fluid.perLitre(care.slice).toFixed(1) : 'dry here';
     L.fSight.textContent = !wet ? '-' : sight > 200 ? 'over 200' : sight.toFixed(0);
+    const red = care.fluid.bloodMl(), site = care.site, here = 100 * care.fluid.blood(care.slice);
+    L.fBlood.textContent = `${wet ? `${here.toFixed(here < 10 ? 1 : 0)}%` : '-'} / ${red.airways.toFixed(2)} / ${red.clot.toFixed(2)} / ${care.count.bloodMl.toFixed(2)}`;
+    L.fSite.textContent = !site ? '-' : `${site.slot}, ${site.lost.toFixed(1)}, ${site.stopped ? 'stopped' : `${Math.round(100 * site.seal)}% sealed`}`;
     L.fClog.textContent = `${Math.round(care.clog * 100)}%${care.blocked ? ', blocked' : ''}`;
     L.fOver.textContent = care.over > -99 ? care.over.toFixed(1) : 'dry here';
     L.fShare.textContent = share == null ? '-' : `${Math.round(share * 100)}%`;

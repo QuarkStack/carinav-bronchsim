@@ -78,7 +78,7 @@ void main() {
   vec3 toL = uLight - vWorld, l = normalize(toL);
   float fall = uGain * mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam))) / (d * d + uD0 * uD0);
   c *= min(fall, 6.0) * a;
-  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, l); c = c * v.a + v.rgb * a; }
+  c = clouded(c, a, vWorld, d, l);
   gl_FragColor = clamp(vec4(c, a), 0.0, 1e4);
 }`;
 
@@ -107,7 +107,7 @@ export class Debris {
     if (!wall) return;
     const u = wall.uniforms;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud },
+      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));

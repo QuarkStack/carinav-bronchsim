@@ -109,6 +109,7 @@ uniform int uMarkN;
 uniform highp sampler2D uFluid; // how the fluid lies in each slice of the airway (water-surface.js)
 uniform float uWet;      // 0: no fluid anywhere, and none of it is worked out
 uniform float uGel;      // 0: no thick mucus either
+uniform float uGore;     // 0: nor any blood
 attribute vec4 aSlice;   // the slices this point lies in, on its own branch and the next two, and the shares of those two (mesh.js)
 attribute float aSeam;
 attribute float aBranch;
@@ -129,8 +130,9 @@ varying vec4 vFluid;     // 1 where it stands in a pool, 0 where it runs; its sh
 varying float vSeam;     // 0 well inside this branch, 1 on the boundary with the next
 varying float vWave;     // how high the waves stand on it (mm)
 varying float vCoat;     // how much mucus sticks to the wall round here, 0..1
+varying vec2 vGore;      // how much of that is clot; and how much blood there is in what the fluid has left on the wall
 varying vec3 vAxis;      // the way the airway runs
-void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave) { // between the middles of two slices, a bit of each
+void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave, out vec2 gore) { // between the middles of two slices, a bit of each
   int a = int(slice);
   float f = slice - float(a);
   vec4 pa = texelFetch(uFluid, ivec2(0, a), 0), pb = texelFetch(uFluid, ivec2(0, a + 1), 0);
@@ -138,6 +140,7 @@ void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave)
   pool = vec4(mix(dot(pa.xyz, p) - pa.w, dot(pb.xyz, p) - pb.w, f), q.xyz);
   vec4 e = mix(texelFetch(uFluid, ivec2(2, a), 0), texelFetch(uFluid, ivec2(2, a + 1), 0), f);
   fluid = vec4(q.w, e.xyz); wave = e.w;
+  gore = uGore > 0.0 ? mix(texelFetch(uFluid, ivec2(4, a), 0).xy, texelFetch(uFluid, ivec2(4, a + 1), 0).xy, f) : vec2(0.0);
 }
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
@@ -147,22 +150,22 @@ void main() {
     if (i >= uMarkN) break;
     vMark = max(vMark, uMarkK[i] * (1.0 - smoothstep(0.4 * uMarks[i].w, uMarks[i].w, distance(w.xyz, uMarks[i].xyz))));
   }
-  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0; vCoat = 0.0; vAxis = vec3(0.0);
+  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0; vCoat = 0.0; vAxis = vec3(0.0); vGore = vec2(0.0);
   if (uGel > 0.0 && aSlice.x >= 0.0) {
     ivec2 i = ivec2(int(aSlice.x), int(aSlice.x) + 1);
     vCoat = mix(texelFetch(uFluid, ivec2(3, i.x), 0).x, texelFetch(uFluid, ivec2(3, i.y), 0).x, fract(aSlice.x));
   }
   if (uWet > 0.0 && aSlice.x >= 0.0) {
-    float wave;
+    float wave; vec2 gore;
     vAxis = texelFetch(uFluid, ivec2(3, int(aSlice.x)), 0).yzw;
-    fluidAt(aSlice.x, w.xyz, vPool, vFluid, vWave);
+    fluidAt(aSlice.x, w.xyz, vPool, vFluid, vWave, vGore);
     if (aSlice.w > 0.0) {
       vec2 k = vec2(floor(aSlice.w) / 1000.0, fract(aSlice.w));
       vec4 pool, fluid;
-      vPool *= 1.0 - k.x - k.y; vFluid *= 1.0 - k.x - k.y; vWave *= 1.0 - k.x - k.y;
-      fluidAt(aSlice.y, w.xyz, pool, fluid, wave);
-      vPool += k.x * pool; vFluid += k.x * fluid; vWave += k.x * wave;
-      if (k.y > 0.0) { fluidAt(aSlice.z, w.xyz, pool, fluid, wave); vPool += k.y * pool; vFluid += k.y * fluid; vWave += k.y * wave; }
+      vPool *= 1.0 - k.x - k.y; vFluid *= 1.0 - k.x - k.y; vWave *= 1.0 - k.x - k.y; vGore *= 1.0 - k.x - k.y;
+      fluidAt(aSlice.y, w.xyz, pool, fluid, wave, gore);
+      vPool += k.x * pool; vFluid += k.x * fluid; vWave += k.x * wave; vGore += k.x * gore;
+      if (k.y > 0.0) { fluidAt(aSlice.z, w.xyz, pool, fluid, wave, gore); vPool += k.y * pool; vFluid += k.y * fluid; vWave += k.y * wave; vGore += k.y * gore; }
     }
     if (vWave > 0.0 && abs(vPool.x) < 6.0) vPool.x += vWave * waves(w.xz).x + smoothstep(0.0, 0.4, vWave) * churned(w.xz).x;
   }
@@ -211,6 +214,7 @@ varying vec4 vFluid;
 varying float vSeam;
 varying float vWave;
 varying float vCoat;
+varying vec2 vGore;
 varying vec3 vAxis;
 vec3 P;       // the place on the wall seen here: vWorld, or where the waves on the water over it bend the sight of it to
 float bends;  // and how much light they bend onto it (1 as it was)
@@ -220,7 +224,8 @@ float webPx; // how much the place across a carina's web changes from one point 
 ${NOISE}
 ${CLOUD}
 ${FROTH}
-uniform float uFroth; // 0: none anywhere
+uniform float uFroth;  // 0: none anywhere
+uniform float uFrothB; // the share of blood in it
 float fbm(vec3 p) {
   return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 7.3) + 0.15 * vnoise(p * 4.3 + 1.7);
 }
@@ -421,15 +426,17 @@ vec3 swells(float v, float way, out float bend) {
 // wall. What it leaves behind stays wet for a while. glint: light on it that no relief here is fine enough to give.
 void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, float d) {
   float depth = vPool.x, cover = vPool.y, pool = vFluid.x;
-  float ink = clamp(1.0 - exp(-uCloud.z * vFluid.y * (max(depth, 0.0) + 0.5)) + 3.0 * vFluid.z, 0.0, 1.0) * (1.0 - uUnder); // (under it, cloudy() sees to it)
-  vec3 dye = mix(vec3(0.84, 0.66, 0.44), vec3(0.34, 0.012, 0.01), clamp(3.0 * vFluid.z, 0.0, 1.0));
+  float ink = clamp(1.0 - exp(-uCloud.z * vFluid.y * (max(depth, 0.0) + 0.5)), 0.0, 1.0) * (1.0 - uUnder), red = vFluid.z * (1.0 - uUnder); // (under it, clouded() sees to it)
+  vec3 dye = vec3(0.84, 0.66, 0.44);
   if (pool > 0.98 && depth > 0.6 + 1.6 * depthPx) { // well under a pool: its colour is all there is to see
     w.wet = 1.0; w.slope = vec3(0.0); rough = 0.4;
     w.albedo = mix(w.albedo * vec3(1.0, 0.80, 0.74), dye, ink * 0.95);
+    if (red > 0.0) w.albedo = bled(w.albedo, red, depth);
     return;
   }
   float n0 = vnoise(vWorld * 0.36);
   float trail = vPool.w * smoothstep(-1.2, 0.2, depth + 1.0 * (n0 - 0.5));
+  if (vGore.y > 0.001) w.albedo = bled(w.albedo, vGore.y, 0.09 * trail * smoothstep(0.25, 0.75, vnoise(vWorld * 1.3 + 77.0) + 0.6 * trail - 0.3)); // a smear of the blood that ran here
   if (cover < 0.02) { // only wet from what ran here before
     w.wet = mix(w.wet, 1.0, 0.85 * trail);
     w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.25 * trail);
@@ -450,6 +457,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.6 * runs + 0.25 * trail);
   w.albedo *= mix(vec3(1.0), vec3(1.0, 0.80, 0.74), under);
   w.albedo = mix(w.albedo, dye, on * ink * (0.45 + 0.5 * smoothstep(0.0, 1.2, lie)));
+  if (red > 0.0) w.albedo = bled(w.albedo, red, on * (0.20 + 0.55 * max(lie, 0.0)) * (0.7 + 0.6 * n1));
   // It is seen by what its surface mirrors, so only that surface is worked out here: it stands in low, smooth swells drawn
   // out along the airway, with finer ones that travel with it where it runs, and rounds off at its edge
   float lip = clamp((lie + 0.25) / 0.6, 0.0, 1.0);
@@ -472,7 +480,7 @@ void coated(inout Wall w, float mmPerPx) {
   float a = abs(2.0 * vnoise(q * 0.42 + 13.0) - 1.0), wide = 0.05 + 0.5 * mmPerPx;
   float on = (1.0 - smoothstep(0.3 * wide, wide, a)) * min(1.0, 0.06 / wide);
   on = 0.6 * gate * max(on, smoothstep(0.66, 0.80, vnoise(q * 0.75 + 44.0)));
-  w.albedo = mix(w.albedo, vec3(0.58, 0.47, 0.33) * (0.8 + 0.4 * n1), on);
+  w.albedo = mix(w.albedo, mix(vec3(0.58, 0.47, 0.33), vec3(0.15, 0.007, 0.006), vGore.x) * (0.8 + 0.4 * n1), on);
   w.wet = mix(w.wet, 1.0, on);
 }
 
@@ -612,10 +620,10 @@ void main() {
     if (much > 0.01) {
       vec2 comb = combed(vWorld, d);
       float on = smoothstep(0.25, 1.05, much + 0.75 * (comb.y - 0.45)) * (1.0 - 0.7 * uUnder); // thin at its edges, where the wall shows through
-      lit = mix(lit, WHITE * comb.x * (0.55 + 0.45 * max(ndl, 0.0)) * glows(d) * min(fall, 2.5) + vec3(1.0, 0.96, 0.93) * 0.5 * spec * gloss * fall, 0.93 * on);
+      lit = mix(lit, bled(WHITE, uFrothB, 0.12) * comb.x * (0.55 + 0.45 * max(ndl, 0.0)) * glows(d) * min(fall, 2.5) + vec3(1.0, 0.96, 0.93) * 0.5 * spec * gloss * fall, 0.93 * on);
     }
   }
-  if (uCloud.x > 0.0) { vec4 c = cloudy(vWorld, sqrt(d2), l); lit = lit * c.a + c.rgb; }
+  lit = clouded(lit, 1.0, vWorld, sqrt(d2), l);
   gl_FragColor = vec4(clamp(lit, 0.0, 1e4), 1.0);
 }`;
 
@@ -664,9 +672,9 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
-      uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, // (cloud.js)
-      uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
-      uFroth: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)
+      uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
+      uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
+      uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },

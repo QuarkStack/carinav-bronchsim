@@ -10,6 +10,7 @@
 
 import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
 import { UPPER_REGIONS } from '../anatomy/upper.js';
+import { landmarksOf } from '../anatomy/landmarks.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -88,10 +89,9 @@ export class Hud {
     this.modeEl.hidden = !training && !naming && !this.targetText;
     this.naming = !!naming;
     this.training = !!training;
+    if (this._nameFor !== !!this.fromMouth && this.nameKeySets) { this._nameFor = !!this.fromMouth; this.setNameKeys(this.nameKeySets); }
     if (this.targetText) this.modeEl.textContent = this.targetText;
-    else this.modeEl.textContent = naming
-      ? `Name as you go: aim at an opening and press Name (${this.nameKeys}). Esc, then Finish when you are done`
-      : 'Training: aids hidden. Esc, then Finish when you are done';
+    else this.modeEl.textContent = naming ? this._nameLine() : 'Training: aids hidden. Esc, then Finish when you are done';
     this.nameBtn.hidden = !naming;
   }
 
@@ -105,7 +105,7 @@ export class Hud {
     this.nameKeys = label;
     // the button shows the key or the controller symbol as a key cap, like the choices card's legend (feedback
     // 20/12/2026: only the device used last)
-    this.nameBtn.textContent = 'Name the opening ';
+    this.nameBtn.textContent = this.fromMouth ? 'Name it ' : 'Name the opening ';
     if (caps && caps.length) for (const c of caps) {
       // controller buttons as drawn icons (centred at any display scale), keys as text
       const ic = c.icon && padIcon(c.icon);
@@ -114,7 +114,7 @@ export class Hud {
       this.nameBtn.append(cap);
     }
     else this.nameBtn.append(`(${label})`);
-    if (this.naming) this.modeEl.textContent = `Name as you go: aim at an opening and press Name (${label}). Esc, then Finish when you are done`;
+    if (this.naming) this.modeEl.textContent = this._nameLine();
   }
 
   /**
@@ -145,11 +145,13 @@ export class Hud {
     if (text) { this.modeEl.hidden = false; this.modeEl.textContent = text; }
     else {
       this.modeEl.hidden = !this.training && !this.naming;
-      this.modeEl.textContent = this.naming ? `Name as you go: aim at an opening and press Name (${this.nameKeys}). Esc, then Finish when you are done` : 'Training: aids hidden. Esc, then Finish when you are done';
+      this.modeEl.textContent = this.naming ? this._nameLine() : 'Training: aids hidden. Esc, then Finish when you are done';
     }
   }
 
-  /** Lights the Name button while the view is aimed at an opening that can be named. */
+  _nameLine() { return `Name as you go: aim at an opening${this.fromMouth ? ' or a landmark' : ''} and press Name (${this.nameKeys}). Esc, then Finish when you are done`; }
+
+  /** Lights the Name button while the view is aimed at something that can be named. */
   setNameReady(on) {
     if (this.nameReady === on) return;
     this.nameReady = on;
@@ -285,7 +287,13 @@ export class Hud {
     this.tipBar = bar('Tip', [[0.02, 'contact'], [0.5, 'excess']]);
     this.pushBar = bar('Push', [[1.0, 'slip']]);
     this.slipEl = el('div', 'slip-flag', 'Slipping');
-    ins.append(this.slipEl);
+    // suction, under it: how far the button is pressed; amber while the channel is blocked
+    const suck = (this.suckGauge = el('div', 'suck')), well = el('div', 'suck-track'), named = el('div', 'gauge-title', 'Suction');
+    this.suckFill = el('div', 'suck-fill');
+    this.suckText = el('span', 'suck-value', 'off');
+    named.append(this.suckText); well.append(this.suckFill); suck.append(named, well);
+    suck.title = 'How far the suction button is pressed. A held key presses it further the longer you hold it (Controls, Key speeds); a trigger follows your finger.';
+    ins.append(this.slipEl, suck);
     g.append(lever, roll, ins);
     const forces = el('div', 'hud-forces');
     forces.append(this.tipBar.w, this.pushBar.w);
@@ -379,6 +387,11 @@ export class Hud {
     this.leverCmd.style.top = `${(50 - 50 * cmdAngle / full).toFixed(2)}%`;
     this.leverText.textContent = `${ro.leverAngle >= 0 ? 'up' : 'down'} ${Math.abs(ro.leverAngle / DEG).toFixed(0)}°`;
     this.holdIcon.classList.toggle('on', !!ui.leverHold);
+    const pressed = ro.suction || 0;
+    this.suckFill.style.transform = `scaleX(${pressed.toFixed(3)})`;
+    this.suckText.textContent = pressed > 0.01 ? `${Math.round(100 * pressed)}%` : 'off';
+    this.suckGauge.classList.toggle('on', pressed > 0.01);
+    this.suckGauge.classList.toggle('blocked', !!ro.blocked);
     // roll
     const rd = ro.roll / DEG;
     this.rollNeedle.setAttribute('transform', `rotate(${(rd * this.rollScale).toFixed(1)})`);
@@ -472,6 +485,7 @@ export class Hud {
       for (const o of mouths) consider(o.branch, o.branch === s ? s : o.branch.startsWith(s) ? o.branch : `${o.branch} (${s})`, o.point, s);
     }
     for (const id of Object.keys(LABEL_NAMES)) { const b = airway.byId[id]; if (b) consider(id, LABEL_NAMES[id], b.orifice, null); }
+    for (const m of landmarksOf(sdf)) consider(m.id, m.name, m.centre, null); // the upper airway, from the mouth
     // nearest first; each label tries right, left, above and below its dot and is dropped if all overlap
     items.sort((a, b) => a.dist - b.dist);
     const placed = [];

@@ -152,6 +152,33 @@ export function aimCandidates(airway, sdf, lens, aim = NAME_AIM) {
 }
 
 /**
+ * The upper airway landmarks (landmarks.js) the view is aimed at: the same rule as for the openings, for marks that lie
+ * on a surface, so the surface has to face the lens. Returns the same shape, most centred first.
+ */
+export function landmarkCandidates(marks, sdf, lens, aim = NAME_AIM) {
+  const cosMax = dcos(aim.maxDeg * DEG), out = [];
+  for (const m of marks || []) {
+    const v = [m.centre[0] - lens.pos[0], m.centre[1] - lens.pos[1], m.centre[2] - lens.pos[2]], dist = hyp3(v[0], v[1], v[2]);
+    if (dist < 1.3 * m.radius || dist > aim.maxMm) continue; // nearer than that its ring goes round the whole view
+    const c = (v[0] * lens.fwd[0] + v[1] * lens.fwd[1] + v[2] * lens.fwd[2]) / dist;
+    if (c < cosMax || (v[0] * m.normal[0] + v[1] * m.normal[1] + v[2] * m.normal[2]) / dist > -0.15) continue;
+    if (sdf.raycast(lens.pos, [v[0] / dist, v[1] / dist, v[2] / dist], dist) < dist - 1.5) continue;
+    out.push({ branch: m.id, angleDeg: dacos(Math.min(1, c)) / DEG, distMm: dist });
+  }
+  return out.sort((a, b) => a.angleDeg - b.angleDeg || a.distMm - b.distMm);
+}
+
+/** How the landmarks were named: the first answer for each counts. A landmark never named is only listed. */
+export function scoreLandmarks(marks, namings) {
+  const name = (id) => (marks.find((m) => m.id === id) || {}).name || '?';
+  const list = marks.map((m) => {
+    const e = (namings || []).find((x) => x.branch === m.id);
+    return { id: m.id, label: m.name, status: !e ? 'not named' : e.chosen === m.id ? 'right' : 'wrong', ...(e && e.chosen !== m.id ? { given: name(e.chosen) } : {}) };
+  });
+  return { of: list.length, named: list.filter((x) => x.status !== 'not named').length, right: list.filter((x) => x.status === 'right').length, list };
+}
+
+/**
  * Openings already named on this run go to the end, each group keeping its order (feedback 21/12/2026): Name asks
  * about an unnamed one first, and left and right reach the named ones last. named: a Set of branch ids.
  */

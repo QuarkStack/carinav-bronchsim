@@ -19,10 +19,11 @@ import { Autopilot } from './autopilot.js';
 import { SLOTS } from '../anatomy/tree.js';
 import { dsin, dcos } from '../dmath.js';
 import { BTN } from '../input/control-frame.js';
-import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
+import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast, landmarkCandidates, scoreLandmarks, shortName } from './naming.js';
+import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.13.6-m4';
+export const SIM_VERSION = '0.14.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -133,6 +134,7 @@ export class ReachDrill {
       this.targets = { list, i: 0, done: [], inside: {}, ex: {}, cur: { t0: 0, wrong: [], maxN: 0 }, doneS: null };
     }
     this.namings = [];
+    this.landmarks = this.naming && this.start === 'mouth' ? landmarksOf(o.sdf) : []; // named on the way in from the mouth
     this._scheduled = Array.isArray(o.namings) ? o.namings.slice().sort((a, b) => a.tick - b.tick) : [];
     this._fluidDue = Array.isArray(o.fluidChanges) ? o.fluidChanges.slice() : [];
     this.phase = 'ready';
@@ -271,8 +273,21 @@ export class ReachDrill {
   /** The opening the view is aimed at now ({ branch, angleDeg, distMm }), or null: the first of aimCandidates. */
   aim() { return this.aimCandidates()[0] || null; }
 
-  /** Every opening the view is aimed at, most centred first, those already named on this run last. */
-  aimCandidates() { return namedLast(aimCandidates(this.airway, this.sdf, this.lens, this.aimCfg), this.namedSet()); }
+  /** Everything the view is aimed at, most centred first, what was already named on this run last: openings and, on the way in from the mouth, landmarks. */
+  aimCandidates() {
+    let list = aimCandidates(this.airway, this.sdf, this.lens, this.aimCfg);
+    if (this.landmarks.length) {
+      list = list.concat(landmarkCandidates(this.landmarks, this.sdf, this.lens, this.aimCfg)).sort((a, b) => a.angleDeg - b.angleDeg || a.distMm - b.distMm);
+      if (this.aimCfg.maxMarks > 0) list = list.slice(0, Math.round(this.aimCfg.maxMarks));
+    }
+    return namedLast(list, this.namedSet());
+  }
+
+  /** An upper airway landmark by its id, or undefined. */
+  landmark(id) { return this.landmarks.find((m) => m.id === id); }
+
+  /** What an opening or a landmark is called. */
+  nameOf(id) { const m = this.landmark(id); return m ? m.name : shortName(this.airway.byId[id]); }
 
   /** The openings named so far on this run (branch ids). */
   namedSet() { return new Set(this.namings.map((e) => e.branch)); }
@@ -283,15 +298,18 @@ export class ReachDrill {
     if (this.naming && m) this.recorder.header.markers = { ...m };
   }
 
-  /** The choices for naming an opening (the openings at the same carina). */
-  nameOptions(branchId) { return nameOptions(this.airway, branchId); }
+  /** The choices for naming an opening (the openings at the same carina) or a landmark (those it lies with). */
+  nameOptions(id) {
+    const m = this.landmark(id);
+    return m ? this.landmarks.filter((x) => x.group === m.group).map((x) => ({ id: x.id, label: x.name })) : nameOptions(this.airway, id);
+  }
 
   /**
    * Name an opening (name-as-you-go): branch is the opening that was aimed at, chosen the answer. Starts the run if
    * it had not begun (the answer is the first act). Returns { correct, event }, or null when the run cannot take it.
    */
   name(branch, chosen) {
-    if (!this.naming || !(this.phase === 'running' || this.phase === 'ready') || !this.airway.byId[branch]) return null;
+    if (!this.naming || !(this.phase === 'running' || this.phase === 'ready') || !(this.airway.byId[branch] || this.landmark(branch))) return null;
     if (this.phase === 'ready') this._begin();
     const sc = this.scorer;
     const e = { tick: this.ticks, t: Math.round((sc.t - sc.startT) * 1000) / 1000, branch, chosen, rollDeg: Math.round(this.rod.roll / DEG * 10) / 10 };
@@ -416,7 +434,8 @@ export class ReachDrill {
     if (this.naming) {
       this.summary.sideFirst = this.sideFirst;
       this.summary.namings = this.namings.map((e) => ({ ...e }));
-      this.summary.checklist = scoreChecklist(this.airway, this.namings, this.scorer.visited, this.sideFirst);
+      this.summary.checklist = scoreChecklist(this.airway, this.namings.filter((e) => this.airway.byId[e.branch]), this.scorer.visited, this.sideFirst);
+      if (this.landmarks.length) this.summary.landmarks = scoreLandmarks(this.landmarks, this.namings);
     }
     if (this.lost) this.summary.lostStart = { ...this.lost };
     if (this.upperSteps) {
@@ -457,7 +476,7 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
-      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS,
+      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, blocked: this.care.blocked,
     };
   }
 }

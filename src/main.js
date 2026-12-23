@@ -26,7 +26,7 @@ import { learningFor } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
-import { SECRETIONS } from './scope/secretions.js';
+import { SECRETIONS, BLOODY } from './scope/secretions.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
@@ -523,7 +523,7 @@ function openNamer() {
   if (app.namer || !namingLive()) return;
   if (GIVEAWAY_AIDS.some((n) => app.ui[n])) { toast('Hide the labels, the segment tracker, the tip position and the learning points first: they give the names away.'); return; }
   const d = app.drill, cands = d.aimCandidates().filter((c) => d.nameOptions(c.branch).length);
-  if (!cands.length) { toast(`Aim the view at an opening, within about ${Math.round(NAME_AIM.maxMm / 10)} cm, then press Name.`); return; }
+  if (!cands.length) { toast(`Aim the view at an opening${d.landmarks.length ? ' or a landmark' : ''}, within about ${Math.round(NAME_AIM.maxMm / 10)} cm, then press Name.`); return; }
   // every opening in the aim cone can be asked about: the most centred first, left and right switch (20/12/2026)
   app.namer = { cands: cands.map((c) => c.branch), ci: 0, branch: cands[0].branch, options: d.nameOptions(cands[0].branch), sel: 0, prevAdv: composer.last.advance, prevPad: padMenu() };
   renderNamer();
@@ -557,6 +557,7 @@ function menuContext() {
 
 function renderNamer() {
   const n = app.namer;
+  $('namer-title').textContent = app.drill.landmark(n.branch) ? 'Which landmark is this?' : 'Which opening is this?';
   const box = $('namer-options');
   box.textContent = '';
   n.options.forEach((o, i) => {
@@ -587,6 +588,9 @@ function closeNamer() {
   if (n) n.hidden = true;
 }
 
+/** A name in the middle of a sentence: Right main bronchus loses its capital, RB6 keeps it. */
+const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
 /** The answer: recorded on the run; practice says at once whether it was right, training waits for the results. */
 function commitName(i) {
   const n = app.namer, d = app.drill;
@@ -596,7 +600,7 @@ function commitName(i) {
   const r = d.name(n.branch, o.id);
   if (!r) return;
   if (d.mode === 'training') toast(`Named: ${o.label}`);
-  else toast(r.correct ? `Right: ${o.label}` : `Not quite: that was the ${shortName(app.airway.byId[n.branch])}`);
+  else toast(r.correct ? `Right: ${o.label}` : `Not quite: that was the ${lowerFirst(d.nameOf(n.branch))}`);
 }
 
 /**
@@ -668,6 +672,13 @@ function checklistSection(s) {
     list.append(li);
   }
   sec.append(list);
+  if (s.landmarks) {
+    const L = s.landmarks;
+    sec.append(el('h3', null, `Upper airway landmarks: ${L.named} of ${L.of} named, ${L.right} right first time`));
+    const items = el('div', 'sum-check-items');
+    for (const it of L.list) items.append(el('span', `chk ${it.status === 'right' ? 'ok' : it.status === 'wrong' ? 'no' : ''}`, it.status === 'wrong' ? `${it.label}: you said ${lowerFirst(it.given)}` : it.status === 'right' ? it.label : `${it.label}: not named`));
+    sec.append(items, el('p', 'sum-note', 'The landmarks are not part of the checklist, so they do not change its steps.'));
+  }
   sec.append(el('p', 'sum-note', c.fromMouth
     ? `Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. ${UPPER_NOTE} A step needs every item, and the first answer for each opening is the one that counts.`
     : 'Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. Steps 1 to 3, from the nose to the carina, come before the start pose. A step needs every item, and the first answer for each opening is the one that counts.'));
@@ -803,7 +814,7 @@ function buildStart() {
       return;
     }
     $('start-intro').textContent = naming
-      ? 'Work down from the main carina and name each opening as it comes into view: aim the centre of the view at it and press Name (N, Square on the controller, or the button on the side panel), then pick its name from the openings at that carina. Scored on the steps of a published inspection checklist (steps 4 to 10): the main carina with the handle in neutral, both main bronchi, the lobar bronchi, then each lung, the side you choose first going first. Aids that show names stay off while you name.'
+      ? 'Work down from the main carina (or from the mouth, where the landmarks above the cords are named too) and name each opening as it comes into view: aim the centre of the view at it and press Name (N, Square on the controller, or the button on the side panel), then pick its name from the openings at that carina. Scored on the steps of a published inspection checklist (steps 4 to 10): the main carina with the handle in neutral, both main bronchi, the lobar bronchi, then each lung, the side you choose first going first. Aids that show names stay off while you name.'
       : 'Enter all 18 segmental bronchi (RB1 to RB10, LB1+2 to LB10) in any order. The clock starts with your first move. A segment counts as entered when the tip is 1 mm past its mouth for 0.3 s.';
     $('start-mode-note').textContent = naming
       ? (modeSel.value === 'training'
@@ -971,9 +982,10 @@ function lensRows(c) {
       ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${c.salineMl ? ` (${Math.round((100 * c.suckedMl) / c.salineMl)}% of the saline volume)` : ''}`],
       ...(c.flushes ? [['Fluid balance', `${Math.abs(c.salineMl - c.suckedMl).toFixed(1)} mL ${c.salineMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
     ] : []),
+    ...(c.bleeding ? [['Bleeding from', `${LOST_NAMES[c.bleeding.slot] || c.bleeding.slot}: ${c.bleeding.lostMl.toFixed(0)} mL so far, ${c.bleeding.stopped ? 'stopped' : 'still oozing at the end'}`]] : []),
     ...(c.secretions ? [
-      ['Segments with mucus cleared', c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],
-      ...(c.secretions.blocks ? [['Channel blocked with mucus', c.secretions.blocks === 1 ? 'Once' : `${c.secretions.blocks} times`]] : []),
+      [`Segments with ${BLOODY.includes(c.secretions.kind) ? 'blood' : 'mucus'} cleared`, c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],
+      ...(c.secretions.blocks ? [[`Channel blocked with ${BLOODY.includes(c.secretions.kind) ? 'clot' : 'mucus'}`, c.secretions.blocks === 1 ? 'Once' : `${c.secretions.blocks} times`]] : []),
     ] : []),
     ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
     ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
@@ -1167,6 +1179,7 @@ function setAid(name, on, quiet = false) {
   if (name === 'labels') hud.labelsOn = !!on;
   if (name === 'clock') hud.clockOn = !!on;
   const live = app.drill && app.mode === 'live';
+  hud.fromMouth = !!(app.drill && app.drill.start === 'mouth');
   hud.setAids(app.ui, app.drill ? app.drill.mode === 'training' && live : app.runMode === 'training', namingOn());
   showLegend();
   const c = debug['aid_' + name];
@@ -1476,6 +1489,8 @@ function namingMarkers(d, dt) {
   hud.setNameReady(!app.namer && list.length > 0);
   const out = [], p = d.lens.pos, named = d.namedSet ? d.namedSet() : new Set();
   for (const [b, level] of list) {
+    const flat = d.landmark(b);
+    if (flat) { out.push({ ...flat, dir: flat.normal, key: b, level, named: named.has(b) }); continue; }
     const m = byId[b] && openingMark(app.airway, byId[b]);
     if (!m) continue;
     // at or in the mouth the ring would wrap round the view: show the arrow alone
@@ -1491,7 +1506,7 @@ const LENS_NOTES = {
   bleed: 'The wall is bleeding onto the lens. Let go of the suction, then flush.',
   stubborn: 'Still not clear after three tries. It is quicker to take the scope right out and wipe the tip with gauze: withdraw fully and hold.',
   gauze: 'Tip wiped with saline gauze.',
-  blocked: 'The channel is blocked with thick mucus. Flush to clear it, and draw some saline up with the mucus.',
+  blocked: 'The channel is blocked. Flush to clear it, and draw some saline up with thick mucus or clot.',
   unblocked: 'The channel is clear again.',
 };
 /** Shows them in practice; training keeps all but the gauze for the results. */

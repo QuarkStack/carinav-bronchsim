@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SIM } from './helpers.mjs';
 import { parseCalibration, parseUsbInput, DEFAULT_CALIBRATION, rumbleReport, parseFirmware, USB_INPUT_REPORT, BT_INPUT_REPORT } from '../src/input/dualsense-parse.js';
-import { defaultSettings, mergeSettings, bindKey, keyAction, stickCurve, SETTINGS_KEY, loadSettings, saveSettings, RUMBLE_MAX_N, MAP_SIZES } from '../src/input/settings.js';
+import { defaultSettings, mergeSettings, bindKey, keyAction, stickCurve, SETTINGS_KEY, loadSettings, saveSettings, RUMBLE_MAX_N, MAP_SIZES, KEY_SUCTION_MAX_S } from '../src/input/settings.js';
 import { GyroRoll } from '../src/input/gyro-roll.js';
 import { DualSenseHID } from '../src/input/dualsense-hid.js';
 import { ControlComposer, StickLever, emptyAccumulator, BTN, quant } from '../src/input/control-frame.js';
@@ -535,7 +535,7 @@ test('keyboard and mouse: arrows, wheel steps, W/S lever that stays, Space to ne
 
 test('key speeds and acceleration: defaults at 40%, a held key ramps up, letting go or reversing starts again', () => {
   const st = defaultSettings();
-  assert.deepEqual(st.keyboard, { advance: 0.4, roll: 0.4, lever: 0.4, rampS: 0.5, rampStart: 0.3 });
+  assert.deepEqual(st.keyboard, { advance: 0.4, roll: 0.4, lever: 0.4, rampS: 0.5, rampStart: 0.3, suctionS: 1.2 });
   const km = new KeyboardMouse({ settings: st });
   const c = new ControlComposer();
   c.add(km);
@@ -589,9 +589,31 @@ test('key speeds and acceleration: defaults at 40%, a held key ramps up, letting
   close(mm, 2, 2e-3, 'wheel notch');
   // saved values are kept within range
   const m = mergeSettings({ keyboard: { advance: 9, roll: 0.01, lever: 0.55, rampS: -1, rampStart: 0 } });
-  assert.deepEqual(m.keyboard, { advance: 1.5, roll: 0.1, lever: 0.55, rampS: 0, rampStart: 0.05 });
+  assert.deepEqual(m.keyboard, { advance: 1.5, roll: 0.1, lever: 0.55, rampS: 0, rampStart: 0.05, suctionS: 1.2 });
+  assert.equal(mergeSettings({ keyboard: { suctionS: 99 } }).keyboard.suctionS, KEY_SUCTION_MAX_S);
+  assert.equal(mergeSettings({ keyboard: { suctionS: -1 } }).keyboard.suctionS, 0);
   assert.deepEqual(mergeSettings({ version: 2, wheel: { mmPerNotch: 3 } }).keyboard, defaultSettings().keyboard,
     'settings saved before key speeds existed get the defaults');
+});
+
+test('the longer the suction key is held, the further the button is pressed (23/12/2026)', () => {
+  const st = defaultSettings(), km = new KeyboardMouse({ settings: st }), c = new ControlComposer(), dt = 1 / 120;
+  c.add(km);
+  const hold = (s) => { let f; for (let k = 0; k < Math.round(s / dt); k++) f = c.tick(dt); return f.suction; };
+  assert.equal(c.tick(dt).suction, 0);
+  km._press('KeyQ');
+  const first = c.tick(dt).suction; assert.ok(first > 0.1 && first < 0.3, `a light touch first: ${first}`);
+  const half = hold(0.6); assert.ok(half > 0.5 && half < 0.7, `half-way after half the time: ${half}`);
+  let was = half; for (let k = 0; k < 40; k++) { const now = c.tick(dt).suction; assert.ok(now >= was); was = now; }
+  close(hold(0.4), 1, 1e-9, 'right down after 1.2 s'); close(hold(2), 1, 1e-9, 'and it stays there');
+  km._release('KeyQ'); assert.equal(c.tick(dt).suction, 0, 'let go at once');
+  km._press('KeyQ'); close(c.tick(dt).suction, first, 1e-9, 'and it starts lightly again');
+  km._release('KeyQ'); c.tick(dt);
+  // Shift: four times as slowly
+  km._press('ShiftLeft'); km._press('KeyQ'); const slow = hold(1.2); assert.ok(slow > 0.35 && slow < 0.45, `with Shift ${slow}`);
+  km._release('ShiftLeft'); km._release('KeyQ'); c.tick(dt);
+  // and with no build-up it is full from the first moment, as it was
+  st.keyboard.suctionS = 0; km._press('KeyQ'); assert.equal(c.tick(dt).suction, 1);
 });
 
 test('gamepad fallback: standard mapping, L3 hold toggle, clutch, and silence while WebHID owns the pad', () => {

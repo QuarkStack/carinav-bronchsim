@@ -3,7 +3,7 @@
 // once more before it clears them. Builds its own DOM inside the given element; main.js opens and closes it.
 
 import {
-  ACTIONS, PAD_BUTTONS, KEY_ACTIONS, LEVER_INPUTS, RESERVED_KEYS, RUMBLE_MAX_N, BUMP_NPS_MIN, BUMP_NPS_MAX, BUMP_NPS_DEFAULT, BUMP_PULSE_MS, PUSH_BUMP_NPS_MIN, PUSH_BUMP_NPS_MAX, PUSH_BUMP_NPS_DEFAULT, KEY_FULL, KEY_SPEED_MIN, KEY_SPEED_MAX,
+  ACTIONS, PAD_BUTTONS, KEY_ACTIONS, LEVER_INPUTS, RESERVED_KEYS, RUMBLE_MAX_N, BUMP_NPS_MIN, BUMP_NPS_MAX, BUMP_NPS_DEFAULT, BUMP_PULSE_MS, PUSH_BUMP_NPS_MIN, PUSH_BUMP_NPS_MAX, PUSH_BUMP_NPS_DEFAULT, KEY_FULL, KEY_SPEED_MIN, KEY_SPEED_MAX, KEY_SUCTION_MAX_S,
   RUMBLE_CURVE_MIN, RUMBLE_CURVE_MAX, rumbleLevel,
   defaultSettings, bindKey, keyName,
 } from '../input/settings.js';
@@ -171,6 +171,9 @@ export class ControlsDialog {
       const r = this._range(kb, label, pct(KEY_SPEED_MIN), pct(KEY_SPEED_MAX), 5, pct(s.keyboard[k]), fmt);
       r.addEventListener('input', () => { s.keyboard[k] = Number(r.value) / 100; this._changed(); });
     }
+    kb.append(el('p', 'muted', 'The longer the suction key is held, the further it presses the suction button: from a light touch to right down in this time. Letting go stops it at once. With Shift held it builds up at a quarter of the pace.'));
+    const su = this._range(kb, 'Suction builds up over', 0, KEY_SUCTION_MAX_S, 0.1, s.keyboard.suctionS, (x) => (Number(x) ? `${Number(x).toFixed(1)} s` : 'full at once'));
+    su.addEventListener('input', () => { s.keyboard.suctionS = Number(su.value); this._changed(); });
 
     // mouse
     const ms = this._sec(card, 'Mouse wheel', 'Each notch adds a distance that plays out smoothly (smoothing time in the debug panel, Feel).');

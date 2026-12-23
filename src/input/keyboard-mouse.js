@@ -4,12 +4,14 @@
 // out over the smoothing time, so several notches run together into one movement instead of pulsing. A sideways
 // left-drag rotates the scope; a right-drag up or down moves the lever.
 // Held keys move at the speeds set in Controls (a fraction of the fastest) and accelerate while held: a key starts
-// at rampStart of its speed and reaches it after rampS, so a tap nudges and a hold travels (settings.keyboard).
+// at rampStart of its speed and reaches it after rampS, so a tap nudges and a hold travels (settings.keyboard). The
+// suction key presses the button further the longer it is held, as a finger would, and lets go of it at once.
 
 import { BTN } from './control-frame.js';
 import { defaultSettings, keyAction } from './settings.js';
 
 const DEG = Math.PI / 180;
+const SUCTION_START = 0.2; // how far the first touch of the key presses the suction button
 
 export class KeyboardMouse {
   constructor(opts = {}) {
@@ -27,6 +29,7 @@ export class KeyboardMouse {
     this._dragLever = 0;
     this._neutral = false;
     this._ramp = { advance: { dir: 0, t: 0 }, roll: { dir: 0, t: 0 }, lever: { dir: 0, t: 0 } };
+    this._suckS = 0;       // how far through its build-up the held suction key is, 0..1
     this.onToggle = null;  // callback(name) for UI-only keys
     this.capture = null;   // callback(code) while the Controls dialog waits for a key
   }
@@ -146,7 +149,12 @@ export class KeyboardMouse {
     acc.leverDelta += this._dragLever * f;
     this._dragLever = 0;
     if (this._neutral) { acc.leverNeutral = true; this._neutral = false; }
-    if (this._held('suction')) acc.suction = Math.max(acc.suction, 1);
+    if (this._held('suction')) {
+      acc.suction = Math.max(acc.suction, SUCTION_START + (1 - SUCTION_START) * this._suckS);
+      const s = this.settings.keyboard.suctionS ?? 0;
+      this._suckS = s > 0 ? Math.min(1, this._suckS + (dt * f) / s) : 1;
+      if (s === 0) acc.suction = 1;
+    } else this._suckS = 0;
     if (this._held('flush')) acc.held |= BTN.flush;
     acc.pressed |= this.edges;
     this.edges = 0;

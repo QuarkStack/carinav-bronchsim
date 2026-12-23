@@ -29,6 +29,7 @@ uniform vec3 uBeam;
 uniform float uGain;
 uniform float uD0;
 uniform float uUnder; // the lens under water, 0..1
+uniform float uTinge; // the share of blood in the fluid there
 uniform float uTime;
 uniform sampler3D uNoise;
 ${CLOUD}
@@ -55,9 +56,9 @@ void main() {
   float d2 = dot(toL, toL), beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-normalize(toL), uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
   float a = (0.05 * inside + 0.55 * dark) * vDisc.w;
-  vec3 c = vec3(0.60, 0.40, 0.33) * 0.10 * inside + vec3(0.10, 0.025, 0.018) * dark + vec3(1.0, 0.88, 0.80) * 0.42 * line * inside + vec3(1.0, 0.98, 0.96) * 3.2 * hot;
-  c *= min(fall, 2.5) * vDisc.w;
-  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, normalize(toL)); c = c * v.a + v.rgb * a; }
+  vec3 c = bled(vec3(0.60, 0.40, 0.33) * 0.10 * inside + vec3(0.10, 0.025, 0.018) * dark + vec3(1.0, 0.88, 0.80) * 0.42 * line * inside, uTinge, 0.15) + vec3(1.0, 0.98, 0.96) * 3.2 * hot;
+  c *= min(fall, 2.5) * vDisc.w * (1.0 - 0.45 * min(1.0, 4.0 * uTinge));
+  c = clouded(c, a, vWorld, d, normalize(toL));
   gl_FragColor = clamp(vec4(c, a) * smoothstep(1.0, 3.0, d), 0.0, 1e4);
 }`;
 
@@ -70,7 +71,7 @@ export class BubbleView {
     for (let i = 0; i < ROOM; i++) ix.set([0, 1, 2, 2, 1, 3].map((k) => 4 * i + k), 6 * i);
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud },
+      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uTinge: u.uTinge },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));

@@ -18,10 +18,10 @@ const SPARE = 0.7;    // mm: and goes this far into the wall
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
-attribute vec2 aLies; // how thick it is here (mm), and how hard suction draws it, 0..1
+attribute vec3 aLies; // how thick it is here (mm), how hard suction draws it, 0..1, and how much of it is clot, 0..1
 varying vec3 vWorld;
 varying vec3 vNormal;
-varying vec2 vLies;
+varying vec3 vLies;
 void main() {
   vWorld = position; vNormal = normal; vLies = aLies;
   gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
@@ -39,7 +39,7 @@ uniform vec3 uPort;   // the channel's mouth
 uniform sampler3D uNoise;
 varying vec3 vWorld;
 varying vec3 vNormal;
-varying vec2 vLies;
+varying vec3 vLies;
 ${NOISE}
 ${CLOUD}
 /** Relief whose slope is g (mm per mm), no steeper than 0.9. */
@@ -56,7 +56,8 @@ void main() {
   float n0 = s0.w, n1 = s1.w, n2 = s2.w;
   // thin at its ragged edge, where the wall shows through
   float deep = max(0.0, vLies.x + 0.5 * (n0 - 0.5) + 0.3 * (n1 - 0.5) + 0.1 * (n2 - 0.5) - 0.12);
-  float body = 1.0 - exp(-deep * (0.9 + 1.5 * deep));
+  float gore = smoothstep(0.25, 0.75, vLies.z + 0.35 * (n0 - 0.5)); // clot, in lumps of its own where there is mucus too
+  float body = 1.0 - exp(-deep * (0.9 + 1.5 * deep) * (1.0 + gore));
 #if EDGE > 0
   if (body < 0.01 || body > 0.85) discard;
 #else
@@ -64,10 +65,13 @@ void main() {
 #endif
   vec3 c = mix(vec3(0.375, 0.315, 0.22), vec3(0.385, 0.285, 0.12), smoothstep(0.35, 0.70, tint(vWorld * 0.21 + 9.0).r));
   c *= 0.78 + 0.30 * n1 + 0.14 * n2;
+  // clot: a dark red jelly, brighter where it is thin, nearly black in its depth
+  if (gore > 0.0) c = mix(c, mix(vec3(0.27, 0.011, 0.010), mix(vec3(0.135, 0.007, 0.007), vec3(0.060, 0.004, 0.005), smoothstep(0.30, 0.75, 0.6 * n0 + 0.4 * n1)), smoothstep(0.15, 1.3, deep)), gore);
   float close = 1.0 - smoothstep(1.4, 3.6, d); // too near the lens to focus
 #if DETAIL > 0
   float fine = (1.0 - smoothstep(0.06, 0.28, mmPerPx)) * (1.0 - close);
-  vec3 rise = 0.30 * 0.8 * s0.xyz + 0.20 * 1.9 * s1.xyz + 0.07 * 4.1 * fine * s2.xyz; // the slope of its lumps
+  float even = 1.0 - 0.72 * gore; // clot is smooth and glossy, in larger lumps
+  vec3 rise = 0.30 * 0.8 * s0.xyz + 0.20 * 1.9 * even * s1.xyz + 0.07 * 4.1 * fine * even * even * s2.xyz; // the slope of its lumps
   // fibres: drawn out one way, and toward the channel when it pulls
   vec3 u = vWorld + 0.9 * vec3(n0, n1, n0), to = vWorld - uPort;
   const vec3 A = vec3(2.47, 1.69, -2.08), B = vec3(0.455, -0.585, 0.26);
@@ -80,18 +84,18 @@ void main() {
     drawn.xyz = (drawn.xyz - out1 * dot(drawn.xyz, out1)) * 9.0 / far;
     fib = mix(fib, drawn, smoothstep(0.02, 0.35, vLies.y));
   }
-  c *= 1.0 + 0.40 * fine * (fib.w - 0.5);
-  rise += 0.10 * fine * fib.xyz;
+  c *= 1.0 + 0.40 * fine * (1.0 - 0.6 * gore) * (fib.w - 0.5);
+  rise += 0.10 * fine * even * fib.xyz;
 #endif
 #if DETAIL > 1
   // pinhole bubbles: a dark rim round a bright middle
   vec3 p = vWorld / 0.7, cell = floor(p);
   vec3 o = vec3(hash13(cell + 1.9), hash13(cell + 3.3), hash13(cell + 6.1));
-  float size = 0.10 + 0.16 * o.x, r = length(p - cell - 0.25 - 0.5 * o) / size, here = step(0.60 - 0.3 * vLies.y, hash13(cell + 8.7)) * fine * body;
+  float size = 0.10 + 0.16 * o.x, r = length(p - cell - 0.25 - 0.5 * o) / size, here = step(0.60 - 0.3 * vLies.y, hash13(cell + 8.7)) * fine * body * (1.0 - gore);
   c *= 1.0 - 0.28 * here * smoothstep(0.45, 0.85, r) * (1.0 - smoothstep(0.85, 1.25, r));
   c += 0.10 * here * (1.0 - smoothstep(0.1, 0.6, r));
 #endif
-  c = mix(c, vec3(0.37, 0.305, 0.205), 0.8 * close);
+  c = mix(c, mix(vec3(0.37, 0.305, 0.205), vec3(0.075, 0.005, 0.005), gore), 0.8 * close);
   c *= mix(vec3(1.0), vec3(1.0, 0.86, 0.78), uUnder);
   vec3 n = normalize(vNormal);
   if (dot(n, l) < -0.2) n = -n; // seen from inside
@@ -102,15 +106,15 @@ void main() {
   // light goes some way into it, so its shadows are soft
   float ndl = dot(n, l), diff = max((ndl + 0.55) / 1.55, 0.0), cl = max(ndl, 0.0);
 #if DETAIL > 1
-  cl = max(dot(lean(n, 0.07 * 1.9 * s1.xyz + 0.05 * 4.1 * s2.xyz), l), 0.0); // the wet film on it
+  cl = max(dot(lean(n, 0.07 * 1.9 * s1.xyz + 0.05 * 4.1 * even * even * s2.xyz), l), 0.0); // the wet film on it
 #endif
-  float spec = (pow(cl, 260.0) * 0.9 + pow(cl, 30.0) * 0.12) * (1.0 - close) * (1.0 - uUnder);
+  float spec = (pow(cl, 260.0) * (0.9 + 0.9 * gore) + pow(cl, 30.0) * 0.12 * (1.0 - 0.5 * gore)) * (1.0 - close) * (1.0 - uUnder);
 #if DETAIL == 0
   spec *= 0.35; // (smooth here, it would shine in one broad patch)
 #endif
   float fall = uGain * mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam))) / (d2 + uD0 * uD0);
   vec3 lit = (c * diff + vec3(1.0, 0.95, 0.9) * spec) * fall;
-  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, l); lit = lit * v.a + v.rgb; }
+  lit = clouded(lit, 1.0, vWorld, d, l);
   gl_FragColor = vec4(clamp(lit, 0.0, 1e4) * body, body);
 }`;
 
@@ -124,21 +128,21 @@ export class Mucus {
     // twice: first where it is solid, which hides what lies behind it, then its thin edges, which do not
     const make = (edge) => new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2, EDGE: edge },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uPort },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uPort },
       transparent: true, depthTest: true, depthWrite: !edge, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.materials = [make(0), make(1)]; this.port = uPort.value;
     const g = (this.geometry = new THREE.BufferGeometry()), dyn = (n) => { const a = new THREE.BufferAttribute(new Float32Array(VERTS * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aLies', dyn(2));
+    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aLies', dyn(3));
     const ix = new THREE.BufferAttribute(new Uint16Array(VERTS * 6), 1); ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix);
     this.mesh = new THREE.Group(); this.mesh.visible = false;
     this.materials.forEach((m, k) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = 0.5 + 0.1 * k; this.mesh.add(x); }); // after the wall, before the fluid
     this._was = null;
   }
 
-  /** gel: mm3 in each slice as drawn, joints: where each airway begins (both water-surface.js); care: the suction, if any. */
-  update(fluid, gel, joints, care = null) {
+  /** gel: mm3 in each slice as drawn, joints: where each airway begins (both water-surface.js); care: the suction, if any; clot: how much of it is clot, 0..1 in each slice. */
+  update(fluid, gel, joints, care = null, clot = null) {
     const { first, count } = fluid.grid, tug = care && care.port ? care.tug : 0;
     let any = 0, moved = 0;
     if (!this._was || this._was.length !== gel.length) { this._was = new Float64Array(gel.length); moved = 9; }
@@ -148,7 +152,7 @@ export class Mucus {
     this._was.set(gel); this._tugged = tug > 0;
     this._port = tug > 0 ? care.port : null; this._tug = tug;
     if (tug > 0) this.port.set(...care.port);
-    this.nv = 0; this.ni = 0;
+    this.nv = 0; this.ni = 0; this._clot = clot;
     for (let b = 0; b < first.length; b++) {
       let on = false;
       for (let i = first[b]; i < first[b] + count[b]; i++) if (gel[i] > 0.5) on = true;
@@ -182,7 +186,7 @@ export class Mucus {
       const r = c.r + (d.r - c.r) * t, wc = Math.min(c.deep, c.r), wall = wc + (Math.min(d.deep, d.r) - wc) * t, C = c.c;
       const along = s - (c.k + 0.5) * h, off = wall - y, half = Math.sqrt(Math.max(0.1 * r * r, r * r - off * off)) + SPARE;
       const some = Math.min(1, (y - NONE) / 1.4) * (1 - smoothstep(1.8 * r, 2 * r, y)), dome = 0.09 * r * some, rough = 0.32 * Math.min(1, r / 3) * some;
-      const row = this.nv;
+      const row = this.nv, gore = !this._clot ? 0 : gel[i] > 0 && gel[j] > 0 ? this._clot[i] + (this._clot[j] - this._clot[i]) * t : this._clot[gel[i] > 0 ? i : j];
       for (let e = 0; e < ACROSS; e++) {
         const w = (2 * e) / (ACROSS - 1) - 1, X = w * half, o = this.nv * 3;
         let px = C[0] + a[0] * along + side[0] * X + low[0] * off, py = C[1] + a[1] * along + side[1] * X + low[1] * off, pz = C[2] + a[2] * along + side[2] * X + low[2] * off, pull = 0;
@@ -194,7 +198,7 @@ export class Mucus {
           px += 0.25 * pull * tx; py += 0.25 * pull * ty; pz += 0.25 * pull * tz;
         }
         P[o] = px; P[o + 1] = py; P[o + 2] = pz;
-        T[this.nv * 2] = Math.max(0, Math.sqrt(Math.max(0, r * r - X * X)) + wall - r - off + up); T[this.nv * 2 + 1] = pull;
+        T[this.nv * 3] = Math.max(0, Math.sqrt(Math.max(0, r * r - X * X)) + wall - r - off + up); T[this.nv * 3 + 1] = pull; T[this.nv * 3 + 2] = gore;
         this.nv++;
       }
       if (was >= 0) for (let e = 0; e < ACROSS - 1; e++) { I[this.ni++] = was + e; I[this.ni++] = row + e; I[this.ni++] = was + e + 1; I[this.ni++] = was + e + 1; I[this.ni++] = row + e; I[this.ni++] = row + e + 1; }

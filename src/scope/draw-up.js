@@ -78,7 +78,7 @@ export class DrawUp {
       const at = x === b ? slice + 1 : first[x];
       if (!(this._comes(at) > (this.fluid.plenty < 1 ? 0.005 : 0.04) * FULL)) continue;
       const mouth = x === b ? this._along(cells[slice], lens.pos) + NEAR + 1 : 0.95 * cells[at].r;
-      this.faces.push({ b: x, on: slice, first: at, own: x === b, mouth, s: mouth + 7, froth: 0.5, hole: 0, k: 0, laid: 0, act: 0, share: 0, how: 'wells', t: 0, for: 0.12, v: 0, turn: 6.283 * this.rand(), seed: 60 * this.rand(), pos: [0, 0, 0], a: cells[at].a, r: cells[at].r });
+      this.faces.push({ b: x, on: slice, first: at, own: x === b, mouth, s: mouth + 7, froth: 0.5, hole: 0, k: 0, laid: 0, act: 0, share: 0, blood: 0, how: 'wells', t: 0, for: 0.12, v: 0, turn: 6.283 * this.rand(), seed: 60 * this.rand(), pos: [0, 0, 0], a: cells[at].a, r: cells[at].r });
     }
   }
 
@@ -122,7 +122,7 @@ export class DrawUp {
       if (f.s > Math.min(L, f.mouth + 13)) f.k *= Math.exp(-dt / 0.15);
       else if (f.on < 0) f.k *= Math.exp(-dt / 0.5);
     }
-    f.share = this.fluid.mucus(f.first);
+    f.share = this.fluid.mucus(f.first); f.blood = this.fluid.blood(f.first);
     this._place(f, L);
     f.near = Math.hypot(f.pos[0] - lens.pos[0], f.pos[1] - lens.pos[1], f.pos[2] - lens.pos[2]);
     if (f.near > FAR) f.k *= Math.exp(-dt / 0.1);
@@ -133,7 +133,7 @@ export class DrawUp {
     const { cells, first, count } = this.fluid.grid, i = first[from.b], end = f.own ? f.mouth : count[from.b] * cells[i].h - 0.4;
     if (this.sheets.length >= SHEETS || end - from.s < 1.5) return;
     const R = this.rand;
-    this.sheets.push({ b: from.b, s: end, froth: R() < 0.35 ? 0.5 : 0.08, hole: 0, wide: 0.55 * R(), k: 0.1, share: f.share, turn: 6.283 * R(), seed: 60 * R(), pos: [0, 0, 0], a: cells[i].a, r: cells[i].r, hit: false });
+    this.sheets.push({ b: from.b, s: end, froth: R() < 0.35 ? 0.5 : 0.08, hole: 0, wide: 0.55 * R(), k: 0.1, share: f.share, blood: f.blood, turn: 6.283 * R(), seed: 60 * R(), pos: [0, 0, 0], a: cells[i].a, r: cells[i].r, hit: false });
   }
 
   _sheet(s, dt, from) {
@@ -158,7 +158,7 @@ export class DrawUp {
       const f = from[Math.floor(R() * from.length) % from.length], w = 6.283 * R(), x = 0.75 * f.r * Math.sqrt(R()), [u, v] = across(f.a);
       const p = f.pos.map((c, k) => c + x * (Math.cos(w) * u[k] + Math.sin(w) * v[k])), at = R() < (plenty < 0.5 ? 0.65 : 0.4) ? lens.pos : port;
       const d = at.map((c, k) => c + 1.6 * (R() - 0.5) - p[k]), mm = Math.hypot(...d) || 1, speed = 140 + 260 * R();
-      this.drops.push({ p, v: d.map((c) => (c / mm) * speed), r: plenty < 0.5 ? 0.05 + 0.08 * R() : 0.07 + 0.17 * R() * R(), life: mm / speed, lens: at === lens.pos });
+      this.drops.push({ p, v: d.map((c) => (c / mm) * speed), r: plenty < 0.5 ? 0.05 + 0.08 * R() : 0.07 + 0.17 * R() * R(), life: mm / speed, lens: at === lens.pos, blood: f.blood });
     }
     for (let k = this.drops.length - 1; k >= 0; k--) {
       const q = this.drops[k];

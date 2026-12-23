@@ -17,7 +17,7 @@ import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
 import { DrawUpView } from './draw-up-view.js';
-import { cloudy, glow, MILKY } from './cloud.js';
+import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
 
@@ -58,6 +58,9 @@ uniform vec4 uSwirl;   // streaks as it is drawn off: strength, direction, a num
 uniform vec4 uArc;     // the last water being drawn off the lens: where it goes, how far out its edge is, strength
 uniform vec2 uRush;    // a number that changes with each pass, and how fast it goes (0..1)
 uniform float uMilk;
+uniform vec3 uTint;  // blood in the water: what is left of red, green and blue in the pale things in it
+uniform float uClot; // how much of what the lens sticks in is clot
+vec3 tinted(vec3 c) { return c * uTint + vec3(0.30, 0.012, 0.010) * (1.0 - uTint); }
 varying vec2 vUv;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -189,7 +192,7 @@ void main() {
     c = mix(c, c * 0.55 + vec3(0.80, 0.72, 0.58) * (0.38 + 0.24 * streak), 0.78 * mucus);
     if (uMucus.w > 0.01) { // in it: nothing but its own pale, uneven glow
       float cloud = 0.55 * n2(q * 1.9 + 11.0) + 0.45 * n2(q * 5.0 + vec2(3.0, 0.3 * uTime));
-      c = mix(c, vec3(0.74, 0.67, 0.53) * (0.50 + 0.55 * cloud) * (1.0 - 0.35 * rho * rho), 0.92 * uMucus.w);
+      c = mix(c, mix(vec3(0.74, 0.67, 0.53), vec3(0.24, 0.010, 0.009), uClot) * (0.50 + 0.55 * cloud) * (1.0 - 0.35 * rho * rho), 0.92 * uMucus.w);
     }
   }
   if (uFog > 0.0) c = mix(c, c * 0.6 + vec3(0.42, 0.36, 0.34), 0.85 * uFog * (0.85 + 0.3 * n2(q * 2.0 + 40.0)));
@@ -198,6 +201,7 @@ void main() {
   if (murk + uWater.z > 0.01) {
     vec3 cloud = mix(vec3(0.352, 0.122, 0.051), vec3(0.591, 0.270, 0.141), min(1.0, uWater.w));
     cloud = mix(cloud, vec3(0.78, 0.43, 0.24), clamp(uWater.w / 0.6 - 1.67, 0.0, 1.0));
+    cloud = tinted(cloud);
     // it glows where the wall behind it is near and bright, and is dull over the depth
     float lit = 0.45 + 1.5 * dot(c, vec3(0.333));
     c = mix(c, cloud * lit, 0.6 * murk);
@@ -210,9 +214,9 @@ void main() {
     float streak = smoothstep(0.5, 0.95, n2(vec2(a * 0.9 + uSwirl.w * 3.7, b * 6.0 + uSwirl.w * 11.3)));
     streak = max(streak, 0.6 * smoothstep(0.55, 0.95, n2(vec2(a * 1.4 - uSwirl.w * 5.1, b * 12.0 + uSwirl.w * 7.9))));
     streak *= smoothstep(0.3, 0.7, n2(q * 1.4 + uSwirl.w * 2.3));
-    c = mix(c, vec3(0.80, 0.47, 0.25), 0.7 * uSwirl.x * streak);
+    c = mix(c, tinted(vec3(0.80, 0.47, 0.25)), 0.7 * uSwirl.x * streak);
   }
-  if (uMilk > 0.01) c = mix(c, vec3(0.591, 0.270, 0.141) * (0.9 + 0.3 * n2(q * 2.0 + uSwirl.w)), uMilk);
+  if (uMilk > 0.01) c = mix(c, tinted(vec3(0.591, 0.270, 0.141)) * (0.9 + 0.3 * n2(q * 2.0 + uSwirl.w)), uMilk);
   // air coming back: the scope's light on the edge of the last water as it is drawn off the lens, and on the bubbles
   // running with it: short bright dashes along the edge, and streaks drawn out toward where it is going
   if (uArc.w > 0.01) {
@@ -268,7 +272,7 @@ export class EndoscopeView {
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
-        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 },
+        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
       },
       depthTest: false, depthWrite: false,
     });
@@ -413,9 +417,11 @@ export class EndoscopeView {
     u.uArc.value.set(care.arc.x, care.arc.y, care.arc.r, care.arc.k);
     u.uRush.value.set(care.arc.n, care.arc.v);
     u.uMilk.value = care.milk * seen;
+    u.uTint.value.set(...tinge(care.tinge, 1)); u.uClot.value = care.inClot;
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;
     w.uCloud.value.set(care.cloud, care.over, (MILKY * care.fluid.set.clouds) / FLUID.clouds.value, glow(care.cloud));
+    w.uStain.value = care.stain; w.uTinge.value = care.tinge;
   }
 
   /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
@@ -493,7 +499,7 @@ export class EndoscopeView {
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
   updateExposure(sdf, pos, fwd, up, dt) {
     this.material.uniforms.uInWall.value = smoothstep(-0.6, -0.3, sdf.phi(pos)); // the lens is on or in the wall
-    const right = this.pose.right, cloud = this.material.uniforms.uCloud.value;
+    const right = this.pose.right, cloud = this.material.uniforms.uCloud.value, stain = this.material.uniforms.uStain.value;
     const g = this.material.uniforms.uGain.value, d0 = this.material.uniforms.uD0.value;
     let sum = 0, n = 0;
     const rings = [[0, 1], [0.35, 6], [0.7, 8]];
@@ -509,7 +515,7 @@ export class EndoscopeView {
         let dist = sdf.raycast(pos, d, 120);
         if (this.fold > 0) dist += (Math.min(dist, 2.5) - dist) * this.fold; // the wall folded in front of the lens
         const w = count === 1 ? 3 : 1;
-        const [veil, left] = cloud.x > 0 ? cloudy([cloud.x, cloud.y], dist, -d[1] * dist, g, d0) : [0, 1];
+        const [veil, left] = cloud.x + stain > 0 ? cloudy([cloud.x, cloud.y, stain], dist, -d[1] * dist, g, d0) : [0, 1];
         sum += w * Math.min(8, (0.6 * g * left) / (dist * dist + d0 * d0) + veil);
         n += w;
       }
@@ -540,7 +546,7 @@ uniform float uOpacity;
 void main() { gl_FragColor = vec4(uColor, uOpacity); }`;
 
 /**
- * One opening's marker: the ring, and the flat arrow for the card and target levels. uHalf: the wall's own uniform
+ * One marker: for an opening the ring, and the flat arrow for the card and target levels; for a landmark a ring laid on the wall. uHalf: the wall's own uniform
  * for the angle at the edge of the image, shared so both are drawn through the same lens.
  */
 function buildMarker(m, st, uHalf) {
@@ -554,6 +560,13 @@ function buildMarker(m, st, uHalf) {
     transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
   });
   const group = new THREE.Group();
+  if (m.rings) { // a landmark: a ring laid on the wall, and for the one asked about a faint patch inside it; no arrow
+    const [outer, inner] = m.rings.map((l) => l.map((p) => new THREE.Vector3(p[0] - m.centre[0], p[1] - m.centre[1], p[2] - m.centre[2])));
+    const line = Math.min(0.32, Math.max(0.09, 2 * lv.tube * (m.across || r)));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outer, true), 96, line, 8, true), mat(lv.ring)));
+    if (lv.arrow > 0 && !m.open) group.add(new THREE.Mesh(patchGeometry(outer, inner), mat(0.4 * lv.arrow)));
+    return placed();
+  }
   // ring: 0.8 of the lumen radius, so it sits clear of the wall and reads as "this mouth"
   if (!m.near && lv.ring > 0) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8 * r, Math.max(0.06, lv.tube * r), 10, 56), mat(lv.ring));
@@ -568,9 +581,24 @@ function buildMarker(m, st, uHalf) {
     arrow = new THREE.Mesh(flatArrowGeometry(len, r, m.level === 'card' ? 1 : 0.75), mat(lv.arrow));
     group.add(arrow);
   }
-  group.position.set(m.centre[0], m.centre[1], m.centre[2]);
-  group.traverse((o) => { o.frustumCulled = false; o.renderOrder = m.level === 'other' ? 2 : 3; });
-  return { group, arrow, dir, centre: group.position, level: m.level, named: !!m.named };
+  return placed(arrow);
+
+  function placed(arrow = null) {
+    group.position.set(m.centre[0], m.centre[1], m.centre[2]);
+    group.traverse((o) => { o.frustumCulled = false; o.renderOrder = m.level === 'other' ? 2 : 3; });
+    return { group, arrow, dir, centre: group.position, level: m.level, named: !!m.named };
+  }
+}
+
+/** The patch inside a landmark's ring: two rings of points on the wall and the middle (0, 0, 0). */
+function patchGeometry(outer, inner) {
+  const n = outer.length, at = [], g = new THREE.BufferGeometry();
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    at.push(outer[i], outer[j], inner[i], inner[i], outer[j], inner[j], inner[i], inner[j], new THREE.Vector3());
+  }
+  g.setFromPoints(at);
+  return g;
 }
 
 /**

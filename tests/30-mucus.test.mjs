@@ -101,7 +101,7 @@ test('thick mucus without saline blocks the channel, and a flush clears it', () 
 });
 
 test('secretions: the same for the same seed, another place for another, none by default', () => {
-  const lay = (kind, seed) => { const f = fresh(seed), places = placeSecretions(f, kind, random(seed + 'x')); return { f, places, ml: f.total() }; };
+  const lay = (kind, seed) => { const f = fresh(seed), { places } = placeSecretions(f, kind, random(seed + 'x')); return { f, places, ml: f.total() }; };
   const a = lay('thick', 'one'), b = lay('thick', 'one'), c = lay('thick', 'two'), t = lay('thin', 'one');
   assert.deepEqual([...a.f.gel], [...b.f.gel]); assert.notDeepEqual([...a.f.gel], [...c.f.gel]);
   let least = 9;

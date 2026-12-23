@@ -18,11 +18,11 @@ ${FISHEYE}
 attribute vec4 aAt;   // where on it, -1 to 1 each way, x toward the channel; how much of it is froth; how wide its hole is
 attribute vec4 aLook; // how plain it is; a number of its own; its share of mucus; its radius (mm), or 0 for a drop
 attribute vec3 aFace; // the way it faces
-attribute vec3 aSide; // its x
+attribute vec4 aSide; // its x; its share of blood
 varying vec4 vAt;
 varying vec4 vLook;
 varying vec3 vFace;
-varying vec3 vSide;
+varying vec4 vSide;
 varying vec3 vWorld;
 void main() {
   vAt = aAt; vLook = aLook; vFace = aFace; vSide = aSide; vWorld = position;
@@ -41,7 +41,7 @@ uniform sampler3D uNoise;
 varying vec4 vAt;
 varying vec4 vLook;
 varying vec3 vFace;
-varying vec3 vSide;
+varying vec4 vSide;
 varying vec3 vWorld;
 ${NOISE}
 ${CLOUD}
@@ -71,9 +71,10 @@ void main() {
   if (wide <= 0.0) { // a drop in flight
     float along = 1.0 - q.x * q.x, thin = 1.0 - smoothstep(0.35, 1.0, abs(q.y));
     a = 0.22 * along * thin * k;
-    c = vec3(1.0, 0.96, 0.92) * along * (0.25 * thin + 2.4 * (1.0 - smoothstep(0.06, 0.34, abs(q.y - 0.2)))) * k;
+    a = mix(a, 0.85 * along * thin * k, clamp(3.0 * vSide.w, 0.0, 1.0));
+    c = (bled(vec3(1.0, 0.96, 0.92), vSide.w, 0.3) * 0.25 * thin + vec3(1.0, 0.96, 0.92) * mix(2.4, 1.2, clamp(3.0 * vSide.w, 0.0, 1.0)) * (1.0 - smoothstep(0.06, 0.34, abs(q.y - 0.2)))) * along * k;
   } else {
-    vec3 side = normalize(vSide + 1e-5), face = normalize(vFace + 1e-5), up = cross(face, side);
+    vec3 side = normalize(vSide.xyz + 1e-5), face = normalize(vFace + 1e-5), up = cross(face, side);
     vec2 way = q / max(r, 1e-3);
     vec2 mm = q * wide;
     float t = uRuns;
@@ -94,9 +95,11 @@ void main() {
     hot *= 0.010 / sharp * smoothstep(0.30, 0.52, v.w + 0.10 * w2);
     // a thin grey veil that darkens at the edge; mucus in it shows
     float rim = smoothstep(0.62, 1.0, r), ink = clamp(4.0 * vLook.z, 0.0, 1.0);
-    float wa = mix(0.20 + 0.22 * rim + 0.12 * v.w, 0.75, ink) * (1.0 - smoothstep(0.3, 0.9, froth));
+    float gore = 1.0 - exp(-12.0 * vSide.w) * (1.0 - 0.65 * smoothstep(0.70, 0.92, r)), wa = mix(mix(0.20 + 0.22 * rim + 0.12 * v.w, 0.75, ink), 0.96, gore) * (1.0 - smoothstep(0.3, 0.9, froth));
     vec3 pale = mix(WHITE, vec3(0.84, 0.70, 0.48), 0.8 * ink);
-    vec3 wc = mix(mix(vec3(0.52, 0.42, 0.38), vec3(0.20, 0.08, 0.06), rim) * (0.55 + 0.45 * max(h1, 0.0)), 0.7 * pale, ink) * wa;
+    vec3 wc = mix(mix(vec3(0.52, 0.42, 0.38), vec3(0.20, 0.08, 0.06), rim) * (0.55 + 0.45 * max(h1, 0.0)), 0.7 * pale, ink);
+    wc = bled(wc, vSide.w, 1.2) * mix(1.0, 0.6 + 0.6 * max(h1, 0.0), gore) * wa;
+    pale = bled(pale, vSide.w, 0.12); // froth is mostly air: its thin walls let the red through, and it is far brighter than the blood itself
     // froth, thin where it is going: larger bubbles are left in it, and grey shows through
     float lie = smoothstep(0.62, 0.30, 0.55 * comb.y + 1.05 * (1.0 - froth) - 0.12 * w1);
     // combed in toward the hole
@@ -122,7 +125,7 @@ void main() {
     c *= k; a *= k;
   }
   c *= (1.0 - 0.8 * uUnder) * min(fall, 2.5); a *= 1.0 - 0.8 * uUnder;
-  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, l); c = c * v.a + v.rgb * a; }
+  c = clouded(c, a, vWorld, d, l);
   gl_FragColor = clamp(vec4(c, a) * smoothstep(0.7, 2.2, d), 0.0, 1e4);
 }`;
 
@@ -130,13 +133,13 @@ export class DrawUpView {
   /** wall: the airway material, whose light and noise it shares. */
   constructor(wall) {
     const u = wall.uniforms, g = (this.geometry = new THREE.BufferGeometry());
-    for (const [k, n] of [['position', 3], ['aAt', 4], ['aLook', 4], ['aFace', 3], ['aSide', 3]]) { const a = new THREE.BufferAttribute(new Float32Array(VERTS * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
+    for (const [k, n] of [['position', 3], ['aAt', 4], ['aLook', 4], ['aFace', 3], ['aSide', 4]]) { const a = new THREE.BufferAttribute(new Float32Array(VERTS * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
     this._index = new Uint16Array((FACES + SHEETS) * RINGS * ROUND * 6 + DROPS * 6);
     g.setIndex(new THREE.BufferAttribute(this._index, 1)); g.index.setUsage(THREE.DynamicDrawUsage);
-    this.runs = u.uRuns; this.port = u.uPort.value; this.rise = u.uRise.value; this.riseK = u.uRiseK.value; this.riseF = u.uRiseF.value; this.any = u.uFroth;
+    this.runs = u.uRuns; this.port = u.uPort.value; this.rise = u.uRise.value; this.riseK = u.uRiseK.value; this.riseF = u.uRiseF.value; this.any = u.uFroth; this.blood = u.uFrothB;
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uRuns: u.uRuns, uPort: u.uPort, uRise: u.uRise, uRiseK: u.uRiseK, uRiseF: u.uRiseF },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uRuns: u.uRuns, uPort: u.uPort, uRise: u.uRise, uRiseK: u.uRiseK, uRiseF: u.uRiseF },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
@@ -152,6 +155,9 @@ export class DrawUpView {
     if (port) this.port.set(...port);
     // how much of it lies on the wall between each opening and the channel
     drawn.faces.slice(0, 3).forEach((f, i) => { this.rise[i].set(f.pos[0], f.pos[1], f.pos[2], f.r); this.riseK.setComponent(i, port ? f.k * f.laid : 0); this.riseF.setComponent(i, f.k * f.froth); this.any.value = Math.max(this.any.value, f.k); });
+    let red = 0, all = 1e-6;
+    for (const f of drawn.faces) { red += f.k * f.blood; all += f.k; }
+    this.blood.value = red / all;
     this.runs.value = (this.runs.value + dt * (0.12 + 0.88 * drawn.act)) % 600;
     this.nv = this.ni = 0;
     const far = (f) => Math.hypot(f.pos[0] - e[0], f.pos[1] - e[1], f.pos[2] - e[2]);
@@ -163,10 +169,10 @@ export class DrawUpView {
     g.setDrawRange(0, this.ni);
   }
 
-  _put(p, x, y, froth, hole, k, n, share, r, face, side) {
+  _put(p, x, y, froth, hole, k, n, share, r, face, side, blood) {
     const A = this.geometry.attributes, i = this.nv++;
     A.position.setXYZ(i, ...p); A.aAt.setXYZW(i, x, y, froth, hole); A.aLook.setXYZW(i, k, n, share, r);
-    A.aFace.setXYZ(i, ...face); A.aSide.setXYZ(i, ...side);
+    A.aFace.setXYZ(i, ...face); A.aSide.setXYZW(i, ...side, blood);
   }
 
   _face(f, port) {
@@ -180,7 +186,7 @@ export class DrawUpView {
       const w = (6.2831853 * j) / ROUND, r = i / RINGS, x = r * Math.cos(w), y = r * Math.sin(w);
       // hollow, the more so where air breaks through it
       const z = R * (0.28 * r * r * r * r - (0.25 + 0.75 * f.hole) * (1 - r) * f.froth);
-      this._put([0, 1, 2].map((k) => f.pos[k] + R * (x * side[k] + y * up[k]) + z * face[k]), x, y, f.froth, f.hole, f.k, f.seed, f.share, R, face, side);
+      this._put([0, 1, 2].map((k) => f.pos[k] + R * (x * side[k] + y * up[k]) + z * face[k]), x, y, f.froth, f.hole, f.k, f.seed, f.share, R, face, side, f.blood || 0);
     }
     for (let i = 0; i < RINGS; i++) for (let j = 0; j < ROUND; j++) {
       const a = v0 + i * ROUND + j, b = v0 + i * ROUND + ((j + 1) % ROUND);
@@ -196,7 +202,7 @@ export class DrawUpView {
     y = y.map((x) => (q.r * x) / m);
     // long enough to cover the drop itself, however it flies
     const l = Math.hypot(...v), I = this._index, a = this.nv, s = v.map((x) => x * (1 + q.r / l));
-    for (let c = 0; c < 4; c++) { const x = c % 2 ? 1 : -1, z = c > 1 ? 1 : -1; this._put(q.p.map((p, k) => p + x * s[k] + z * y[k]), x, z, 0, 0, 1, 0, 0, 0, [0, 0, 1], [1, 0, 0]); }
+    for (let c = 0; c < 4; c++) { const x = c % 2 ? 1 : -1, z = c > 1 ? 1 : -1; this._put(q.p.map((p, k) => p + x * s[k] + z * y[k]), x, z, 0, 0, 1, 0, 0, 0, [0, 0, 1], [1, 0, 0], q.blood || 0); }
     for (const x of [0, 1, 2, 2, 1, 3]) I[this.ni++] = a + x;
   }
 }

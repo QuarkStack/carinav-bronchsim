@@ -18,6 +18,10 @@
 // saline, clearer. The lung takes up saline but no mucus or blood, so what is left gets cloudier as saline goes. Stirred
 // fluid mixes with what lies next to it, and breathing mixes it a little all the time.
 //
+// Blood (23/12/2026) runs like the rest, a little slower than saline, and colours it by its share. None of it is lost to
+// the lung. Where it stands still for some minutes and is not too diluted it clots: the clot sticks like thick mucus, in the
+// same place (`clot` is the part of `gel` that is clot), but it is firmer, washes away more slowly and comes up more slowly.
+//
 // It reads the airway and changes nothing the scope feels. All of it is plain arithmetic at a fixed step, so a replay
 // floods the same airways again.
 
@@ -69,6 +73,17 @@ export const FLUID = {
   },
   breathS: { value: 0.15, basis: 'estimate', note: 'and how fast breathing mixes the fluid in the small airways with what stands above them, a second' },
   blendS: { value: 5, basis: 'estimate', note: 'how fast stirring mixes the fluid of neighbouring places (4 mm apart), a second' },
+  thicker: {
+    value: { runs: 1, draws: 0.5 }, basis: 'estimate',
+    note: 'blood is about four times as thick as saline: undiluted it runs at half the speed here and comes up the channel at two thirds; less so when diluted',
+  },
+  clotS: {
+    value: 300, basis: 'derived',
+    note: 'how long blood stands still in an airway before it clots. In a tube it takes 2 to 8 minutes (capillary), or 9 to 15 (glass, Lee-White): textbook ranges',
+  },
+  clotting: { value: { from: 0.3, still: 0.15, overS: 60 }, basis: 'estimate', note: 'blood diluted below this share does not clot, nor does it while it is stirred; once it starts it takes a minute or so' },
+  firmer: { value: { holds: 4, washes: 0.3, draws: 0.5 }, basis: 'estimate', note: 'clot against thick mucus: how much harder it holds, and how fast saline takes it up and suction draws it' },
+  bleedMlS: { value: 0.08, basis: 'estimate', note: 'a bleeding segment oozes this fast at first (about 5 mL a minute), and less and less over the next minutes' },
   thickMl: { value: 0.03, basis: 'estimate', note: 'thick mucus comes up the channel at this share of the speed of saline' },
 };
 
@@ -76,6 +91,7 @@ export const FLUID = {
 export const FLUID_TUNING = {
   runMmS: FLUID.runMmS.value, returnMean: FLUID.returnShare.value.mean, distalMlS: FLUID.distalMlS.value,
   wedgedMlS: FLUID.wedgedMlS.value, openShare: FLUID.openShare.value, yieldPa: FLUID.yieldPa.value, clouds: FLUID.clouds.value,
+  bleedMlS: FLUID.bleedMlS.value, clotS: FLUID.clotS.value,
 };
 
 export const KINDS = ['saline', 'mucus', 'blood'];
@@ -204,6 +220,9 @@ export class AirwayFluid {
     this._in = new Float64Array(n * NK); this._ran = new Uint8Array(n);
     this.gel = new Float64Array(n);               // mm3 of thick mucus sticking in each slice
     this.gelled = false;                          // any at all
+    this.clot = new Float64Array(n);              // mm3 of that which is clot
+    this.aged = new Float64Array(n);              // s that blood has stood still in each slice
+    this.bloody = false;                          // whether there is or has been any blood
     this.lv = new Float64Array(n); this.floor = new Float64Array(n); // the surface, and what lies still under it: the wall, or mucus on it
     for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
     const m = FLUID.returnShare.value, run = m.sd * bell(rand); // this run's departure from the average
@@ -323,14 +342,18 @@ export class AirwayFluid {
     if (this.gel[i] > 0) this.floor[i] = this._level(i, this.gel[i]); else this.floor[i] = this.grid.cells[i].level[0];
     this.lv[i] = this._level(i, this.v[i] + this.gel[i]);
   }
-  /** Thick mucus stuck in slice i. */
-  stick(i, ml) {
+  /** Thick mucus stuck in slice i, or clot (kind 2). */
+  stick(i, ml, kind = 1) {
     if (i < 0 || ml <= 0) return;
+    if (kind === 2) { this.clot[i] += ml * 1000; this.bloody = true; }
     this.gel[i] += ml * 1000; this.gelled = true; this.wet = true; this.version++;
     this._stands(i);
   }
   /** The share of mucus in the fluid of slice i, 0..1. */
   mucus(i) { return i < 0 || this.v[i] < DRY ? 0 : clamp(this.mix[i * NK + 1] / this.v[i], 0, 1); }
+  /** The share of blood in it, and how much of what sticks there is clot, 0..1. */
+  blood(i) { return !this.bloody || i < 0 || this.v[i] < DRY ? 0 : clamp(this.mix[i * NK + 2] / this.v[i], 0, 1); }
+  clotted(i) { return !this.bloody || i < 0 || this.gel[i] <= 0 ? 0 : clamp(this.clot[i] / this.gel[i], 0, 1); }
   /** How cloudy the fluid of slice i is: the share of the light lost in each mm of it. */
   cloud(i) { return this.set.clouds * this.mucus(i); }
   /** The same as an amount: mL of thick mucus in each litre of it. */
@@ -346,7 +369,7 @@ export class AirwayFluid {
     });
   }
   /** How fast the fluid of slice i runs, as a share of saline's speed. */
-  _ease(i) { const m = this.mucus(i) / FLUID.thinsAt.value; return 1 / (1 + m * m); }
+  _ease(i) { const m = this.mucus(i) / FLUID.thinsAt.value; return 1 / (1 + m * m + FLUID.thicker.value.runs * this.blood(i)); }
   /** How easily thick mucus is drawn and washed away, against that of the usual thickness. */
   _soft() { return Math.min(4, Math.sqrt(FLUID.yieldPa.value / Math.max(0.5, this.set.yieldPa))); }
 
@@ -356,6 +379,14 @@ export class AirwayFluid {
     this.lv[i] = this._level(i, this.v[i] + this.gel[i]);
     this.wet = true; this.version++;
     this.stir[i] = 1;
+    if (kind === 2) this.bloody = true;
+  }
+  /** Blood that oozes into slice i, without stirring what is there. */
+  seep(i, ml) {
+    if (i < 0 || !(ml > 0)) return;
+    this.v[i] += ml * 1000; this.mix[i * NK + 2] += ml * 1000;
+    this._stands(i);
+    this.wet = true; this.bloody = true; this.version++;
   }
 
   /** The scope moving through it, or anything else that stirs it. */
@@ -374,6 +405,7 @@ export class AirwayFluid {
     this._sound();
     this._calm(dt);
     if (this.gelled) this._thick(dt);
+    if (this.bloody) this._clots(dt);
     // one pair of slices after another, from the far ends back to the trachea, so that what has just run on makes room
     // for what follows. (Worked out all at once, a slice fed from three sides was sent past level and back every tick.)
     for (let l = links.length - 1; l >= 0; l--) {
@@ -482,13 +514,14 @@ export class AirwayFluid {
       if (gel[i] <= 0) continue;
       any += gel[i];
       if (v[i] < DRY) continue;
-      const fresh = 1 - this.mucus(i), over = Math.min(1, (4 * v[i]) / Math.min(cells[i].full, 4 * gel[i] + 20));
-      const share = (FLUID.soakS.value + FLUID.washS.value * stir[i]) * soft * fresh * fresh * over;
+      const cs = this.clotted(i), fresh = 1 - this.mucus(i) - this.blood(i), over = Math.min(1, (4 * v[i]) / Math.min(cells[i].full, 4 * gel[i] + 20));
+      const share = (FLUID.soakS.value + FLUID.washS.value * stir[i]) * soft * fresh * fresh * over * (1 - (1 - FLUID.firmer.value.washes) * cs);
       let q = Math.min(gel[i], 400 * dt, (share * gel[i] + 12 * share) * dt);
       if (gel[i] - q < DRY) q = gel[i]; // the last of it goes at once
-      gel[i] -= q;
-      const water = Math.min(this.mix[i * NK], q * (FLUID.swells.value - 1)); // it swells with
-      this.mix[i * NK] -= water; this.mix[i * NK + 1] += q + water; v[i] += q;
+      const red = q * cs, m = q - red; // clot comes apart into blood again
+      gel[i] -= q; this.clot[i] = Math.min(gel[i], this.clot[i] - red);
+      const water = Math.min(this.mix[i * NK], m * (FLUID.swells.value - 1)); // mucus swells with
+      this.mix[i * NK] -= water; this.mix[i * NK + 1] += m + water; this.mix[i * NK + 2] += red; v[i] += q;
       this._stands(i);
     }
     for (let l = links.length - 1; l >= 0; l--) {
@@ -498,14 +531,34 @@ export class AirwayFluid {
       if (gel[from] < DRY) continue;
       // its weight down the slope over the wall it lies on: a thin layer gives by its thickness, a plug by half its radius
       const c = cells[from], full = Math.min(1, gel[from] / c.full), on = 2 * Math.acos(clamp(1 - this.gelRise(from) / c.r, -1, 1));
-      const push = (PA_MM * ((Math.PI * c.r * full) / Math.max(on, 0.05)) * Math.min(1, drop / mm)) / Math.max(0.1, this.set.yieldPa);
+      const cs = this.clotted(from), push = (PA_MM * ((Math.PI * c.r * full) / Math.max(on, 0.05)) * Math.min(1, drop / mm)) / (Math.max(0.1, this.set.yieldPa) * (1 + (FLUID.firmer.value.holds - 1) * cs));
       if (push <= 1) continue;
       const q = Math.min(gel[from] * 0.1, Math.min(12, CREEP * (push - 1)) * dt * Math.PI * r * r * Math.min(1, gel[from] / cells[from].full), Math.max(0, cells[to].full * 1.02 - gel[to] - v[to]) * 0.1);
       if (!(q > 0)) continue;
+      this.clot[from] -= q * cs; this.clot[to] += q * cs;
       gel[from] -= q; gel[to] += q;
       this._stands(from); this._stands(to);
     }
     this.gelled = any > 0;
+  }
+
+  /** Blood that stands still long enough turns to clot, where it lies. */
+  _clots(dt) {
+    const { from, still, overS } = FLUID.clotting.value, { v, gel, stir, aged, mix } = this;
+    let any = false;
+    for (let i = 0; i < v.length; i++) {
+      const j = i * NK + 2, b = mix[j];
+      if (b <= 0) { aged[i] = 0; if (this.clot[i] > 0) any = true; continue; }
+      any = true;
+      if (v[i] < DRY || b < from * v[i]) { aged[i] = 0; continue; }
+      aged[i] = stir[i] > still || Math.abs(this.speed[i]) > 8 ? Math.max(0, aged[i] - 3 * dt) : aged[i] + dt;
+      if (aged[i] < this.set.clotS || v[i] < 4 * DRY) continue;
+      const q = Math.min(b, gel[i] < DRY ? 6 * DRY : ((b + 4) * dt) / overS); // it starts as a small one; and the last of the blood goes too
+      mix[j] -= q; v[i] = mix[j - 2] + mix[j - 1] + mix[j];
+      gel[i] += q; this.clot[i] += q; this.gelled = true;
+      this._stands(i);
+    }
+    this.bloody = any || this.stores.some((s) => s.mix[2] > 0);
   }
 
   /** The stir in it spreads to the fluid on either side, and dies down. */
@@ -534,11 +587,11 @@ export class AirwayFluid {
   /** Empty any slice whose numbers have gone wrong, before it can spread to the rest and to the lens. */
   _sound() {
     for (let i = 0; i < this.v.length; i++) {
-      let t = this.v[i] + this.lv[i] + this.gel[i];
+      let t = this.v[i] + this.lv[i] + this.gel[i] + this.clot[i];
       for (let k = 0; k < NK; k++) t += this.mix[i * NK + k];
       if (Math.abs(t) < 1e9) continue;
       for (let k = 0; k < NK; k++) this.mix[i * NK + k] = 0;
-      this.v[i] = 0; this.gel[i] = 0; this._stands(i); this.speed[i] = 0; this.resets++;
+      this.v[i] = 0; this.gel[i] = 0; this.clot[i] = 0; this._stands(i); this.speed[i] = 0; this.resets++;
     }
   }
 
@@ -580,11 +633,11 @@ export class AirwayFluid {
    * LIFT of it. Wedged (0..1), it also empties the airways beyond and draws on what has run further down.
    * Thick mucus comes up only where the channel is in it or all but touches it, slowly and in slugs, faster with saline
    * round it; and the more mucus the fluid holds, the slower it comes. Returns what came up, in mL; this.taken holds how
-   * much of it was of each kind, and this.thick how much was thick mucus.
+   * much of it was of each kind, this.thick how much of it had stuck, and this.lumps how much of that was clot.
    */
   suck(i, port, ml, wedged, dt) {
     const got = (this._got = [0, 0, 0]);
-    this.taken = got; this.thick = 0; this.comes = 0; this.rest = 0; this.plenty = 1; this.spits = 0;
+    this.taken = got; this.thick = 0; this.lumps = 0; this.comes = 0; this.rest = 0; this.plenty = 1; this.spits = 0;
     if (!this.wet || i < 0 || ml <= 0) return 0;
     const g = this.grid, want = ml * 1000, reach = -port[1] - LIFT;
     let left = want;
@@ -682,7 +735,7 @@ export class AirwayFluid {
     }
   }
   /** How many times slower the fluid of slice j comes up the channel than saline does. */
-  _drag(j) { const m = this.mucus(j) / 0.4; return 1 + m * m; }
+  _drag(j) { const m = this.mucus(j) / 0.4; return 1 + m * m + FLUID.thicker.value.draws * this.blood(j); }
   /**
    * Thick mucus drawn straight into the channel: from where the channel touches it, or, with the scope wedged, from a
    * little way on, since there is no air to draw instead. Returns the share of the suction it took up (mm3 of saline).
@@ -703,12 +756,13 @@ export class AirwayFluid {
     if (from < 0 || most < 0.02) return 0;
     // it comes in slugs: held back, then a length of it at once
     const slug = 0.35 + 1.3 * smoothstep(0.1, 0.9, 0.5 + 0.5 * Math.sin(this._beat * 9 + 2 * Math.sin(this._beat * 3.7)));
-    const wetted = this.v[from] < DRY ? 1 : 1 + 0.8 * (1 - this.mucus(from)) * Math.min(1, (4 * this.v[from]) / cells[from].full);
-    const rate = FLUID.thickMl.value * Math.min(2.5, this._soft()) * wetted, share = want * most * (this.v[from] < DRY ? 1 : 0.7);
+    const wetted = this.v[from] < DRY ? 1 : 1 + 0.8 * (1 - this.mucus(from) - this.blood(from)) * Math.min(1, (4 * this.v[from]) / cells[from].full);
+    const cs = this.clotted(from), rate = FLUID.thickMl.value * Math.min(2.5, this._soft()) * wetted * (1 - (1 - FLUID.firmer.value.draws) * cs), share = want * most * (this.v[from] < DRY ? 1 : 0.7);
     let q = Math.min(this.gel[from], share * rate * slug);
     if (this.gel[from] - q < DRY) q = this.gel[from];
-    this.gel[from] -= q;
-    this._got[1] += q; this.thick += q;
+    const red = q * cs;
+    this.gel[from] -= q; this.clot[from] = Math.min(this.gel[from], this.clot[from] - red);
+    this._got[1] += q - red; this._got[2] += red; this.thick += q; this.lumps += red;
     this._stands(from);
     this.stir[from] = Math.max(this.stir[from], 0.6);
     return share;
@@ -735,7 +789,14 @@ export class AirwayFluid {
     let a = 0, b = 0;
     for (let i = 0; i < this.v.length; i++) a += this.mix[i * NK + 1];
     for (const s of this.stores) b += s.mix[1];
-    return { stuck: this.gelled ? this.gel.reduce((x, y) => x + y, 0) / 1000 : 0, airways: a / 1000 / FLUID.swells.value, distal: b / 1000 / FLUID.swells.value };
+    return { stuck: this.gelled ? this.gel.reduce((x, y, i) => x + y - this.clot[i], 0) / 1000 : 0, airways: a / 1000 / FLUID.swells.value, distal: b / 1000 / FLUID.swells.value };
+  }
+
+  /** mL of blood: clotted, in the fluid of the airways drawn, and further down. */
+  bloodMl() {
+    let a = 0, b = 0, c = 0;
+    if (this.bloody) { for (let i = 0; i < this.v.length; i++) { a += this.mix[i * NK + 2]; c += this.clot[i]; } for (const s of this.stores) b += s.mix[2]; }
+    return { clot: c / 1000, airways: a / 1000, distal: b / 1000 };
   }
 
   /** mL in the airways drawn, and further down but still within reach of suction; and of thick mucus stuck where it lies. */

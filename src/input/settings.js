@@ -56,6 +56,8 @@ export const MAP_SIZES = { s: ['Small', 0.8], m: ['Medium', 1], l: ['Large', 1.5
 
 /** Range of the key speed sliders, as a fraction of the fastest key speeds (KEY_FULL). */
 export const KEY_SPEED_MIN = 0.1, KEY_SPEED_MAX = 1.5;
+/** The longest a held suction key may take to press the button right down (s). */
+export const KEY_SUCTION_MAX_S = 3;
 /** The fastest key speeds (100%): advance mm/s, rotate deg/s, lever seconds from neutral to full flex. */
 export const KEY_FULL = { advanceMmS: 20, rollDegS: 120, leverNeutralToFullS: 0.75 };
 
@@ -220,7 +222,7 @@ export function defaultSettings() {
     // held keys: speed of each movement as a fraction of the fastest (advance 20 mm/s, rotate 120 deg/s, lever from
     // neutral to full in 0.75 s, the speeds before 14/12/2026), and the acceleration while a key is held: it starts
     // at rampStart of that speed and reaches it after rampS (0 = full speed at once). Shift still gives a quarter.
-    keyboard: { advance: 0.4, roll: 0.4, lever: 0.4, rampS: 0.5, rampStart: 0.3 },
+    keyboard: { advance: 0.4, roll: 0.4, lever: 0.4, rampS: 0.5, rampStart: 0.3, suctionS: 1.2 }, // suctionS: how long the suction key takes to press the button right down (23/12/2026)
     view: { smoothingS: 0.025 },
     // grip: 'wheel' (steering-wheel angle against gravity) or 'upright' (gyro only, for a controller held upright;
     // recentre clears its slow drift), added 17/12/2026
@@ -277,6 +279,7 @@ export function mergeSettings(saved) {
   for (const a of ['advance', 'roll', 'lever']) s.keyboard[a] = Math.min(KEY_SPEED_MAX, Math.max(KEY_SPEED_MIN, s.keyboard[a]));
   s.keyboard.rampS = Math.min(2, Math.max(0, s.keyboard.rampS));
   s.keyboard.rampStart = Math.min(1, Math.max(0.05, s.keyboard.rampStart));
+  s.keyboard.suctionS = Math.min(KEY_SUCTION_MAX_S, Math.max(0, s.keyboard.suctionS));
   for (const [k, a] of Object.entries(s.buttons)) if (!ACTIONS[a]) s.buttons[k] = 'none';
   if (!['freeze', 'steer'].includes(s.clutchMode)) s.clutchMode = 'freeze';
   if (!['auto', 'classic', 'v2'].includes(s.rumble.mode)) s.rumble.mode = 'auto';

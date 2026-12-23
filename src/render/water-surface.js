@@ -32,7 +32,7 @@ const LAG = 0.05;     // s, the drawing behind the model
 const DRIES = 25;     // s, how long a wall stays wetter after fluid has run over it
 const NARROW = 2;     // mm: in an airway this wide (radius) or less a pool ends in a face, not a sheet
 const SEEN = 60;      // mm: the light does not reach much further
-const TEXELS = 4;     // for each slice, in the wall's texture
+const TEXELS = 5;     // for each slice, in the wall's texture
 const PLACES = 5;     // and in the surface's own
 const SPARE = 0.8;    // mm: a surface goes this far into the wall, which hides its edge
 
@@ -185,24 +185,27 @@ void main() {
   }
 #endif
   vec3 body = mix(vec3(0.50, 0.27, 0.21), cream, clamp(1.5 * ink, 0.0, 1.0));
-  body = mix(body, vec3(0.36, 0.012, 0.01), clamp(3.0 * vBody.y, 0.0, 1.0));
-  float thick = clamp(0.08 + 0.20 * deep + (0.9 * ink + 0.9 * clamp(3.0 * vBody.y, 0.0, 1.0) * (0.35 + 0.65 * deep)) * (1.0 - uUnder), 0.0, 0.96);
+  float mm = (vBody.w + 0.3) * (0.85 + 0.3 * s.x), gore = vBody.y > 0.0 ? 1.0 - exp(-2.1 * vBody.y * mm) : 0.0; // how far blood hides what is under it even from the red light
+  if (vBody.y > 0.0) body = bled(body, vBody.y, mm);
+  float thick = clamp(0.08 + 0.20 * deep + (0.9 * ink + 0.95 * gore) * (1.0 - uUnder), 0.0, 0.97);
+  seen *= mix(1.0, smoothstep(1.5, 9.0, d), 0.8 * gore); // (out of focus, over so dark a fluid, the bright wall in it would be a pale patch)
   float sheet = smoothstep(0.0, 0.9, vFlow.w) * smoothstep(0.5, 3.0, d); // too close to the lens to be in focus
-  if (!face) sheet *= smoothstep(0.0, 0.45, vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge
+  if (!face) sheet *= smoothstep(0.0, 0.45 + 1.3 * gore, vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge; blood, which would show that as a step, over a wider strip
   float sharp = mix(0.10, 1.0, smoothstep(2.5, 9.5, d)); // next to the lens it is out of focus, and only a faint sheen
   vec3 shine = vec3(1.0, 0.95, 0.92) * glint * min(fall, 1.5) * (1.0 - uUnder) * sharp;
   if (face) {
     // where it climbs the wall it catches the light in a thin, broken line, with a dark one outside it
     float wide = 0.02 + 0.13 * fwRim, line = 1.0 - smoothstep(0.4 * wide, wide, abs(rim - 0.93));
-    shine += vec3(1.0, 0.93, 0.89) * line * (0.12 + 2.2 * smoothstep(0.5, 0.75, ripple(vWorld * 0.7 + vBody.z).x)) * min(fall, 1.2) * mix(0.4, 1.0, sharp) * 0.03 / wide * (below ? 2.0 : 1.0);
+    shine += vec3(1.0, 0.93, 0.89) * line * (0.12 + 2.2 * smoothstep(0.5, 0.75, ripple(vWorld * 0.7 + vBody.z).x)) * min(fall, 1.2) * mix(0.4, 1.0, sharp) * 0.03 / wide * (below ? 2.0 : 1.0) * (1.0 - 0.7 * gore);
     thick = max(thick, 0.45 * smoothstep(0.93, 1.0, rim));
     body *= 1.0 - 0.6 * smoothstep(0.93, 1.0, rim);
     sheet *= 1.0 - smoothstep(0.945, 0.985, rim); // the wall hides the rest
   }
+  far = mix(far, d, 0.8 * gore); // (light goes no way into blood)
   float under = uGain * beam(l) / (far * far + uD0 * uD0);
   vec3 lit = (body * (0.35 + 0.65 * nl) * thick * (1.0 - fres) * under + seen + shine) * sheet;
   float hides = sheet * clamp(fres + (1.0 - fres) * thick, 0.0, 1.0);
-  if (uCloud.x > 0.0) { vec4 c = cloudy(vWorld, d, l); lit = lit * c.a + c.rgb * hides; }
+  lit = clouded(lit, hides, vWorld, d, l);
   gl_FragColor = clamp(vec4(lit, hides), 0.0, 1e4);
 }`;
 
@@ -213,7 +216,7 @@ export class WaterSurface {
     this.mucus = new Mucus(wall); // what sticks: this file brings it after the model with the rest
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uPlaces: { value: null } },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uPlaces: { value: null } },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
@@ -241,8 +244,8 @@ export class WaterSurface {
     w.uWave.value = (w.uWave.value + TURNS * this.pace * (dt || 0)) % TURN;
     if (care && care.port) w.uChurn.value.set(...care.port, care.churn); else w.uChurn.value.w = 0;
     w.uWet.value = this.damp ? 1 : 0;
-    w.uGel.value = this.gelled ? 1 : 0;
-    if (this.gelled) this.mucus.update(fluid, this.gel, this.joints, care); else this.mucus.mesh.visible = false;
+    w.uGel.value = this.gelled ? 1 : 0; w.uGore.value = this.gore;
+    if (this.gelled) this.mucus.update(fluid, this.gel, this.joints, care, this.clot); else this.mucus.mesh.visible = false;
     this.nv = 0; this.ni = 0; this.parts = []; this._eye = eye; this._fwd = fwd;
     const { first, count } = fluid.grid;
     for (let b = 0; b < first.length; b++) if (this._any(first[b], count[b]) && (!eye || within(fluid.grid, b, eye, fwd))) this._branch(fluid, b);
@@ -278,7 +281,9 @@ export class WaterSurface {
     this.stir = new Float64Array(n);  // 0..1, how much it has been stirred
     this.gel = new Float64Array(n);   // mm3 of thick mucus in each slice, as drawn
     this.coat = new Float64Array(n);  // 0..1, how much of it sticks to the wall round about
-    this.gelled = false;
+    this.clot = new Float64Array(n);  // 0..1, how much of that is clot
+    this.stain = new Float64Array(n); // 0..1, the share of blood in what has been left on the wall
+    this.gelled = false; this.gore = 0;
     this.tug = 0;
     this.falls = new Float64Array(n); // mm/s, how fast its level changes
     this.wave = new Float64Array(n);  // mm, how high the waves stand on it
@@ -311,7 +316,7 @@ export class WaterSurface {
   /** Bring what is drawn after the model, and tell the wall. */
   _follow(F, dt) {
     const { cells } = F.grid, n = cells.length, k = 1 - Math.exp(-dt / LAG), slow = 1 - Math.exp(-dt / 0.4), dry = Math.exp(-dt / DRIES), T = this.wall.uFluid.value.image.data;
-    let damp = false, gelled = false;
+    let damp = false, gelled = false, gore = 0;
     for (let i = 0; i < n; i++) {
       const c = cells[i], v = (this.v[i] += (F.v[i] - this.v[i]) * k);
       if (F.gelled || this.gelled) {
@@ -319,6 +324,14 @@ export class WaterSurface {
         if (this.gel[i] < 0.05 && F.gel[i] === 0) this.gel[i] = 0;
         this.coat[i] = Math.max(this.coat[i] * Math.exp(-dt * (0.01 + 0.9 * F.stir[i])), smoothstep(0, 14, this.gel[i]));
         if (this.coat[i] < 0.01) this.coat[i] = 0; else gelled = true;
+      }
+      if (F.bloody || this.gore) {
+        if (F.gel[i] > 0) this.clot[i] = F.clotted(i);
+        // the wall takes the colour of what runs over it at once, and gives it up as clearer fluid washes it
+        const b = F.blood(i), s = this.stain[i];
+        this.stain[i] = b > s ? s + (b - s) * k : Math.max(b, s * Math.exp(-dt * (F.v[i] > 1 ? 0.03 + 1.2 * F.stir[i] + 0.02 * Math.abs(F.speed[i]) : 0.008)));
+        if (this.stain[i] < 1e-4) this.stain[i] = 0;
+        if (this.stain[i] > 0 || this.clot[i] > 0) gore = 1;
       }
       const g = this.gel[i], lv = F._level(i, v + g);
       if (dt > 0) this.falls[i] += ((v > 1 ? Math.min(20, Math.abs(lv - this.lv[i]) / dt) : 0) - this.falls[i]) * slow;
@@ -328,7 +341,7 @@ export class WaterSurface {
       this.trail[i] = Math.max(this.trail[i] * dry, smoothstep(1, 12, v));
       if (this.trail[i] > 0.02 || v > 0.2) damp = true;
     }
-    this.gelled = gelled;
+    this.gelled = gelled; this.gore = gore;
     this.damp = damp || gelled;
     for (let i = 0; i < n; i++) {
       const c = cells[i];
@@ -353,6 +366,7 @@ export class WaterSurface {
       T[o + 8] = F.v[i] > 0.01 ? clamp(F.mix[m + 1] / F.v[i], 0, 1) : 0; T[o + 9] = F.v[i] > 0.01 ? clamp(F.mix[m + 2] / F.v[i], 0, 1) : 0; T[o + 10] = this.pool[i] * (!this.faced[i] ? 1 - smoothstep(0.8, 0.97, f) : c.steep ? 0 : 1 - smoothstep(0.3, 0.5, f)); // (a face has an edge of its own)
       T[o + 11] = this.faced[i] ? 0 : this.high[i];
       T[o + 12] = this.coat[i]; T[o + 13] = c.a[0]; T[o + 14] = c.a[1]; T[o + 15] = c.a[2];
+      T[o + 16] = this.clot[i]; T[o + 17] = this.stain[i];
     }
     this.wall.uFluid.value.needsUpdate = true;
   }
@@ -402,7 +416,12 @@ export class WaterSurface {
       const lv = mid(this.lv[i], this.lv[j]), full = mid(this._full(i), this._full(j));
       const cx = mid(c.c[0], d.c[0]) + c.a[0] * (s - (x + 0.5) * h), cy = mid(c.c[1], d.c[1]) + c.a[1] * (s - (x + 0.5) * h), cz = mid(c.c[2], d.c[2]) + c.a[2] * (s - (x + 0.5) * h);
       const off = clamp((-lv - cy) / c.low[1], -r, r) - 0.4 * r * full, end = own < 1 || s < 0.1 || s > n * h - 0.1;
-      const y = own * (cy + c.low[1] * off) - ws * (E.y0 + 0.4 * r * E.full0) - we * (E.y1 + 0.4 * r * E.full1), near = this._ends(b, s, r), k = kinds(F, i), q = kinds(F, j);
+      const k = kinds(F, i), q = kinds(F, j), dark = Math.min(1, 3 * mid(k.blood, q.blood)), near = this._ends(b, s, r, dark);
+      let y = own * (cy + c.low[1] * off) - ws * (E.y0 + 0.4 * r * E.full0) - we * (E.y1 + 0.4 * r * E.full1);
+      if (dark > 0) { // a stream of blood over a steep lip is not drawn down through the wall on its way to the next pool: that would leave a notch in it
+        const floor = mid(F.floor[i], F.floor[j]), keep = floor + 0.4 * (lv - floor);
+        y -= dark * Math.max(0, keep + y) * smoothstep(0, 0.6 * r, s - J.from) * smoothstep(0, 0.6 * r, J.length - s);
+      }
       return {
         i: t < 0.5 ? i : j, pos: [cx + c.low[0] * off * own + c.a[0] * past, y, cz + c.low[2] * off * own + c.a[2] * past], side: c.side, up: c.low.map((u) => -u),
         half: Math.max(Math.sqrt(Math.max(0, r * r - off * off)), end ? r : 0.8 * r * full) + SPARE, along: J.mm + s + past, speed: mid(this.speed[i], this.speed[j]),
@@ -481,10 +500,10 @@ export class WaterSurface {
     return { ws, we, own: 1 - ws - we };
   }
 
-  /** And how much of it is left there, where it is not joined to them. */
-  _ends(b, s, r) {
-    const E = this.ends[b], J = this.joints[b];
-    return (1 - (1 - E.much0) * (1 - smoothstep(0, r, s - J.from))) * (1 - (1 - E.much1) * (1 - smoothstep(0, 0.5 * r, J.length - s)));
+  /** And how much of it is left there, where it is not joined to them. dark: 0..1, blood hides what is under it, and would show a step there where clear fluid does not: it goes sooner. */
+  _ends(b, s, r, dark = 0) {
+    const E = this.ends[b], J = this.joints[b], less = (m) => m + (smoothstep(0.45, 1, m) - m) * dark;
+    return (1 - (1 - less(E.much0)) * (1 - smoothstep(0, r * (1 + 0.8 * dark), s - J.from))) * (1 - (1 - less(E.much1)) * (1 - smoothstep(0, 0.5 * r * (1 + 2 * dark), J.length - s)));
   }
 
   /** 0..1 as slice i fills to the roof. */

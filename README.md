@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.6-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.14.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -8,7 +8,7 @@ frequencies, a private airway file option read on your own computer, and three d
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
-cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions, thick mucus, or a mix of them. There is no
+cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. There is no
 physiology yet (no breathing or cough).
 
 ## Run it
@@ -99,6 +99,13 @@ still while the card is open, and the clock runs on. Labels, the segment tracker
 while you name, since they show the names. Pick the lung you will do first on the start screen. Practice says at
 once whether each answer was right; training keeps the answers for the results. The run goes on until you press
 Esc, then Finish.
+
+**Upper airway landmarks (0.14.0).** With the start set to From the mouth, the landmarks on the way in are named as well:
+the base of the tongue, the epiglottis, and on each side the vallecula, aryepiglottic fold, arytenoid, piriform fossa and
+vocal cord, with the oesophageal inlet and the anterior commissure. They are surfaces, so the mark is a ring laid on
+the mucosa with no arrow; the valleculae, the fossae and the inlet are spaces, with a ring across them. The card offers the landmarks
+that lie together. The results list them on their own, and they do not change the checklist. The Labels aid (L)
+shows the same names in the other drills. The model has no uvula, false cords or tonsils, so there is no mark for those.
 
 The debug panel's "Name-as-you-go markers" section sets how far (20 to 100 mm, default 50) and how far off the
 centre (default 50 degrees) a ring appears, how many rings show at once (default 4), how far past a mark the tip may go, when only the arrow shows, and how
@@ -357,11 +364,36 @@ channel or how cloudy it makes the fluid**: those, the amounts and when the chan
 It is drawn as one lumpy surface over the lower wall of each airway that holds some, with fibres, pinhole bubbles and
 threads on the wall round it, after published clips of mucus being suctioned (looked at, not copied).
 
+### Blood (0.14.0)
+
+Start screen, **Secretions**: blood-stained, blood, or bleeding (page address `secretions=stained`, `blood` or `bleeding`). Like the others,
+where it lies differs from run to run and a replay repeats it.
+
+- **Blood-stained** is about 10 mL of fluid with 1% of blood in it. It reddens what is under it, and the lens in it still sees 1 to 2 cm.
+- **Blood** is undiluted: about 10 mL in pools and in a few segments, part of it clotted. With the lens in it there is nothing to see.
+- **Bleeding** has one segment that bleeds, a different one each time. About 12 mL has run down before the start and more follows, 5 mL a minute
+  at first. It slows by half about every 4 minutes and stops by itself after 10 minutes or more; with the tip wedged in that segment, after 2 to 3. Nothing on screen
+  says which segment it is until the results: suck out what lies in the way and look for the one it keeps coming from.
+- **Colour** is worked out from what blood does to light: haemoglobin takes out green and blue some 20 times as fast as red
+  ([tabulated absorption](https://omlc.org/spectra/hemoglobin/summary.html)), so a thin or diluted layer is red and clear, and a thick one is dark and hides the wall. Blood leaves a
+  stain on the wall where it ran, which saline washes off.
+- **Clotting**: blood that stands still, less than about three times diluted, clots after 5 minutes (whole blood in a glass tube takes 2 to 15, by method). Stirring puts it off.
+  Clot sticks to the wall harder than thick mucus, washes away more slowly and gives its blood back to the saline as it goes. It
+  comes up in lumps, half as easily as mucus, and blocks the channel in the same way: flush.
+- **The lens** gets a film of blood where it dips in blood. A flush with brief suction clears it; a wipe only spreads it.
+- Suction held on the wall until it bleeds now also leaves a trace of blood in the airway, at most 0.1 mL.
+
+**How fast the segment bleeds, how soon it stops, how long wedging takes to stop it, and how clot washes and comes up are estimates**, and there
+is no cold saline, adrenaline or blocker yet. This is a way to practise clearing blood and finding where it comes from, not a haemoptysis protocol. The debug panel has sliders for how fast it bleeds and when it clots.
+
 ### Saline flush and suction (0.10.0)
 
 **Saline flush** (F, or R2): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
 for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
 wall glints. A segment holds the water for several seconds; in the trachea it runs on down (next section).
+
+The suction button goes down further the longer the key is held: a light touch at first, right down after 1.2 s (0 to 3 s in Controls; with Shift, four times as slow).
+On the controller it follows L2. The panel shows how far down it is, beside the insertion length, in amber when the channel is blocked.
 
 **Suction** (hold Q, or L2), with the channel in the water, draws it off in pale streaks, faster through a wider channel, and air comes back past
 the lens: the last of the water is pulled toward the channel in a few quick passes, with the scope's light on its uneven
@@ -415,7 +447,7 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Rotate the scope | Left and Right arrows, or drag with the left button | Tilt the controller like a steering wheel; hold L1 to re-grip (clutch) | Dial, or a two-finger twist |
 | Lever (tip up, down) | S or dragging down with the right button flexes the tip up, like the thumb lever; W or dragging up flexes it down; it stays where you leave it; Space eases it to neutral | Left stick, down = tip up; the lever stays where the stick leaves it (hold mode, the default; L3 switches to spring-back and the choice is remembered); or D-pad down and up, which stays; Circle to neutral | Left slider (stays) |
 | Fine control | Hold Shift | Hold R1 | Fine button |
-| Suction | Hold Q | Hold L2 (the further it is pressed, the stronger) | Suction button, held |
+| Suction | Hold Q (stronger the longer it is held) | Hold L2 (the further it is pressed, the stronger) | Suction button, held |
 | Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
@@ -752,6 +784,8 @@ The full run takes a few minutes (most of it the containment test). The files co
 31. Cloudy fluid and debris: more mucus makes the fluid cloudier and saline clears it, without steps; the sight through mucoid fluid is 2 to 3 cm; stirring mixes neighbouring fluid and loses nothing; the runny secretions fill segments deep enough to cover the lens and stay there; debris stays in the fluid, whirls when it is flushed or suctioned, calms down, stands still in a pause, is absent from clean saline and changes nothing in the run.
 32. Cloudiness as the run goes: the lung takes up saline and no mucus, so what is left gets cloudier and mucus is never made or lost; suction by itself leaves the fluid as cloudy as it was and saline clears it; what comes up from beyond the tip clouds what is in front of the lens; a flush on a heap of thick mucus shortens the view to a few cm, and more saline clears it again.
 33. Volumes and drawing up: the airways hold what they do in life; none is filled far beyond that, however fast saline goes in; the first saline in a segment mostly stays there, segment by segment; the small airways take up saline slowly and no mucus; what comes up out of them is seen all the while it comes, sinks back when suction stops and is gone when they are empty; plenty seethes with bubbles, and the last of it comes as a few specks and leaves a film on the wall; what is returned counts saline, mucus and blood alike; and the look of it changes nothing in the fluid.
+34. Blood: it runs a little slower than saline and none is lost to the lung; it clots where it stands still, not where it is stirred or diluted; clot holds harder than mucus, washes more slowly and gives its blood back; suction counts it and clot blocks the channel; the lens is hidden in blood and reddened in stained fluid; a bleeding segment slows by itself and stops sooner with the scope wedged in it; a replay repeats all of it.
+35. Upper airway landmarks: every mark lies on the wall it names, on the right side; each can be aimed at from the way in; the card offers its neighbours; the results count the first answer and leave the checklist as it was; none from the trachea.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check
@@ -793,7 +827,7 @@ debug panel: `node tests/tools/autopilot-replay.mjs LB9 autopilot-LB9.bsrp` (opt
   threads, waves and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
   from partly closing the airway at its tip. How fast it runs, how fast the small airways take it up and how fast suction
   returns it are estimates. The speed was chosen by eye: plain water on a smooth slope would run faster.
-- Thick mucus is not pushed along or dented by the scope, does not stretch across the airway in strands, and cannot be
+- Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
   drawn out whole on the end of the scope. There is no cough to bring it up yet.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
