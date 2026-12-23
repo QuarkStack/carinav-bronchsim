@@ -46,7 +46,7 @@ measurements are used; no text, figures or tables are reproduced.
 
 ## Published sources for the upper airway learning points
 
-What to look for from the mouth to just below the cords, and when to refer to ENT (`data/learning-points.json`, `upper`), in this sim's own words:
+What to look for from the mouth to just below the cords, how to steer and use lignocaine there, and when to refer to ENT (`data/learning-points.json`, `upper`), in this sim's own words:
 
 - Optimal care pathway for people with head and neck cancers, 2nd edition (2021), quick reference guide. <https://cancer.org.au/assets/pdf/head-and-neck-cancers-quick-reference-guide>
 - State referral criteria for adult ENT clinics: voice disorders (<https://www.health.nsw.gov.au/outpatients/referrals/Pages/voice-disorders-adult.aspx>), hoarse voice (<https://health.vic.gov.au/statewide-referral-criteria/hoarse-voice-dysphonia>) and dysphagia (<https://health.vic.gov.au/statewide-referral-criteria/dysphagia-ent>)
@@ -61,6 +61,11 @@ What to look for from the mouth to just below the cords, and when to refer to EN
 - Nunn AC, Nouraei SAR, George PJ, Sandhu GS, Nouraei SAR. Not always asthma: clinical and legal consequences of delayed diagnosis of laryngotracheal stenosis. Case Rep Otolaryngol. 2014:325048. <https://doi.org/10.1155/2014/325048>
 - Simon SR, Florie M, Pilz W, et al. Association between pharyngeal pooling and aspiration using fiberoptic endoscopic evaluation of swallowing in head and neck cancer patients with dysphagia. Dysphagia. 2020;35:42-51. <https://doi.org/10.1007/s00455-019-09992-x>
 - National Cancer Institute. Hypopharyngeal cancer treatment (PDQ), health professional version. <https://www.cancer.gov/types/head-and-neck/hp/adult/hypopharyngeal-treatment-pdq>
+- Regional and topical anaesthesia of upper airways (review): which nerve feels what, how fast lignocaine works, the piriform fossa method. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2900072/>
+- The sensory gatekeeper of the larynx: anatomy and clinical importance of the internal branch of the superior laryngeal nerve. Diagnostics. 2025;15(13):1711. <https://www.mdpi.com/2075-4418/15/13/1711>
+- 1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol. 2025. <https://doi.org/10.1186/s43168-025-00370-w>
+- Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J (a large epiglottis, jaw thrust, tongue forward). <https://karnatakaanesthesiajournal.in/index.php/kaj/article/download/170184/116615/417694>
+- The British Thoracic Society and Difficult Airway Society guidelines below.
 
 ## Published sources for lignocaine and cough
 

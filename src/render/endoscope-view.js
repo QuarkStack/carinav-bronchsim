@@ -21,6 +21,7 @@ import { DrawUpView } from './draw-up-view.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { cross, dot, norm, smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
+import { LENS_MAX_DROPS } from './lens-fx.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
 const FILL = 0.98;
@@ -48,7 +49,7 @@ uniform vec3 uNear;    // the side where the wall is nearest, and the white-out 
 uniform vec3 uBulge;   // the wall drawn across the view by suction: from which side, how far
 uniform vec2 uCrease;  // the airway shut over the lens: the line where its walls meet, how plain and how long
 // on the lens
-uniform vec4 uDrops[12];
+uniform vec4 uDrops[${LENS_MAX_DROPS}];
 uniform int uDropN;
 uniform vec4 uMucus;   // how much, on which side, and whether the lens is in it
 uniform vec4 uBlood;   // how much, on which side, how much of it has set
@@ -136,7 +137,7 @@ void main() {
   }
   // drops: each a small lens, flipping and shrinking what lies behind it, out of focus
   float dropGlow = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < ${LENS_MAX_DROPS}; i++) {
     if (i >= uDropN) break;
     vec4 D = uDrops[i];
     vec2 dq = q - D.xy;
@@ -313,7 +314,7 @@ export class EndoscopeView {
         uExposure: { value: 1 }, uTime: { value: 0 }, uGlare: { value: 1 },
         uRed: { value: 0 }, uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
         uNear: { value: new THREE.Vector3(0.35, 0.1, 0) }, uBulge: { value: new THREE.Vector3(1, 0, 0) }, uCrease: { value: new THREE.Vector2(0, 1) },
-        uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
+        uDrops: { value: Array.from({ length: LENS_MAX_DROPS }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
         uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },

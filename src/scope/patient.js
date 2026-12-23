@@ -8,8 +8,9 @@
 //
 // One cough, from what set it off: a quick breath in, the cords shut and the false cords squeezed together over them, then
 // the burst, in which the back wall of the trachea and main bronchi bulges forward and the view is lost for about a
-// third of a second. It comes back dark, and the wall is left wet. Read from the lignocaine clip and the clip of the
-// moving cords.
+// third of a second. It comes back dark, the lens spattered and the wall wet. Coughs come in fits, at uneven intervals: each
+// one shakes the picture and leaves more drops, and takes less of the view than the one before. Read from the lignocaine
+// clip and the clip of the moving cords; the fits as asked for on 24/12/2026.
 
 import { makeRng } from '../rng.js';
 import { hyp3 } from '../dmath.js';
@@ -20,7 +21,7 @@ export const PATIENT = {
   opensS: { value: [0.7, 0.45, 0.85], basis: 'clip', note: 'cords opening, held wide, closing (s); they stay narrow for the rest of the breath' },
   feels: {
     basis: 'estimate', note: 'how strongly each part answers the scope: at the first touch, and for each second of it; past about 1 the patient coughs',
-    value: { cords: [0.7, 1.6], subglottis: [0.6, 1.3], larynx: [0.35, 0.8], carina: [0.5, 1.0], trachea: [0.2, 0.45], main: [0.2, 0.4], lobar: [0.12, 0.22], segment: [0.06, 0.1] },
+    value: { cords: [0.7, 1.6], subglottis: [0.6, 1.3], inlet: [0.45, 0.9], larynx: [0.45, 0.9], piriform: [0.25, 0.5], epiglottis: [0.12, 0.2], carina: [0.5, 1.0], trachea: [0.2, 0.45], main: [0.2, 0.4], lobar: [0.12, 0.22], segment: [0.06, 0.1] },
   },
   slides: { value: 0.03, basis: 'estimate', note: 'and for each mm it slides along, as a share of the same second' },
   squirt: { value: 0.75, basis: 'estimate', note: 'a squirt of lignocaine itself; in the clip two of three set off a cough' },
@@ -30,8 +31,10 @@ export const PATIENT = {
   latencyS: { value: 0.22, basis: 'clip', note: 'from what set it off to the cough: 0.2 to 0.25 s in the clip' },
   shutS: { value: 0.18, basis: 'estimate', note: 'the cords stay shut while the pressure builds: about 0.2 s' },
   burstS: { value: 0.55, basis: 'estimate', note: 'the burst itself' },
-  againS: { value: 0.65, basis: 'estimate', note: 'from one cough of a bout to the next: up to three' },
-  restS: { value: [2, 4], basis: 'estimate', note: 'then a rest, in which little sets it off' },
+  fit: { value: [0.15, 6], basis: 'estimate', note: 'coughs come in fits: how often there is only one, and the most in a fit; mostly three to five' },
+  againS: { value: [0.45, 1.5], basis: 'estimate', note: 'from one cough of a fit to the next, uneven: short gaps are the more common' },
+  fades: { value: 0.72, basis: 'estimate', note: 'each cough of a fit takes this share of the view the one before it took' },
+  restS: { value: [2, 4], basis: 'estimate', note: 'after a fit a rest, in which little sets it off' },
   numbs: { value: 0.55, basis: 'estimate', note: 'of what the airway still feels, each dose takes away this much where it lands' },
   onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
 };
@@ -77,11 +80,14 @@ export class Patient {
     // flash or sweep of the wall across the lens which kind it is (0 white, 1 grey-beige, 2 the airway
     // showing dark beyond a pale fold, 3 the same in smoke) and a number that changes with it
     this.look = { lost: 0, bulge: 0, blast: 0, jolt: [0, 0, 0], dim: 1, kind: 0, seed: 0 };
-    this._flip = 0; this._to = [0, 0, 0]; this._how = 1;
+    this._flip = 0; this._to = [0, 0, 0]; this._how = 1; this._near = 1;
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
   }
 
   _limit() { const [a, b] = v(PATIENT.limit); return a + (b - a) * this._rand(); }
+
+  /** Seconds to the next cough of a fit. */
+  _gap() { const [a, b] = v(PATIENT.againS), u = this._rand(); return a + (b - a) * u * u; }
 
   /** What has happened since the last call: { type: 'cough', by, where }. */
   take() { const e = this._events; if (e.length) this._events = []; return e; }
@@ -110,6 +116,14 @@ export class Patient {
       if (at) {
         if (at.id === 'subglottis') return { part: U.cordDistance(p) < r + 0.3 ? 'cords' : 'subglottis', zone: 'larynx' };
         if (at.id === 'larynx') return { part: U.cordDistance(p) < r + 0.3 ? 'cords' : 'larynx', zone: 'larynx' };
+        // round the way in: the folds and arytenoids answer like the larynx, the piriform fossae less, the free part of the
+        // epiglottis little. The base of the tongue, the valleculae and the throat make one gag, not cough: not simulated
+        if (at.id.startsWith('piriform')) return { part: 'piriform', zone: 'larynx' };
+        if ((at.id === 'hypopharynx' || at.id === 'oropharynx' || at.id === 'vallecula') && U.phi(p, this._g) > -r - 1) {
+          const on = U.lastPiece;
+          if (on === 'epiglottis') return { part: 'epiglottis', zone: 'larynx' };
+          if (on === 'aryepiglottic fold' || on === 'arytenoid') return { part: 'inlet', zone: 'larynx' };
+        }
         return null;
       }
     }
@@ -137,18 +151,19 @@ export class Patient {
   /** A dose of lignocaine numbs where it lands and, less, what lies next to it; it stings first. Saline is felt as well. */
   _squirted(dt, lens, care) {
     const { dosed, gaveMl: ml } = care;
-    if (dosed || ml > 0) {
-      const at = this.whereIs(lens.pos) || { part: 'throat', zone: 'larynx' };
+    const U = this.sdf.upper, mouth = (dosed || ml > 0) && U && U.inBounds(lens.pos) && (U.regionAt(lens.pos) || {}).id === 'oral';
+    if ((dosed || ml > 0) && !mouth) { // (in the mouth it does not reach the larynx)
+      const at = this.whereIs(lens.pos) || { part: 'throat', zone: 'larynx' }, above = at.part === 'throat' ? 1 / 2 : 1; // from the throat some runs down onto the larynx
       if (dosed) {
         const on = (zone, part) => { this._feels[zone] *= 1 - part * v(PATIENT.numbs); };
         on(at.zone, 1);
         if (at.zone === 'larynx') on('trachea', 0.4);          // it runs on down
         else if (at.part === 'trachea') { on('larynx', 0.3); on('right', 0.25); on('left', 0.25); }
         else if (at.part === 'carina') { on('right', 0.4); on('left', 0.4); }
-        this._irritate(v(PATIENT.squirt), at.zone, 'lignocaine', at.part);
+        this._irritate(v(PATIENT.squirt) * above, at.zone, 'lignocaine', at.part);
       }
       const deep = at.part === 'main' || at.part === 'lobar' || at.part === 'segment';
-      if (ml > 0 && at.part !== 'throat') this._irritate(v(PATIENT.salineMl) * ml * (deep ? 1 / 3 : 1), at.zone, 'saline', at.part);
+      if (ml > 0) this._irritate(v(PATIENT.salineMl) * ml * (deep ? 1 / 3 : above), at.zone, 'saline', at.part);
     }
     for (const z of ZONES) this.feel[z] += (this._feels[z] - this.feel[z]) * (dt / v(PATIENT.onsetS));
   }
@@ -168,8 +183,9 @@ export class Patient {
       this.rest = Math.max(0, this.rest - dt);
       if (this.level < this.limit) return;
       // how many, and how strong
-      const over = Math.min(1, this.level / this.limit - 1 + this._rand()), more = (this._rand() < 0.35 + 0.35 * over ? 1 : 0) + (this._rand() < 0.3 * over ? 1 : 0);
-      this.cough = { t: 0, more, k: 0.75 + 0.25 * this._rand(), by: this._last.by, first: true, wet: false };
+      const [once, most] = v(PATIENT.fit), hard = Math.min(1, this.level / this.limit - 1), n = this._rand();
+      const more = n < once * (1 - hard) ? 0 : Math.min(most - 1, 1 + Math.floor((most - 1) * (0.25 * hard + 0.5 * (this._rand() + this._rand()))));
+      this.cough = { t: 0, more, k: 0.75 + 0.25 * this._rand(), takes: 1, gap: this._gap(), by: this._last.by, first: true, wet: false };
       this.level = 0; this.limit = this._limit();
       this.count.bouts++; this.count.by[this._last.by]++;
       this._events.push({ type: 'cough', ...this._last });
@@ -185,8 +201,8 @@ export class Patient {
       care.fluid.blow(this.look.blast, dt);
       if (!C.wet && s > 0.08) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null); }
     }
-    if (C.t < burst + (C.more ? v(PATIENT.againS) - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
-    if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.85; C.first = false; C.wet = false; return; }
+    if (C.t < burst + (C.more ? C.gap - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
+    if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.93; C.takes *= v(PATIENT.fades); C.gap = this._gap(); C.first = false; C.wet = false; return; }
     this.cough = null; this.look.blast = 0;
     const [a, b] = v(PATIENT.restS);
     this.rest = a + (b - a) * this._rand();
@@ -262,7 +278,7 @@ export class Patient {
     if (!C && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0) return;
     const s = C ? C.t - v(PATIENT.latencyS) - v(PATIENT.shutS) : 9, blast = C ? L.blast : 0;
     // in the trachea and beyond everything goes; above the cords the view blurs and shakes
-    if (C && s < 0) this._how = this._depth(lens);
+    if (C && s < 0) { const near = this._depth(lens); this._how = near * C.takes; this._near = 0.4 + 0.6 * near; }
     const how = this._how, was = L.lost;
     const want = s >= 0 && s < 0.3 ? how : 0;
     L.lost += (want - L.lost) * Math.min(1, dt / (want > L.lost ? 0.025 : 0.05));
@@ -276,7 +292,7 @@ export class Patient {
       L.seed = (L.seed + 1) % 64;
       L.kind = L.lost < 0.2 ? 0 : (L.kind + 1 + Math.floor(3 * this._eye())) % 4; // white first, and never the same twice
       if (L.kind > 1 && how < 0.9) L.kind = 1; // (above the cords the airway stays in view)
-      const shakes = 0.10 * Math.max(blast, s < 0 && s > -0.2 ? 0.25 : 0) * (0.5 + 0.5 * how);
+      const shakes = 0.22 * Math.max(blast, s < 0 && s > -0.2 ? 0.25 : 0) * this._near; // every cough shakes the scope, however little of the view it takes
       this._to = [0, 1, 2].map(() => shakes * 2 * (this._eye() - 0.5));
     }
     if (!C) this._to = [0, 0, 0];

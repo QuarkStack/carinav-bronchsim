@@ -15,7 +15,7 @@
 import { makeRng } from '../rng.js';
 import { clamp, smoothstep } from '../math.js';
 
-export const LENS_MAX_DROPS = 12;
+export const LENS_MAX_DROPS = 24;
 const TOUCH_RED = 0.5;       // red-out from which the lens counts as lying on the wall
 const PRESS_MM = [0.25, 0.6]; // gap between lens and wall (mm): under the first it is pressed flat, over the second it rests
 const WIPE_MM = 2;           // sliding this far takes off about two thirds of what is on the lens
@@ -102,6 +102,16 @@ export class LensFX {
   _smearFrom() {
     const ang = this._rand() * 2 * Math.PI;
     this.smearDir = [Math.cos(ang), Math.sin(ang)];
+  }
+
+  /** A cough: k 0..1 of up to about 14 drops flung at the lens, most of them small, a few large. */
+  spatter(k) {
+    const n = Math.round(clamp(k, 0, 1) * (11 + 5 * this._rand()));
+    for (let i = 0; i < n; i++) {
+      const ang = this._rand() * 2 * Math.PI, rad = 0.92 * Math.sqrt(this._rand()), sz = this._rand(), full = 0.5 + 0.5 * this._rand();
+      this.drops.push({ x: rad * Math.cos(ang), y: rad * Math.sin(ang), r: 0.028 + 0.05 * sz + 0.13 * sz * sz * sz * sz, a: full, full, age: 0, life: 25 + 35 * this._rand() });
+    }
+    while (this.drops.length > LENS_MAX_DROPS) this.drops.shift();
   }
 
   /** Leave drops on the lens: k 0..1 sets how many and how large; smear adds a milky film over one side. */

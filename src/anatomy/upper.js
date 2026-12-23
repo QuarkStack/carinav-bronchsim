@@ -432,7 +432,7 @@ export class UpperAirway {
     const tipD = val('epiglottis_tip_to_cords_mm'), tipP = M.epiglottis_tip_p_mm;
     const tipA = Math.sqrt(tipD * tipD - tipP * tipP);
     const B = W(tipA - ea * eLen, tipP - ep * eLen);
-    this.epi = { B, e, x: L, w: cross(L, e), len: eLen, halfWidth: val('epiglottis_width_mm') / 2, halfThick: val('epiglottis_edge_thickness_mm') / 2, tip: W(tipA, tipP), cup: M.epiglottis_cup };
+    this.epi = { B, e, x: L, w: cross(L, e), len: eLen, halfWidth: val('epiglottis_width_mm') / 2, halfThick: val('epiglottis_edge_thickness_mm') / 2, tip: W(tipA, tipP), ...M.epiglottis };
     this.valle = M.vallecula;
 
     // ---- glottis
@@ -442,6 +442,8 @@ export class UpperAirway {
     this.bare = false; // true: the field without them, for the drawn airway, which has them apart (mesh.js)
     this.ae = M.ae_folds;
     this.wall = M.postcricoid_wall;
+    this.mounds = M.arytenoid_mounds;
+    this.soft = M.tissue_blend_mm; // how widely the folds and mounds run into each other and into the wall
 
     // bounds (world) for the fast reject
     let lo = [...this.U1.lo], hi = [...this.U1.hi];
@@ -489,24 +491,36 @@ export class UpperAirway {
     if (v < Infinity) d = smin(d, v, 2);
     for (let i = 0; i < 2; i++) {
       const t = this.U4[i];
-      v = t.dist(p, h, d + 1.5);
+      v = t.dist(p, h, d + 4);
       if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = t.name; }
-      if (v < Infinity) d = smin(d, v, 1.5);
+      if (v < Infinity) d = smin(d, v, 4);
     }
     let rx = p[0] - E.B[0], ry = p[1] - E.B[1], rz = p[2] - E.B[2]; // in the epiglottis's frame
     const u = rx * E.e[0] + ry * E.e[1] + rz * E.e[2], ex = rx * E.x[0] + ry * E.x[1] + rz * E.x[2], w = rx * E.w[0] + ry * E.w[1] + rz * E.w[2];
-    v = this._vallecula(u, ex, w, h, d + 1.5);
+    v = this._vallecula(u, ex, w, h, d + 3);
     if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = 'vallecula'; }
-    if (v < Infinity) d = smin(d, v, 1.5);
-    // tissue pieces: the lumen ends where any of them begins, so one farther off than the wall already is does nothing
-    let tis = -d, tx = 0, ty = 0, tz = 0, tname = '';
+    if (v < Infinity) d = smin(d, v, 3);
+    // tissue pieces: the lumen ends where any of them begins, so one much farther off than the wall already is does
+    // nothing. They run into each other and into the wall as one skin (K: over how far)
+    const K = this.soft;
+    let tis = -d, near = -d, tx = -gx, ty = -gy, tz = -gz, tname = '', leaf = Infinity;
+    const join = (t, name) => {
+      const f = K - Math.abs(tis - t);
+      if (t < near) { near = t; tname = name; }
+      if (t < tis) { if (f > 0) { const m = 0.5 * f / K; tx = h[0] + (tx - h[0]) * m; ty = h[1] + (ty - h[1]) * m; tz = h[2] + (tz - h[2]) * m; } else { tx = h[0]; ty = h[1]; tz = h[2]; } }
+      else if (f > 0) { const m = 0.5 * f / K; tx += (h[0] - tx) * m; ty += (h[1] - ty) * m; tz += (h[2] - tz) * m; }
+      tis = smin(tis, t, K);
+    };
     const cut = (t, name) => { if (t < tis) { tis = t; tx = h[0]; ty = h[1]; tz = h[2]; tname = name; } };
     rx = p[0] - G[0]; ry = p[1] - G[1]; rz = p[2] - G[2]; // in the larynx's
     const la = rx * A[0] + ry * A[1] + rz * A[2], lp = rx * P[0] + ry * P[1] + rz * P[2], lx = rx * X[0] + ry * X[1] + rz * X[2];
-    cut(this._epiglottis(u, ex, w, h, tis), 'epiglottis');
-    cut(this._medianFold(u, ex, w, h, tis), 'epiglottis');
-    cut(this._aeFold(la, lp, lx, h, tis), 'aryepiglottic fold');
-    cut(this._wall(la, lp, lx, h, tis), 'arytenoid');
+    if ((v = this._medianFold(u, ex, w, h, tis + K)) < tis + K) join(v, 'vallecula');
+    if ((v = this._aeFold(la, lp, lx, h, tis + K)) < tis + K) join(v, 'aryepiglottic fold');
+    if ((v = this._wall(la, lp, lx, h, tis + K)) < tis + K) join(v, 'arytenoid');
+    for (const m of this.mounds) if ((v = this._mound(la, lp, lx, m, h, tis + K)) < tis + K) join(v, 'arytenoid');
+    const rest = near;
+    if ((v = this._epiglottis(u, ex, w, h, tis + K)) < tis + K) { leaf = v; join(v, 'epiglottis'); }
+    this.lastLeaf = leaf === Infinity ? 0 : smoothstep(-2, 2, rest - leaf); // how much of the epiglottis's own look a point here has
     if (!this.bare && la > -12 && la < 18) {
       const { cords, falseCords } = this.folds;
       for (let side = 1; side > -2; side -= 2) {
@@ -514,7 +528,7 @@ export class UpperAirway {
         if ((v = falseCords.dist(la, lp, lx, side, lg, tis)) < tis) { this.world(lg, h); cut(v, 'false cord'); }
       }
     }
-    if (tname) { d = -tis; gx = -tx; gy = -ty; gz = -tz; piece = tname; }
+    if (tis < -d) { d = -tis; gx = -tx; gy = -ty; gz = -tz; if (tname) piece = tname; }
     if (g) { const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; g[0] = gx / l; g[1] = gy / l; g[2] = gz / l; }
     this.lastPiece = piece;
     return d;
@@ -533,57 +547,91 @@ export class UpperAirway {
 
   _vallecula(u, x, w, g, limit = Infinity) {
     const U = this.valle.u_mm, W = this.valle.w_mm;
-    return this._epiBox(u, x, w, (U[0] + U[1]) / 2, (W[0] + W[1]) / 2, (U[1] - U[0]) / 2, this.valle.half_width_mm, (W[1] - W[0]) / 2, this.valle.round_mm, g, limit);
+    const d = this._epiBox(u, x, w, (U[0] + U[1]) / 2, (W[0] + W[1]) / 2, (U[1] - U[0]) / 2, this.valle.half_width_mm, (W[1] - W[0]) / 2, this.valle.round_mm, g, limit);
+    if (d === Infinity) return d;
+    // each side is a bowl: its floor rises towards the midline fold, the tongue, the epiglottis and the side
+    const F = this.valle.floor, hx = this.valle.half_width_mm / 2, sx = x < 0 ? -1 : 1, hw = (W[1] - W[0]) / 2;
+    const px = Math.max(-1.2, Math.min(1.2, (Math.abs(x) - hx) / hx)), pw = Math.max(-1.2, Math.min(1.2, (w - (W[0] + W[1]) / 2) / hw));
+    const fx = 2 * F.across_mm * px / hx, fw = 2 * F.along_mm * pw / hw, s = Math.sqrt(1 + fx * fx + fw * fw);
+    const f = (U[0] + F.across_mm * px * px + F.along_mm * pw * pw - u) / s;
+    const k = 3, near = k - Math.abs(f - d), m = near > 0 ? 0.5 * near / k : 0, c = f > d ? 1 - m : m; // the two run into each other
+    for (let i = 0; i < 3; i++) g[i] += c * ((this.epi.x[i] * fx * sx + this.epi.w[i] * fw - this.epi.e[i]) / s - g[i]);
+    return -smin(-d, -f, k);
   }
 
+  /**
+   * A ridge: tissue as thick as t either side of a sheet, with a round free margin. across: from the sheet, over: above
+   * the margin (negative below it, where it thickens towards its root).
+   */
+  _ridge(across, over, t, root) {
+    return over > 0 ? Math.sqrt(across * across + over * over) - t : Math.abs(across) - t - root * Math.min(-over, 8);
+  }
+
+  /** The median glossoepiglottic fold, from the tongue to the epiglottis: its margin hangs between the two. */
   _medianFold(u, x, w, g, limit = Infinity) {
-    const F = this.valle.median_fold;
-    return this._epiBox(u, x, w, F.u_mm / 2, F.w_mm / 2, F.u_mm / 2, F.half_width_mm, F.w_mm / 2, 0.3, g, limit);
+    const F = this.valle.median_fold, E = this.epi, mid = F.w_mm / 2, ends = Math.max(w - F.w_mm, -w);
+    if (Math.abs(x) - 3 >= limit || ends >= limit || u - F.u_mm >= limit) return Infinity;
+    const h = (w - mid) / mid, hang = h < -1 ? -1 : h > 1 ? 1 : h, s = 2 * F.hangs_mm * hang / mid; // s: how steep its margin is
+    const over = (u - F.u_mm + F.hangs_mm * (1 - hang * hang)) / Math.sqrt(1 + s * s);
+    const d = this._ridge(x, over, F.half_width_mm, 0.12), l = over > 0 ? Math.sqrt(x * x + over * over) || 1 : Math.abs(x) || 1;
+    for (let i = 0; i < 3; i++) g[i] = (E.x[i] * x + (over > 0 ? E.e[i] * over : 0)) / l;
+    return Math.max(d, ends);
   }
 
-  /** The epiglottis: a cupped leaf, narrow at its stalk, rounded at its free edge. */
+  /**
+   * The epiglottis: a leaf of even thickness, narrow at its stalk, with a broad round free edge. It is bent like a horseshoe,
+   * the sides reaching back towards the aryepiglottic folds, and its tip curls forward over the tongue. The distance is
+   * to the nearest point of its middle sheet, so every edge is round.
+   */
   _epiglottis(u, x, w, g, limit = Infinity) {
-    const E = this.epi;
-    if (u - E.len >= limit || -8 - u >= limit || Math.abs(x) - E.halfWidth >= limit) return Infinity;
-    const k = E.cup; // mid-surface w0 = -k x^2: the sides curl back over the larynx
-    const w0 = -k * x * x, dw = w - w0;
-    const ht = E.halfThick + 0.7 * (1 - smoothstep(0, 20, u));
-    const hwid = 4 + (E.halfWidth - 4) * smoothstep(0, 10, u);
-    const xr = x / E.halfWidth, utop = E.len - 3 * xr * xr;
-    const d1 = Math.abs(dw) - ht, d2 = Math.abs(x) - hwid, d3 = u - utop, d4 = -8 - u;
-    let d = d1, c = 1;
-    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
-    if (d >= limit) return Infinity;
-    let a0 = 0, a1 = 0, a2 = 0; // along e, x, w
-    if (c === 1) { const s = dw < 0 ? -1 : 1; a1 = s * 2 * k * x; a2 = s; }
-    else if (c === 2) a1 = x < 0 ? -1 : 1;
-    else if (c === 3) { a0 = 1; a1 = 6 * xr / E.halfWidth; }
-    else a0 = -1;
-    for (let i = 0; i < 3; i++) g[i] = E.e[i] * a0 + E.x[i] * a1 + E.w[i] * a2;
-    const l = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1;
-    g[0] /= l; g[1] /= l; g[2] /= l;
-    return d;
+    const E = this.epi, k = E.cup, W = E.halfWidth - E.halfThick, top = E.len - E.halfThick, H = E.round_mm, u0 = top - H;
+    if (u - E.len >= limit || -10 - u >= limit || Math.abs(x) - E.halfWidth >= limit || w - E.lip_mm - 3 >= limit || -k * W * W - 3 - w >= limit) return Infinity;
+    const lipAt = (q) => { const c = q < u0 ? 0 : (q - u0) / H; return E.lip_mm * c * c; };
+    // the nearest point of the sheet: across first (w = lip - k x^2), then held inside the outline
+    const dw = w - lipAt(u < top ? u : top);
+    let xs = x < -W ? -W : x > W ? W : x, us = u < -8 ? -8 : u;
+    for (let i = 0; i < 3; i++) {
+      xs -= (xs - x + 2 * k * xs * (dw + k * xs * xs)) / Math.max(0.35, 1 + 2 * k * dw + 6 * k * k * xs * xs);
+      xs = xs < -W ? -W : xs > W ? W : xs;
+    }
+    if (us > u0) {
+      const a = xs / W, b = (us - u0) / H, n = Math.sqrt(a * a + b * b);
+      if (n > 1) { xs /= n; us = u0 + (us - u0) / n; }
+    } else {
+      const wide = E.stalk_half_mm + (W - E.stalk_half_mm) * smoothstep(-4, 10, us);
+      xs = xs < -wide ? -wide : xs > wide ? wide : xs;
+    }
+    const a0 = u - us, a1 = x - xs, a2 = w - lipAt(us) + k * xs * xs, l = Math.sqrt(a0 * a0 + a1 * a1 + a2 * a2);
+    if (l > 1e-6) for (let i = 0; i < 3; i++) g[i] = (E.e[i] * a0 + E.x[i] * a1 + E.w[i] * a2) / l;
+    else for (let i = 0; i < 3; i++) g[i] = E.w[i];
+    return l - E.halfThick - 0.8 * (1 - smoothstep(-2, 12, us));
   }
 
-  /** Aryepiglottic folds: thin walls either side of the laryngeal inlet, their free edge sloping down and back. */
+  /**
+   * Aryepiglottic folds: from the sides of the epiglottis they sweep back, down and inward to the arytenoids. A round
+   * margin on a wall that thickens and leans out below it, between the way into the larynx and the piriform fossa.
+   */
   _aeFold(a, pp, x, g, limit = Infinity) {
-    const F = this.ae;
-    const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
-    const mid = (F.x_mm[0] + F.x_mm[1]) / 2, half = (F.x_mm[1] - F.x_mm[0]) / 2;
-    const slope = F.margin_slope; // a falls this much per mm of p
-    const marg = F.margin_a_at_p0 - slope * pp;
-    const sn = Math.sqrt(1 + slope * slope);
-    const d1 = Math.abs(ax - mid) - half, d2 = (a - marg) / sn, d3 = Math.max(pp - F.p_mm[1], F.p_mm[0] - pp), d4 = F.a_min_mm - a;
-    let d = d1, c = 1;
-    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
-    if (d >= limit) return Infinity;
-    let ga = 0, gp = 0, gxx = 0;
-    if (c === 1) gxx = sx * (ax - mid < 0 ? -1 : 1);
-    else if (c === 2) { ga = 1 / sn; gp = slope / sn; }
-    else if (c === 3) gp = pp - F.p_mm[1] > F.p_mm[0] - pp ? 1 : -1;
-    else ga = -1;
+    const F = this.ae, sx = x < 0 ? -1 : 1, ax = Math.abs(x);
+    if (F.a_min_mm - a >= limit || ax - F.x_mm[0] - 5 >= limit || F.x_mm[1] - 4 - ax >= limit || pp - F.p_mm[1] - 4 >= limit || F.p_mm[0] - pp >= limit) return Infinity;
+    const q = pp - F.p_mm[1] > 0 ? F.p_mm[1] : pp, front = q < F.crest_p_mm; // it is highest where it leaves the epiglottis
+    const slope = front ? F.front_slope : -F.margin_slope, marg = F.crest_a_mm + slope * (q - F.crest_p_mm);
+    const sn = Math.sqrt(1 + slope * slope), over = (a - marg) / sn, below = over < 0 ? Math.min(-over, 10) : 0;
+    const t = smoothstep(F.crest_p_mm, F.p_mm[1], q), xc = F.x_mm[0] + (F.x_mm[1] - F.x_mm[0]) * t + F.leans * below * t;
+    const end = pp - q, across = (ax - xc) / 1.1, up = over > 0 ? over : 0, l = Math.sqrt(across * across + up * up + end * end) || 1;
+    const d = l - F.half_width_mm - F.widens_mm * t - 0.12 * Math.min(below, 8);
+    const ga = up / l / sn, gp = end / l - slope * ga, gxx = sx * across / l;
     for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
-    return d;
+    return Math.max(d, F.a_min_mm - a, F.p_mm[0] - pp);
+  }
+
+  /** One pair of round mounds on the arytenoids: m.at [a, p, x], m.r. */
+  _mound(a, pp, x, m, g, limit = Infinity) {
+    const da = a - m.at[0], dp = pp - m.at[1], dx = Math.abs(x) - m.at[2], l = Math.sqrt(da * da + dp * dp + dx * dx) || 1;
+    if (l - m.r >= limit) return Infinity;
+    const s = x < 0 ? -1 : 1;
+    for (let i = 0; i < 3; i++) g[i] = (this.A[i] * da + this.Pv[i] * dp + this.L[i] * dx * s) / l;
+    return l - m.r;
   }
 
   /**
@@ -602,21 +650,24 @@ export class UpperAirway {
       const u = ax <= t0 ? 0 : (ax - t0) / span;
       top = F.notch_a_mm + (F.a_max_mm - F.notch_a_mm) * u * u * (3 - 2 * u);
       slope = (F.a_max_mm - F.notch_a_mm) * 6 * u * (1 - u) / span;
+    } else if (ax > F.apex_x_mm) { // and falls away again beside them
+      const o = Math.min(ax, F.half_width_mm + 1) - F.apex_x_mm;
+      top -= F.falls * o * o; slope = -2 * F.falls * o;
     }
     const sn = Math.sqrt(1 + slope * slope), r = F.round_mm || 0;
     // rounded profile in the (p, a) plane: front/back faces and the top
-    const q1 = Math.abs(pp - cp) - hp + r, q2 = (a - top) / sn + r;
-    const g1p = pp < cp ? -1 : 1;                    // gradient of q1 (along p)
+    const side = Math.max(0, ax - F.half_width_mm + hp), across = Math.sqrt((pp - cp) * (pp - cp) + side * side); // (its ends are round)
+    const q1 = across - hp + r, q2 = (a - top) / sn + r;
+    const g1p = across > 0 ? (pp - cp) / across : 1, g1x = across > 0 ? sx * side / across : 0; // gradient of q1 (along p and x)
     const g2a = 1 / sn, g2x = -slope * sx / sn;      // gradient of q2 (along a and x)
     let d, ga = 0, gp = 0, gxx = 0;
     if (q1 > 0 && q2 > 0) {
       const l = Math.sqrt(q1 * q1 + q2 * q2);
-      d = l - r; gp = g1p * q1 / l; ga = g2a * q2 / l; gxx = g2x * q2 / l;
-    } else if (q1 > q2) { d = q1 - r; gp = g1p; }
+      d = l - r; gp = g1p * q1 / l; ga = g2a * q2 / l; gxx = (g2x * q2 + g1x * q1) / l;
+    } else if (q1 > q2) { d = q1 - r; gp = g1p; gxx = g1x; }
     else { d = q2 - r; ga = g2a; gxx = g2x; }
-    const d3 = F.a_min_mm - a, d4 = ax - F.half_width_mm;
+    const d3 = F.a_min_mm - a;
     if (d3 > d) { d = d3; ga = -1; gp = 0; gxx = 0; }
-    if (d4 > d) { d = d4; ga = 0; gp = 0; gxx = sx; }
     for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
     return d;
   }

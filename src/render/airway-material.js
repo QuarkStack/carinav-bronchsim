@@ -507,6 +507,7 @@ Wall upperWall(float mmPerPx, float epiT) {
   float blot = smoothstep(0.48, 0.78, patches.r), pale = smoothstep(0.5, 0.82, patches.g);
 #if DETAIL > 1
   float caps = capillaries(vWorld, mmPerPx, smoothstep(0.45, 0.72, patches.b));
+  if (epiT > 0.3) caps = max(caps, epiT * 0.7 * capillaries(vWorld * 2.1 + 47.0, 2.1 * mmPerPx, 0.35 + 0.65 * smoothstep(0.3, 0.6, patches.r)));
 #else
   float caps = 0.0;
 #endif
@@ -523,14 +524,25 @@ Wall upperWall(float mmPerPx, float epiT) {
 #else
   w.height = 0.0;
 #endif
+  float aUp = dot(vWorld - uGlottis, uLarynxUp), inlet = smoothstep(8.0, 16.0, aUp) * (1.0 - smoothstep(26.0, 44.0, aUp));
+  // the epiglottis is smooth: thin mucosa drawn tight over cartilage, under an even wet film. The folds and mounds round
+  // the inlet are half-way there
+  float tight = max(epiT, 0.6 * inlet);
+  w.height *= 1.0 - 0.85 * tight; w.wet = mix(w.wet, 0.85, 0.7 * epiT);
+#if DETAIL > 0
+  if (tight > 0.01) { w.coat = 0.55 * tight; w.tilt = 0.22 * swells(0.0, 1.0, w.bend); w.bend *= 0.3; }
+#endif
   // creamier in the larynx, pinker above it in the pharynx and mouth (height above the glottis, mm)
-  float aUp = dot(vWorld - uGlottis, uLarynxUp);
-  vec3 c = mix(vec3(0.78, 0.50, 0.34), vec3(0.80, 0.43, 0.35), smoothstep(26.0, 44.0, aUp));
-  c = mix(c, vec3(0.72, 0.29, 0.23), 0.55 * blot);
-  c = mix(c, vec3(0.86, 0.68, 0.48), 0.45 * pale);
+  vec3 c = mix(vec3(0.80, 0.42, 0.255), vec3(0.82, 0.355, 0.265), smoothstep(26.0, 44.0, aUp));
+  c = mix(c, vec3(0.82, 0.35, 0.235), 0.7 * inlet); // salmon round the inlet
+  c = mix(c, vec3(0.72, 0.235, 0.17), 0.55 * blot);
+  c = mix(c, vec3(0.87, 0.60, 0.39), 0.4 * pale);
   c *= 0.93 + 0.14 * tint(vWorld * 0.9 + 31.0).r;
-  c = mix(c, vec3(0.55, 0.10, 0.09), 0.55 * caps * (1.0 - 0.3 * epiT));
-  w.albedo = mix(c, vec3(0.88, 0.71, 0.52), 0.55 * epiT);
+  // the epiglottis: salmon pink, with the yellow of the cartilage showing through in patches, and fine vessels over it
+  vec3 leaf = mix(vec3(0.83, 0.32, 0.215), vec3(0.87, 0.44, 0.24), smoothstep(0.42, 0.75, 0.6 * patches.g + 0.4 * tint(vWorld * 0.45 + 5.0).g));
+  leaf = mix(leaf, vec3(0.74, 0.27, 0.21), 0.35 * blot);
+  c = mix(c, leaf * (0.96 + 0.08 * patches.a), epiT);
+  w.albedo = mix(c, vec3(0.55, 0.10, 0.09), (0.45 - 0.2 * inlet * (1.0 - epiT)) * caps);
   return w;
 }
 

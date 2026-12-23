@@ -1,4 +1,4 @@
-# The patient: breathing, cough and lignocaine (0.15.0)
+# The patient: breathing, cough and lignocaine (0.16.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -27,19 +27,29 @@ coughs.
 | Vocal cords, and just below them | Most readily: often at the first firm touch |
 | Carina | Within a second or two, at once when pressed hard |
 | The rest of the larynx | After a few touches, or a long one |
+| Above the cords: the arytenoids and the folds that join them to the epiglottis | As the rest of the larynx |
+| Piriform fossae | A firm or long touch |
+| Epiglottis | Little |
 | Trachea, main bronchi | Only a hard, long or sliding touch |
 | Lobar bronchi and segments | Seldom |
 
+The parts above the cords share the larynx's nerve (the internal branch of the superior laryngeal nerve,
+[review](https://www.mdpi.com/2075-4418/15/13/1711)); how much less each answers is an estimate. The base of the tongue, the valleculae and the
+throat are felt by the glossopharyngeal nerve, whose reflex is a gag, not a cough ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC2900072/)):
+that is not simulated.
+
 Pressing harder, staying longer and sliding along the wall add to it. So does saline (each mL in the larynx, the trachea or at the
-carina, a third as much further down), and a squirt of lignocaine itself. The start screen's Cough reflex sets how brisk the
+carina, a third as much further down, half as much in the throat, from where it runs onto the larynx), and a squirt of lignocaine itself, which stings. In the mouth neither does anything. The start screen's Cough reflex sets how brisk the
 patient is: usual, brisk or off.
 
-A bout is one to three coughs, then a rest of 2 to 4 seconds in which little sets it off. In each cough:
+Coughs come in fits: now and then one alone, mostly three to five, six at the most, 0.45 to 1.5 s apart at uneven intervals. Then a rest of 2 to 4
+seconds in which little sets it off. In each cough:
 
 - a quick breath in, the cords shut and the false cords squeeze together over them, for about 0.2 s; then the burst;
 - in the trachea and main bronchi the back wall bulges forward and the picture is lost for about a third of a second, in
-  streaks and flashes, and comes back dark. Above the cords the picture blurs and shakes;
-- the air carries fluid back up the airway, and drops land on the lens.
+  streaks and flashes, and comes back dark. Each next cough of a fit takes about a quarter less of the view. Above the cords it blurs;
+- every cough shakes the picture;
+- the air carries fluid back up the airway, and up to 14 drops land on the lens, from the last cough of a fit as from the first.
 
 The scope itself is not moved by a cough, and the bulging wall is drawn only. In practice mode a line says what set off a cough, once for
 each cause and place in a run. The panel counts the coughs, and the results say what set them off.

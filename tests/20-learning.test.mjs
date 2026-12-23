@@ -47,6 +47,6 @@ test('every part of the upper airway has points: what to look for, and when to r
     assert.ok(UPPER_REGIONS[id] || UPPER_REGIONS[`${id}-L`], id);
     for (const ref of e.refs) assert.ok(lp.refs[ref], `${id}: ${ref}`);
   }
-  for (const id of ['oral', 'oropharynx', 'hypopharynx', 'vallecula', 'piriform', 'oesophagus', 'larynx', 'subglottis']) assert.ok(lp.upper[id].points.some((t) => /ENT/.test(t)), id);
+  for (const id of ['outside', 'oropharynx', 'hypopharynx', 'vallecula', 'piriform', 'oesophagus', 'larynx', 'subglottis']) assert.ok(lp.upper[id].points.some((t) => /ENT/.test(t)), id);
   for (const none of [null, undefined, 'RUL']) assert.equal(upperLearning(lp, none), null);
 });

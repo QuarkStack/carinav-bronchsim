@@ -154,7 +154,7 @@ no secretions in the throat.
 The upper airway has its own look (0.9.1), tuned by eye against published laryngoscopy and bronchoscopy photos
 (nothing taken from them; every texture is computed in the shader): cream-pink mucosa, pinker in the pharynx and
 creamier in the larynx, with blotchy redness and fine branching capillaries, ivory cords with a smooth, pearly
-highlight, a pale epiglottis, and a wet film whose beads and ripples break the light into small sharp glints, with
+highlight, a smooth salmon pink epiglottis with yellow patches and fine vessels, and a wet film whose beads and ripples break the light into small sharp glints, with
 a soft glare round blown highlights.
 
 The trachea and bronchi have theirs since 0.9.2, tuned the same way (by eye, with the colours matched at each
@@ -188,8 +188,8 @@ part of the segment supplied) and repeats the segment's line. The text is our ow
 `data/learning-points.json`, with its sources listed there and in NOTICE.md. It gives names away, so name as you
 go asks for it to be hidden, like the labels.
 
-From the mouth to just below the cords (0.15.0) the lines are written for a general or respiratory physician: how to find the way, what to
-look for, and when to refer to ENT or call for help. They follow the Australian care pathway for head and neck cancer and state
+From the mouth to just below the cords (rewritten in 0.16.0) the lines are written for a general or respiratory physician: how to steer through, where
+and how to give lignocaine, what to look for, and when to refer to ENT or call for help. They follow the Australian care pathway for head and neck cancer and state
 referral criteria where there are any. They are for teaching and do not replace local policy.
 
 ## The window

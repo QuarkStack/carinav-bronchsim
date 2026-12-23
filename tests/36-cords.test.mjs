@@ -38,6 +38,8 @@ test('the cords as drawn lie on the wall the scope feels, wherever they stand, a
   const V = (i) => m.position.slice(3 * i, 3 * i + 3), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   let wrong = 0;
   for (let t = 0; t < m.index.length; t += 3) {
+    const F = Math.abs(m.aAround[4 * m.index[t] + 3]) > 1.5 ? falseCords : cords; // (the root, folded in deep in the wall, is never seen)
+    if ([0, 1, 2].some((k) => Math.abs(upper.local(V(m.index[t + k]))[2]) > F.lateral - 1e-3)) continue;
     const [A, B, C] = [0, 1, 2].map((k) => V(m.index[t + k])), i = m.index[t], side = Math.sign(m.aAround[4 * i + 3]);
     const n = cross(B.map((x, k) => x - A[k]), C.map((x, k) => x - A[k])), out = upper.L.map((l, k) => l * side * m.normal[3 * i] + upper.A[k] * m.normal[3 * i + 1]);
     if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] <= 0) wrong++;

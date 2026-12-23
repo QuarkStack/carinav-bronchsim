@@ -145,7 +145,7 @@ function patientRows(p) {
   return [
     [`Lignocaine down the scope (limit ${mgPerKg} mg/kg of lean body weight, everything counted: about ${50 * Math.round((mgPerKg * leanKg) / 50)} mg in this 70 kg patient)`,
       p.doses ? `${p.lignocaineMg} mg in ${times(p.doses, 'dose')}: ${(p.lignocaineMg / leanKg).toFixed(1)} mg/kg` : 'None'],
-    ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'bout')}, set off by: ${by.join(', ')}` : 'None'],
+    ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'fit')}, set off by: ${by.join(', ')}` : 'None'],
   ];
 }
 

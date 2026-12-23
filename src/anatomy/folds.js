@@ -97,7 +97,8 @@ export function foldMesh(upper, wide = 10, step = 0.4) {
       for (let i = 0; i <= rows; i++) {
         const p = from + ((F.back + 0.5 - from) * i) / rows, e = F.half[side > 0 ? 0 : 1] * F.shape(p);
         for (const [u, h, nu, na] of S) {
-          const at = upper.W(F.height + h, p, side * Math.min(e + u, F.lateral)), off = upper.phi(at, g);
+          const past = Math.min(1, 2 * Math.max(0, e + u - F.lateral)); // past its limit the root folds in, deep in the wall
+          const at = upper.W(F.height + h * (1 - past), p, side * Math.min(e + u, F.lateral)), off = upper.phi(at, g);
           v.position.push(...at); v.normal.push(nu, na, 0); v.aAround.push(p, u, h, side * (kind + 1)); v.aWall.push(-g[0], -g[1], -g[2], -off);
           if (i === 0) continue;
           const b = v.position.length / 3 - 1, j = (b - base) % S.length;
@@ -145,7 +146,8 @@ void placeFold(vec4 on, vec2 facing, inout vec4 wall, out vec3 at, out vec3 norm
   float share = t <= 1.0 - ${BEND} ? t : t >= 1.0 + ${BEND} ? 1.0 : 1.0 - s * s / ${(4 * BEND).toFixed(2)};
   float bends = stands * (t <= 1.0 - ${BEND} ? 1.0 : t >= 1.0 + ${BEND} ? 0.0 : s / ${(2 * BEND).toFixed(2)}) / F.y, c = inversesqrt(1.0 + bends * bends);
   vec3 left = cross(uLarynxBack, uLarynxUp);
-  at = uGlottis + uLarynxUp * (F.z + on.z) + uLarynxBack * on.x + left * side * min(stands * share + on.y / c, F.w);
+  float out_ = stands * share + on.y / c;
+  at = uGlottis + uLarynxUp * (F.z + on.z * (1.0 - min(1.0, 2.0 * max(0.0, out_ - F.w)))) + uLarynxBack * on.x + left * side * min(out_, F.w);
   wall.w += max(0.0, ((upper ? uCordRest.y : uCordRest.x) - stands) * share); // as it leaves the wall
   float lean = clamp(1.0 - wall.w / ${FILLET.toFixed(1)}, 0.0, 1.0);
   normal = normalize(normalize(facing.x * c * (left * side - uLarynxBack * bends) + facing.y * uLarynxUp) + lean * lean * wall.xyz);

@@ -217,7 +217,7 @@ function meshOf(sdf, opts) {
   const nv = pos.length / 3;
   const position = new Float32Array(pos);
   const normal = new Float32Array(nv * 3);
-  // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, 3 epiglottis (and 5 the cords, folds.js)
+  // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, up to 3 the epiglottis (and 5 the cords, folds.js)
   // (mouth start only)
   const aTis = new Float32Array(nv);
   const upper = sdf.upper || null;
@@ -239,11 +239,11 @@ function meshOf(sdf, opts) {
     // as two walls whose shading flips from one triangle to the next
     setNormal(v, 0.05 + 0.4 * (1 - smoothstep(0.1, 1.0, edge[v])));
     if (upper && upper.inBounds(p)) {
-      const pu = upper.phi(p, null), piece = upper.lastPiece;
+      const pu = upper.phi(p, null), piece = upper.lastPiece, leaf = upper.lastLeaf;
       if (pu < sdf._phiTree(p) + 0.5) {
         // under the cricoid the larynx tube and the trachea share a wall: fade into the trachea's look there
         const w = piece === 'larynx' ? upper.styleWeight(p) : 1;
-        aTis[v] = w < 1 ? w : piece === 'epiglottis' ? 3 : 1;
+        aTis[v] = w < 1 ? w : 1 + 2 * leaf;
         if (w >= 1) owner[v] = -1;
       }
     }

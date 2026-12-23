@@ -1223,7 +1223,7 @@ function lensNotes(d) {
 }
 
 const COUGHED_AT = {
-  cords: 'the vocal cords', subglottis: 'the wall just below the cords', larynx: 'the larynx', carina: 'the carina', trachea: 'the wall of the trachea',
+  cords: 'the vocal cords', subglottis: 'the wall just below the cords', larynx: 'the larynx', inlet: 'the folds round the larynx', piriform: 'a piriform fossa', epiglottis: 'the epiglottis', carina: 'the carina', trachea: 'the wall of the trachea',
   main: 'the wall of a main bronchus', lobar: 'the wall of a lobar bronchus', segment: 'the wall of a segment',
 };
 /** In practice, what set off a cough, each cause and place once a run. Training keeps them for the results. */

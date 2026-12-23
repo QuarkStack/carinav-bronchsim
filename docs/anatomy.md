@@ -4,9 +4,9 @@ The upper airway (mouth start only) is a separate, low-detail model built from p
 (`data/anatomy/upper-airway.v0.1.json`, sources in NOTICE.md): 120 mm from the incisors to the cords (PubMed
 18713918), oral and pharyngeal widths from awake MRI and CT (Kuna 2008, Daniel 2007), epiglottis and piriform fossa
 sizes (Ozeren Keskek 2024, Vadgaonkar 2024), the vocal folds and subglottis (El-Anwar 2025, Alqaryan 2024) and the
-glottic gap during quiet breathing (Brancatisano 1983). It is drawn from analytic shapes (smooth tubes, an epiglottis
-plate, two pairs of folds for the cords, which move: see [patient.md](patient.md)), not from a scan or a mesh, and joins the trachea below the cricoid. Values no source gives
-(the bend over the tongue, the valleculae, the interarytenoid notch, the false cords) are marked as estimates in the file. Without the
+glottic gap during quiet breathing (Brancatisano 1983). It is drawn from analytic shapes (smooth tubes, a bent leaf with a round edge for the
+epiglottis, folds that sweep from its sides back to the arytenoids, two pairs of folds for the cords, which move: see [patient.md](patient.md)), not from a scan or a mesh, and joins the trachea below the cricoid. Values no source gives
+(the bend over the tongue, the valleculae, the curl of the epiglottis, the folds, the arytenoids, the interarytenoid notch, the false cords) are marked as estimates in the file. Without the
 mouth start the airway begins at the top of the trachea as before.
 
 The airway comes from a sourced table, `data/anatomy/airway-tree.v0.3.json`: trachea to the first subsegmental

@@ -48,7 +48,7 @@ test('one cough: a fifth of a second, the cords shut, then the burst; the view g
   while (!P.cough && t < 20) { P.update(DT, { rod, lens, care }); t += DT; }
   assert.deepEqual(P.take(), [{ type: 'cough', by: 'touch', where: 'carina' }]); assert.deepEqual(P.take(), []);
   const bout = P.cough.more + 1, still = tipAt(p, 0); let s = 0;
-  while (P.cough && s < 5) {
+  while (P.cough && s < 12) {
     P.update(DT, { rod: still, lens, care }); s += DT;
     if (!marks.shut && upper.folds.cords.half[0] < 0) marks.shut = s;
     if (!marks.burst && P.look.blast > 0.3) marks.burst = s;
@@ -56,13 +56,45 @@ test('one cough: a fifth of a second, the cords shut, then the burst; the view g
     dim = Math.min(dim, P.look.dim); bulge = Math.max(bulge, P.look.bulge);
   }
   assert.ok(marks.shut > 0.2 && marks.shut < 0.35, `shut after ${marks.shut} s`); assert.ok(marks.burst > 0.38 && marks.burst < 0.5, `burst after ${marks.burst} s`);
-  assert.equal(P.count.coughs, bout); assert.equal(P.count.bouts, 1); assert.ok(bout >= 1 && bout <= 3);
-  assert.ok(lostS / bout > 0.2 && lostS / bout < 0.45, `the view is lost for ${lostS / bout} s in each`);
+  assert.equal(P.count.coughs, bout); assert.equal(P.count.bouts, 1); assert.ok(bout >= 1 && bout <= PATIENT.fit.value[1]);
+  assert.ok(lostS > 0.2 && lostS < 0.9, `the view is lost for ${lostS} s: in the first cough or two of the fit`);
   assert.ok(dim < 0.6 && bulge > 0.5); assert.ok(blown.length > 10 && blown.includes(true), 'fluid is blown up, and drops land on the lens');
   assert.ok(P.rest >= 2 && P.rest <= 4);
   for (let k = 0; k < 120; k++) P.update(DT, { rod: still, lens, care });
   assert.deepEqual([P.look.lost, P.look.dim, P.look.bulge], [0, 1, 0]); assert.deepEqual(P.look.jolt, [0, 0, 0], 'and it all comes back to rest');
   upper.folds.cords.half = [3, 3];
+});
+
+test('coughs come in fits of a few seconds, at uneven intervals; each shakes the picture and leaves drops, and takes less of the view', () => {
+  const p = SPOTS.trachea, lens = { pos: p }, still = tipAt(p, 0), sizes = [], gaps = [], spans = [];
+  for (let seed = 1; seed <= 60; seed++) {
+    const drops = [], lost = [], shook = []; let s = 0, n = 0;
+    const P = new Patient({ sdf, seed: seed * 7919, coughs: 'usual' }), care = { ...none, coughedOn: (k) => drops.push([s, k]) };
+    P.level = 1.6; P._last = { by: 'touch', where: 'trachea' };
+    do {
+      P.update(DT, { rod: still, lens, care }); s += DT;
+      if (P.count.coughs > n) { n = P.count.coughs; lost.push(0); shook.push(0); }
+      if (n) { lost[n - 1] = Math.max(lost[n - 1], P.look.lost); shook[n - 1] = Math.max(shook[n - 1], Math.hypot(...P.look.jolt)); }
+    } while (P.cough);
+    sizes.push(n); assert.equal(drops.length, n, 'drops from every one'); assert.ok(Math.min(...drops.map((d) => d[1])) > 0.45);
+    for (let k = 1; k < n; k++) { gaps.push(drops[k][0] - drops[k - 1][0]); assert.ok(lost[k] < lost[k - 1] + 0.02, `${lost}`); }
+    assert.ok(Math.min(...shook) > 0.03, `${shook}`); if (n > 1) spans.push(drops[n - 1][0] - drops[0][0]);
+  }
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(mean(sizes) > 2.5 && mean(sizes) < 5 && Math.max(...sizes) <= 6 && sizes.includes(1), `${sizes}`);
+  assert.ok(Math.min(...gaps) < 0.6 && Math.max(...gaps) > 1.1, 'uneven'); assert.ok(mean(spans) > 1.5 && mean(spans) < 4.5, `${mean(spans)} s`);
+});
+
+test('above the cords the folds round the larynx answer too, the piriform fossae less, the epiglottis little, the tongue not at all', () => {
+  const P = new Patient({ sdf, seed: 1 }), E = upper.epi, tip = E.tip.map((x, i) => x + 2 * E.e[i]);
+  const at = (p) => { const w = P.whereIs(p, 2.4); return w && w.part; };
+  assert.equal(at(upper.W(22, 6, 8.2)), 'inlet'); assert.equal(at(upper.W(19, 13, 6.8)), 'inlet'); assert.equal(at(upper.W(12, 10, 17)), 'piriform'); assert.equal(at(tip), 'epiglottis');
+  assert.equal(at(upper.W(46, -2, 0)), null); assert.equal(at(upper.W(50, 12, 0)), null);
+  const F = PATIENT.feels.value; assert.ok(F.cords[0] > F.inlet[0] && F.inlet[0] > F.piriform[0] && F.piriform[0] > F.epiglottis[0]);
+  const Q = new Patient({ sdf, seed: 2, coughs: 'usual' }), lens = { pos: upper.W(35, 10, 0) }, rod = tipAt(lens.pos, 0);
+  Q.update(DT, { rod, lens, care: { ...none, gaveMl: 10 } }); assert.equal(Q.count.by.saline, 1, 'saline run down onto the larynx from above');
+  const M = new Patient({ sdf, seed: 2, coughs: 'brisk' }), mouth = { pos: upper.route[2] };
+  M.update(DT, { rod: tipAt(mouth.pos, 0), lens: mouth, care: { ...none, gaveMl: 10, dosed: true } }); assert.equal(M.level, 0, 'nothing from the mouth');
 });
 
 test('a dose stings, then numbs the part it lands in, and the parts next to it less', () => {
