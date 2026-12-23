@@ -12,6 +12,7 @@
 
 import { ScopeRod } from '../scope/rod.js';
 import { LensCare } from '../scope/lens-care.js';
+import { SECRETIONS } from '../scope/secretions.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
 import { ReplayRecorder, readReplay, replayFrames, quantFrame } from '../debug/replay.js';
 import { Autopilot } from './autopilot.js';
@@ -21,7 +22,7 @@ import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.12.2-m4';
+export const SIM_VERSION = '0.13.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -88,6 +89,7 @@ export class ReachDrill {
    * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
+   * @param o.secretions     'none' (default), 'thin' or 'thick': what lies in the airways at the start (secretions.js)
    * @param o.start          'trachea' (default) or 'mouth': start at the bite block (needs o.sdf.upper); checklist
    *                         steps 1 to 3 are then scored too (upper-steps.js). Not with lostStart.
    */
@@ -105,6 +107,7 @@ export class ReachDrill {
     if (this.overrides.physics) this.overrides.physics = { ...this.overrides.physics };
     if (this.overrides.fluid) this.overrides.fluid = { ...this.overrides.fluid };
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
+    this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -144,6 +147,7 @@ export class ReachDrill {
       // a private airway file: which one (fingerprint), never its contents
       ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
+      ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
     };
     this.lost = null;
     if (o.lostStart && this.start !== 'mouth' && this.airway.byId[o.lostStart]) {
@@ -160,7 +164,7 @@ export class ReachDrill {
     // the channel and the lens: saline, suction and what they clear (lens-care.js; nothing here depends on it)
     this.care = new LensCare({
       sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
-      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid,
+      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid, secretions: this.secretions,
     });
   }
 
@@ -386,8 +390,8 @@ export class ReachDrill {
    * with and each change with its tick, so a replay changes them at the same moments.
    */
   tuneFluid(o) {
-    this.care.tune(o);
-    if (this.started) (this.recorder.header.fluidChanges ||= []).push([this.ticks, { ...o }]);
+    this.care.tune(o, this.lens);
+    if (this.started || o.put) (this.recorder.header.fluidChanges ||= []).push([this.ticks, { ...o }]);
     else this.overrides.fluid = { ...(this.overrides.fluid || {}), ...o };
   }
 
@@ -470,7 +474,7 @@ export function rerunReplay(buf, ctx) {
     airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, presetId: h.preset, overrides: h.overrides,
     approach: h.approach, variants: h.variants, seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
     drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-    start: h.start, fluidChanges: h.fluidChanges,
+    start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges,
   });
   for (const f of replayFrames(rp)) drill.tick(f);
   drill.finish();

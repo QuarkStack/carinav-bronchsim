@@ -15,6 +15,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
 import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
+import { Mucus } from './mucus.js';
 import { smoothstep } from '../math.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
@@ -45,7 +46,7 @@ uniform vec2 uCrease;  // the airway shut over the lens: the line where its wall
 // on the lens
 uniform vec4 uDrops[12];
 uniform int uDropN;
-uniform vec3 uMucus;   // how much, on which side
+uniform vec4 uMucus;   // how much, on which side, and whether the lens is in it
 uniform vec4 uBlood;   // how much, on which side, how much of it has set
 uniform float uFog;
 // saline
@@ -100,7 +101,7 @@ void main() {
   }
   if (uSwirl.x > 0.01) bend += 0.09 * uSwirl.x * (vec2(n2(q * 2.7 + uSwirl.w * 1.9), n2(q * 2.7 + uSwirl.w * 1.9 + 60.0)) - 0.5);
   vec3 c = at(q);
-  float mucus = uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0;
+  float mucus = max(uMucus.w, uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0);
   float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
   // cloudy water: thickest over the depth of the view, clearing from the rim inward, in slow clouds
   float murk = 0.0;
@@ -183,6 +184,10 @@ void main() {
   if (mucus > 0.0) {
     float streak = n2(vec2(dot(q, uMucus.yz) * 1.5, dot(q, vec2(-uMucus.z, uMucus.y)) * 7.0) + 5.0);
     c = mix(c, c * 0.55 + vec3(0.80, 0.72, 0.58) * (0.38 + 0.24 * streak), 0.78 * mucus);
+    if (uMucus.w > 0.01) { // in it: nothing but its own pale, uneven glow
+      float cloud = 0.55 * n2(q * 1.9 + 11.0) + 0.45 * n2(q * 5.0 + vec2(3.0, 0.3 * uTime));
+      c = mix(c, vec3(0.74, 0.67, 0.53) * (0.50 + 0.55 * cloud) * (1.0 - 0.35 * rho * rho), 0.92 * uMucus.w);
+    }
   }
   if (uFog > 0.0) c = mix(c, c * 0.6 + vec3(0.42, 0.36, 0.34), 0.85 * uFog * (0.85 + 0.3 * n2(q * 2.0 + 40.0)));
   // under water the reds deepen; the jet turns everything one flat warm tone, then leaves it cloudy
@@ -258,7 +263,7 @@ export class EndoscopeView {
         uRed: { value: 0 }, uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
         uNear: { value: new THREE.Vector3(0.35, 0.1, 0) }, uBulge: { value: new THREE.Vector3(1, 0, 0) }, uCrease: { value: new THREE.Vector2(0, 1) },
         uDrops: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
-        uMucus: { value: new THREE.Vector3(0, 1, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
+        uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
         uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 },
       },
@@ -275,7 +280,8 @@ export class EndoscopeView {
     this.water = new WaterSurface(this.material); // the fluid lying in the airways
     this.ran = null; // the run's own time (s) as far as the fluid has been drawn
     this.froth = new BubbleView(this.material);
-    this.scene.add(this.water.mesh, this.froth.mesh);
+    this.mucus = this.water.mucus;                // and the thick mucus
+    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh);
   }
 
   /**
@@ -355,7 +361,7 @@ export class EndoscopeView {
     this.renderScale = sharp;
     this.samples = edges;
     this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
-    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material);
+    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); for (const m of this.mucus.materials) this._define('DETAIL', detail, m);
   }
 
   setWireframe(on) { this.material.wireframe = !!on; }
@@ -390,7 +396,7 @@ export class EndoscopeView {
     const n = film ? Math.min(fx.drops.length, u.uDrops.value.length) : 0;
     for (let i = 0; i < n; i++) u.uDrops.value[i].set(fx.drops[i].x, fx.drops[i].y, fx.drops[i].r, fx.drops[i].a);
     u.uDropN.value = n;
-    u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1]);
+    u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1], film ? care.inGel : 0);
     u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
     this.care = care;

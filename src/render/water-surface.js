@@ -18,6 +18,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
 import { WAVES, TURN, waveAt } from './waves.js';
+import { Mucus } from './mucus.js';
 import { clamp, smoothstep } from '../math.js';
 
 const ACROSS = 7;     // points across the sheet
@@ -29,7 +30,7 @@ const LAG = 0.05;     // s, the drawing behind the model
 const DRIES = 25;     // s, how long a wall stays wetter after fluid has run over it
 const NARROW = 2;     // mm: in an airway this wide (radius) or less a pool ends in a face, not a sheet
 const SEEN = 60;      // mm: the light does not reach much further
-const TEXELS = 3;     // for each slice, in the wall's texture
+const TEXELS = 4;     // for each slice, in the wall's texture
 const PLACES = 5;     // and in the surface's own
 const SPARE = 0.8;    // mm: a surface goes this far into the wall, which hides its edge
 
@@ -194,6 +195,7 @@ export class WaterSurface {
   /** wall: the airway material, whose light and noise it shares, and whose shader draws what runs down the wall. */
   constructor(wall) {
     const u = (this.wall = wall.uniforms);
+    this.mucus = new Mucus(wall); // what sticks: this file brings it after the model with the rest
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
       uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uPlaces: { value: null } },
@@ -217,13 +219,15 @@ export class WaterSurface {
   update(fluid, dt, eye = null, fwd = null, care = null) {
     const w = this.wall;
     if (this._of !== fluid) this._begin(fluid);
-    if (!fluid.wet && !this.damp) { this.mesh.visible = false; w.uWet.value = 0; return; }
+    if (!fluid.wet && !this.damp) { this.mesh.visible = false; w.uWet.value = 0; w.uGel.value = 0; this.mucus.mesh.visible = false; return; }
     this._follow(fluid, dt || 0);
     this._pace(fluid, dt || 0, eye);
     w.uTime.value = (w.uTime.value + this.pace * (dt || 0)) % LOOPS;
     w.uWave.value = (w.uWave.value + TURNS * this.pace * (dt || 0)) % TURN;
     if (care && care.port) w.uChurn.value.set(...care.port, care.churn); else w.uChurn.value.w = 0;
     w.uWet.value = this.damp ? 1 : 0;
+    w.uGel.value = this.gelled ? 1 : 0;
+    if (this.gelled) this.mucus.update(fluid, this.gel, this.joints, care); else this.mucus.mesh.visible = false;
     this.nv = 0; this.ni = 0; this._eye = eye; this._fwd = fwd;
     const { first, count } = fluid.grid;
     for (let b = 0; b < first.length; b++) if (this._any(first[b], count[b]) && (!eye || within(fluid.grid, b, eye, fwd))) this._branch(fluid, b);
@@ -246,6 +250,10 @@ export class WaterSurface {
     this.trail = new Float64Array(n); // 0..1, how wet the wall was left
     this.pool = new Float64Array(n);  // 0 a film on the wall, 1 a pool with a surface of its own
     this.stir = new Float64Array(n);  // 0..1, how much it has been stirred
+    this.gel = new Float64Array(n);   // mm3 of thick mucus in each slice, as drawn
+    this.coat = new Float64Array(n);  // 0..1, how much of it sticks to the wall round about
+    this.gelled = false;
+    this.tug = 0;
     this.falls = new Float64Array(n); // mm/s, how fast its level changes
     this.wave = new Float64Array(n);  // mm, how high the waves stand on it
     this.high = new Float64Array(n);  // the same, but drawn to one height where airways meet
@@ -277,24 +285,31 @@ export class WaterSurface {
   /** Bring what is drawn after the model, and tell the wall. */
   _follow(F, dt) {
     const { cells } = F.grid, n = cells.length, k = 1 - Math.exp(-dt / LAG), slow = 1 - Math.exp(-dt / 0.4), dry = Math.exp(-dt / DRIES), T = this.wall.uFluid.value.image.data;
-    let damp = false;
+    let damp = false, gelled = false;
     for (let i = 0; i < n; i++) {
       const c = cells[i], v = (this.v[i] += (F.v[i] - this.v[i]) * k);
-      const lv = F._level(i, v);
+      if (F.gelled || this.gelled) {
+        this.gel[i] += (F.gel[i] - this.gel[i]) * k;
+        if (this.gel[i] < 0.05 && F.gel[i] === 0) this.gel[i] = 0;
+        this.coat[i] = Math.max(this.coat[i] * Math.exp(-dt * (0.01 + 0.9 * F.stir[i])), smoothstep(0, 14, this.gel[i]));
+        if (this.coat[i] < 0.01) this.coat[i] = 0; else gelled = true;
+      }
+      const g = this.gel[i], lv = F._level(i, v + g);
       if (dt > 0) this.falls[i] += ((v > 1 ? Math.min(20, Math.abs(lv - this.lv[i]) / dt) : 0) - this.falls[i]) * slow;
-      this.f[i] = v / c.full; this.lv[i] = lv;
+      this.f[i] = (v + g) / c.full; this.lv[i] = lv;
       this.stir[i] += (F.stir[i] - this.stir[i]) * k;
       this.speed[i] += (F.speed[i] - this.speed[i]) * k;
       this.trail[i] = Math.max(this.trail[i] * dry, smoothstep(1, 12, v));
       if (this.trail[i] > 0.02 || v > 0.2) damp = true;
     }
-    this.damp = damp;
+    this.gelled = gelled;
+    this.damp = damp || gelled;
     for (let i = 0; i < n; i++) {
       const c = cells[i];
-      this.pool[i] = this.runs(F, i) || (c.steep && this.f[i] < 0.1) ? 0 : smoothstep(Math.min(0.7, 0.25 * c.r), Math.min(1.8, 0.6 * c.r), this.lv[i] - c.level[0]);
+      this.pool[i] = this.runs(F, i) || (c.steep && this.f[i] < 0.1) ? 0 : smoothstep(Math.min(0.7, 0.25 * c.r), Math.min(1.8, 0.6 * c.r), this.lv[i] - F.floor[i]);
       // the waves: as high as the airway and the depth allow, where it is stirred, runs fast or is falling; next to none under the roof
       const stirred = Math.max(this.stir[i], 0.6 * smoothstep(8, 70, Math.abs(this.speed[i])), 0.75 * smoothstep(0.3, 7, this.falls[i]));
-      this.wave[i] = this.pool[i] * Math.min(HIGH * c.r, SHALLOW * (this.lv[i] - c.level[0])) * (0.08 + 0.92 * stirred) * (1 - smoothstep(0.8, 0.98, this.f[i]));
+      this.wave[i] = this.pool[i] * Math.min(HIGH * c.r, SHALLOW * Math.max(0, this.lv[i] - F.floor[i])) * (0.08 + 0.92 * stirred) * (1 - smoothstep(0.8, 0.98, this.f[i]));
     }
     this._meet(F);
     for (let i = 0; i < n; i++) {
@@ -311,6 +326,7 @@ export class WaterSurface {
       T[o + 4] = 1 - Math.exp(-v / c.h / 2.5); T[o + 5] = this.speed[i]; T[o + 6] = this.trail[i]; T[o + 7] = this.pool[i];
       T[o + 8] = F.v[i] > 0.01 ? clamp(F.mix[m + 1] / F.v[i], 0, 1) : 0; T[o + 9] = F.v[i] > 0.01 ? clamp(F.mix[m + 2] / F.v[i], 0, 1) : 0; T[o + 10] = this.pool[i] * (!this.faced[i] ? 1 - smoothstep(0.8, 0.97, f) : c.steep ? 0 : 1 - smoothstep(0.3, 0.5, f)); // (a face has an edge of its own)
       T[o + 11] = this.faced[i] ? 0 : this.high[i];
+      T[o + 12] = this.coat[i];
     }
     this.wall.uFluid.value.needsUpdate = true;
   }
@@ -387,10 +403,10 @@ export class WaterSurface {
       E.w1 = 0; E.much1 = 1;
       if (J.before < 0) { E.w0 = 0; E.much0 = 1; }
       if (J.after.length && (this.v[i1] > 1 || J.after.some((j) => this.v[j] > 1))) {
-        const e = lv[i1], floor = cells[i1].level[0], own = this.faced[i1] ? 0 : pool[i1], r2 = cells[i1].r ** 2;
+        const e = lv[i1], floor = F.floor[i1], own = this.faced[i1] ? 0 : pool[i1], r2 = cells[i1].r ** 2;
         let y = own * r2 * e, h = own * r2 * this.wave[i1], sum = own * r2, full = this._full(i1), spill = 0;
         for (const j of J.after) {
-          const K = ends[cells[j].branch], sill = cells[j].level[0], lies = this.faced[j];
+          const K = ends[cells[j].branch], sill = F.floor[j], lies = this.faced[j];
           const on = own * pool[j] * (lies ? 1 - smoothstep(1, 2.5, Math.abs(lv[j] - e)) : smoothstep(0, 0.8, Math.min(e, lv[j]) - Math.max(floor, sill)));
           if (!lies) { const w = on * cells[j].r ** 2; y += w * lv[j]; h += w * this.wave[j]; sum += w; E.w1 = Math.max(E.w1, on); full = Math.min(full, this._full(j)); }
           spill = Math.max(spill, (1 - on) * (1 - smoothstep(-0.5, 0.3, sill - e)));
@@ -433,6 +449,7 @@ export class WaterSurface {
   _faces(F, i) {
     const { cells, links } = F.grid, c = cells[i], f = this.f[i], bottom = c.steep && c.below < 0;
     if (f < 0.5 && !(bottom && f > 0.1)) return;
+    if (this.gel[i] > 0 && this.v[i] < 0.15 * c.full) return; // thick mucus, not fluid: the wall's shader draws it
     for (const l of c.links) {
       const j = links[l].a === i ? links[l].b : links[l].a, d = cells[j];
       if (this.f[j] >= 0.5 || (f >= 0.5 && j === c.below)) continue; // under fluid too, or where this one empties to

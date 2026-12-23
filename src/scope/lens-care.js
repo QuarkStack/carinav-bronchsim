@@ -17,6 +17,7 @@
 import { LensFX } from '../render/lens-fx.js';
 import { AirwayFluid } from './fluid.js';
 import { Bubbles } from './bubbles.js';
+import { SECRETIONS, placeSecretions, clearedOf } from './secretions.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -40,6 +41,12 @@ export const CARE = {
   },
   bleedS: { value: 3, basis: 'estimate', note: 'and this long, blood on the lens' },
   gauzeS: { value: 0.7, basis: 'estimate', note: 'the handle held right back this long wipes the tip with gauze' },
+  blockMl: {
+    value: { standard: 0.5, therapeutic: 1.1, ultrathin: 0.2 }, basis: 'estimate',
+    note: 'thick mucus drawn up without saline blocks the channel after about this much: about a quarter of what a 2.0, 2.8 or 1.2 mm '
+      + 'channel 600 mm long holds. Saline drawn up with it carries it on, and a flush clears it',
+  },
+  rinses: { value: 0.35, basis: 'estimate', note: 'each mL of saline drawn up carries this many mL of thick mucus on up the channel' },
   tries: { value: 3, basis: 'technique', note: 'failed tries before the gauze is suggested (2 to 3)' },
   warmS: { value: 18, basis: 'estimate', note: 'a cold lens fogs in the warm wet mouth and clears as it warms, over about this long' },
 };
@@ -100,6 +107,7 @@ export class LensCare {
    * @param o.seed      the run's seed string
    * @param o.cold      start with a cold lens, which fogs in the warm mouth
    * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
+   * @param o.secretions what lies in the airways at the start: 'none' (default), 'thin' or 'thick' (secretions.js)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
@@ -107,6 +115,7 @@ export class LensCare {
     this.tipR = o.tipR ?? 2.4;
     this.nearMm = Math.max(1.5, o.nearMm ?? 3);
     this.drawMlS = CARE.suctionMlS.value[o.presetId] ?? CARE.suctionMlS.value.standard;
+    this.blockMl = CARE.blockMl.value[o.presetId] ?? CARE.blockMl.value.standard;
     const n = seedNumber(o.seed);
     this.fx = new LensFX(n);
     this._next = mulberry((n ^ 0x9e3779b9) >>> 0);
@@ -124,6 +133,10 @@ export class LensCare {
     this.pool = 0;        // mL round the tip in the mouth and throat, where it soon runs away
     this.flow = 0;        // mL/s of fluid coming up the channel
     this._rate = 0; this._dipped = false; // the same this tick; the channel's mouth is in fluid
+    this.clog = 0;        // 0..1, thick mucus lodged in the channel; blocked: nothing comes up until it is flushed
+    this.blocked = false;
+    this.tug = 0;         // 0..1, thick mucus being drawn into the channel
+    this.inGel = 0;       // 0..1, the lens in thick mucus
     this.under = 0;       // 0..1, the lens under water
     this.pushing = false; // saline going in
     this.jetS = 9;        // since the last push began
@@ -154,14 +167,32 @@ export class LensCare {
     this._outS = 0; this._out = false;
     this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
 
-    this.count = { salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    // secretions from the start of the run (secretions.js), and the airways that held them
+    const some = mulberry((n ^ 0x51ed270b) >>> 0);
+    this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
+    this.places = this.secretions === 'none' ? [] : placeSecretions(this.fluid, this.secretions, some);
+
+    this.count = { blocks: 0, mucusMl: 0, salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
   }
 
-  /** Change fluid numbers now (the debug panel): suctionMlS, and those in FLUID_TUNING. */
-  tune(o) {
+  /** Change fluid numbers now (the debug panel): suctionMlS, and those in FLUID_TUNING; or put mucus ahead of the lens (put). */
+  tune(o, lens = null) {
     if (Number.isFinite(o.suctionMlS)) this.drawMlS = o.suctionMlS;
+    if (o.put && lens) this._put(o.put, lens);
     this.fluid.tune(o);
+  }
+
+  /** Mucus put just ahead of the lens from the debug panel: 'thin' or 'thick'. */
+  _put(kind, L) {
+    for (const mm of [16, 12, 9, 6]) {
+      const i = this.fluid.at(move(L.pos, L.fwd, mm));
+      if (i < 0) continue;
+      const c = this.fluid.grid.cells[i], ml = c.full / 1000;
+      if (kind === 'thick') for (const j of [i - 1, i, i + 1]) { const d = this.fluid.grid.cells[j]; if (d && d.branch === c.branch) this.fluid.stick(j, Math.min(0.3, ml * (j === i ? 0.4 : 0.2))); }
+      else { this.fluid.add(i, Math.min(1, ml) * 0.35, 1); this.fluid.add(i, Math.min(1, ml) * 0.65, 0); }
+      return;
+    }
   }
 
   _rand() { return this._next(); }
@@ -170,7 +201,7 @@ export class LensCare {
   /** How red the view is this far from the wall ahead. */
   redAt(gap) { return 1 - smoothstep(1.0, this.nearMm, gap); }
 
-  /** What has happened since the last call, for the page's notes: 'mark', 'bleed', 'gauze' or 'stubborn'. */
+  /** What has happened since the last call, for the page's notes: 'mark', 'bleed', 'gauze', 'stubborn', 'blocked' or 'unblocked'. */
   take() { const e = this._events; if (e.length) this._events = []; return e; }
   _tell(type) { if (this._events.length < 20) this._events.push(type); }
 
@@ -218,6 +249,11 @@ export class LensCare {
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml;
       this.count.salineMl += ml;
+      // it goes in through the channel, and pushes out what has lodged there
+      if (this.clog > 0) {
+        this.clog = Math.max(0, this.clog - 0.8 * ml);
+        if (this.blocked && this.clog < 0.3) { this.blocked = false; this._tell('unblocked'); }
+      }
       // it lands just ahead of the lens
       const ahead = this.slice < 0 ? -1 : this.fluid.at(move(lens.pos, lens.fwd, 2));
       if (this.slice < 0) this.pool = Math.min(POOL_MAX, this.pool + ml);
@@ -246,7 +282,7 @@ export class LensCare {
     if (cmd === 0 && this.q < 0.01) this.q = 0;
     if (cmd > 0.05) this.count.suctionS += dt;
     const at = this.q > 0.05 && lens && this.pool < 0.35 && Math.max(this.flow, this._rate) < STALL && !this._dipped ? this._sealed(lens) : null;
-    const pull = at ? this.q * at.seal : 0;
+    const pull = at ? this._open() * at.seal : 0;
     const shut = pull > (this._shutting ? 0.15 : 0.4);
     if (shut !== this._shutting) {
       this._shutting = shut;
@@ -274,6 +310,9 @@ export class LensCare {
     this.bulge += (over - this.bulge) * ease(dt, shut ? 0.2 : 0.05);
     if (this.bulge < 0.01 && !shut) this.bulge = 0;
   }
+
+  /** How hard suction pulls at the tip: the control, less what mucus in the channel holds back. */
+  _open() { return this.blocked ? 0 : this.clog > 0 ? this.q * (1 - 0.7 * this.clog * this.clog) : this.q; }
 
   /** How well the wall closes the channel's mouth from here (0..1), and how it would fold. */
   _sealed({ pos: p, fwd: f, up: u }) {
@@ -314,19 +353,22 @@ export class LensCare {
 
   /** The fluid round the tip: running on, drawn off, and the air coming back. */
   _water(dt, lens) {
-    const F = this.fluid, want = this.drawMlS * this.q * (1 - clamp(this.fold, 0, 1)) * dt;
-    let got = 0;
+    const F = this.fluid, want = this.drawMlS * this._open() * (1 - clamp(this.fold, 0, 1)) * dt;
+    let got = 0, inAirway = false;
     F.step(dt);
     const port = lens && this.slice >= 0 ? move(lens.pos, cross(lens.fwd, lens.up), PORT * this.tipR) : null;
-    this._dipped = !!port && F.over(this.slice, port) > 0;
+    const inMucus = port && F.gelled ? F.gelOver(this.slice, port) : -99;
+    this._dipped = !!port && (F.over(this.slice, port) > 0 || inMucus > -0.3 || this.tug > 0.05);
     if (this.pool > 0) {
       got = Math.min(this.pool, want);
       this.pool = Math.max(0, this.pool - got - CARE.drainMlS.value * dt);
     } else if (want > 0 && port && F.wet) {
       const lumen = F.grid.cells[this.slice].r;
+      inAirway = true;
       got = F.suck(this.slice, port, want, smoothstep(0.62, 0.9, this.tipR / lumen), dt);
     }
     this.count.suckedMl += got;
+    this._channel(dt, got, inAirway);
     this._rate = got / dt;
     // bubbles come up a little way ahead, where they are seen
     const ahead = got > 0 && port ? F.at(move(lens.pos, lens.fwd, 5)) : -1;
@@ -341,6 +383,7 @@ export class LensCare {
     const deep = this.pool > 0 ? smoothstep(0.2, 0.9, this.pool) : smoothstep(WETS[0], WETS[1], this.over);
     this.under += (Math.max(this._jet, deep) - this.under) * ease(dt, 0.05);
     if (this.under < 0.01 && deep === 0) this.under = 0;
+    if (this.fluid.wet) this._smears(dt, lens);
     if (this.under > 0.6) { this._deep += dt; if (!this._washed) this._dip = true; }
     if (this.q > 0.2 && this.under > 0) this._sucked += dt;
     // touching the surface leaves drops
@@ -368,6 +411,41 @@ export class LensCare {
     if (this._air > 0) this._arcs(dt, lens);
     else { this.arc.k = 0; this.milk *= Math.exp(-dt / 0.03); }
     this.shine = Math.max(0, this.shine - dt / 40);
+  }
+
+  /** Mucus going up the channel: it lodges there, and saline drawn up with it carries it on. */
+  _channel(dt, got, fromAirway) {
+    const F = this.fluid, thick = fromAirway && got > 0 ? F.thick / 1000 : 0, mucus = fromAirway && got > 0 ? F.taken[1] / 1000 : 0;
+    this.count.mucusMl += mucus;
+    this.tug += (Math.min(1, thick / (0.02 * this.drawMlS * dt)) - this.tug) * ease(dt, thick > 0 ? 0.08 : 0.2);
+    if (this.tug < 0.01) this.tug = 0;
+    if (thick > 0 || this.clog > 0) {
+      const water = Math.max(0, got - mucus);
+      this.clog = Math.max(0, this.clog + (thick - CARE.rinses.value * water) / this.blockMl);
+      if (this.clog >= 1 && !this.blocked) { this.clog = 1; this.blocked = true; this.count.blocks++; this._tell('blocked'); }
+    }
+  }
+
+  /** The lens in thick mucus, or coming up out of fluid that holds some: it is smeared, and some of it sticks. */
+  _smears(dt, lens) {
+    const F = this.fluid, fx = this.fx, i = this.slice;
+    const inside = i >= 0 && lens && F.gelled ? smoothstep(-1.3, 0.5, F.gelOver(i, lens.pos)) : 0;
+    this.inGel += (inside - this.inGel) * ease(dt, inside > this.inGel ? 0.06 : 0.2);
+    if (this.inGel < 0.01) this.inGel = 0;
+    if (inside > 0.15) {
+      if (fx.smear < 0.05) fx._smearFrom();
+      fx.smear = Math.min(1, Math.max(fx.smear, 0.25 + 0.75 * inside));
+      this.stuck.mucus = Math.min(0.45, this.stuck.mucus + 0.35 * inside * dt);
+    } else if (this.tug > 0.3 && fx.smear < 0.4) { // drawn past the lens into the channel beside it, some brushes over it
+      if (fx.smear < 0.05) { fx._smearFrom(); fx.smear = 0.05; }
+      fx.smear += 0.25 * this.tug * dt;
+    } else if (i >= 0 && this.under > 0.3 && F.wet) {
+      const m = F.mucus(i);
+      if (m > 0.05) {
+        if (fx.smear < 0.05) fx._smearFrom();
+        fx.smear = Math.min(1, Math.max(fx.smear, Math.min(0.7, 1.6 * m) * this.under));
+      }
+    }
   }
 
   /**
@@ -482,6 +560,7 @@ export class LensCare {
 
   /** The plainest thing in the way of the view, for the side panel. */
   state() {
+    if (this.inGel > 0.5) return 'in mucus';
     if (this.under > 0.5 || this.murk > 0.3) return 'under water';
     if (this.fold > 0.8 || this.bulge > 0.5) return 'wall sucked in';
     const of = [['blood', this.blood], ['mucus', this.fx.smear], ['fog', this.fog]].reduce((a, b) => (b[1] > a[1] ? b : a));
@@ -516,7 +595,7 @@ export class LensCare {
   }
 
   /** Where the fluid is now, mL: in the airways, further down but still within reach of suction, and lost to it. */
-  fluidMl() { const f = this.fluid.total(); return { airways: f.airways, distal: f.distal, lost: f.gone + Math.max(0, this.count.throatMl - this.pool) }; }
+  fluidMl() { const f = this.fluid.total(); return { airways: f.airways, distal: f.distal, thick: f.thick, lost: f.gone + Math.max(0, this.count.throatMl - this.pool) }; }
 
   /** What was done, for the results. */
   summary() {
@@ -524,6 +603,7 @@ export class LensCare {
     return {
       salineMl: r1(c.salineMl), flushes: c.flushes, suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
       marks: c.marks, cleared: { wipe: c.wipe, flush: c.flush, gauze: c.gauze }, dirtyS: r1(c.dirtyS),
+      ...(this.secretions !== 'none' ? { secretions: { kind: this.secretions, mucusMl: r1(c.mucusMl), blocks: c.blocks, ...clearedOf(this.fluid, this.places) } } : {}),
     };
   }
 }

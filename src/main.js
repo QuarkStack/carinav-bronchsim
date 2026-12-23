@@ -26,6 +26,7 @@ import { learningFor } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
+import { SECRETIONS } from './scope/secretions.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
@@ -381,6 +382,8 @@ function presetTag() {
 
 // ---------------------------------------------------------------- runs
 function newRun() {
+  // secretions lie somewhere else in every run (random anatomy draws a new seed by itself)
+  if (app.secretions !== 'none' && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
   const { scopes, scoring } = app.data;
   const make = (lostStart) => new ReachDrill({
     airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: app.presetId, overrides: app.overrides,
@@ -388,7 +391,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(lostStart ? { lostStart } : {}),
-    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}),
+    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions,
   });
   if (app.startWhere === 'lost') {
     // lost-scope start: a random airway this scope can be placed in; if the placement fails, another (at most 3)
@@ -715,7 +718,7 @@ function startReplay(buffer) {
       airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: h.preset, overrides: h.overrides || {},
       approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
       drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-      start: h.start, fluidChanges: h.fluidChanges,
+      start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges,
     });
     app.shownTarget = undefined;
     hud.setTarget(null);
@@ -780,6 +783,7 @@ function buildStart() {
   const mouthOpt = $('start-where').querySelector('option[value="mouth"]');
   if (mouthOpt) mouthOpt.disabled = !app.data.upper;
   $('start-where').value = app.startWhere || 'trachea';
+  $('start-secretions').value = app.secretions || 'none';
   const fromNote = $('start-from');
   if (fromNote && app.from === 'bubblesheet' && SLOTS.includes(app.targetChoice) && !app.fromShown) {
     fromNote.hidden = false;
@@ -886,11 +890,12 @@ async function startFromMenu() {
     const targetChoice = $('start-targets').value || 'random3';
     const sw = $('start-where').value;
     const startWhere = sw === 'lost' || (sw === 'mouth' && app.data.upper) ? sw : 'trachea';
+    const secretions = SECRETIONS.includes($('start-secretions').value) ? $('start-secretions').value : 'none';
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
     let changed = preset !== app.presetId || approach !== app.approach || runMode !== app.runMode || drillType !== app.drillType || sideFirst !== app.sideFirst
-      || targetChoice !== app.targetChoice || startWhere !== app.startWhere || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
-    app.presetId = preset; app.approach = approach; app.runMode = runMode; app.drillType = drillType; app.sideFirst = sideFirst; app.targetChoice = targetChoice; app.startWhere = startWhere;
-    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: preset, approach, mode: runMode, drill: drillType, sideFirst, targets: targetChoice, startWhere, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
+      || targetChoice !== app.targetChoice || startWhere !== app.startWhere || startWhere === 'lost' || secretions !== app.secretions || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
+    app.presetId = preset; app.approach = approach; app.runMode = runMode; app.drillType = drillType; app.sideFirst = sideFirst; app.targetChoice = targetChoice; app.startWhere = startWhere; app.secretions = secretions;
+    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: preset, approach, mode: runMode, drill: drillType, sideFirst, targets: targetChoice, startWhere, secretions, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
     let variants = app.variants;
     if (mode === 'reference' || mode === 'private') variants = [];
     else if (mode === 'random' && (app.anatomy.mode !== 'random' || app.anatomy.used)) {
@@ -963,6 +968,10 @@ function lensRows(c) {
     // (runs recorded before v0.11.0 have no account of where it went)
     ...(c.flushes && c.suckedMl !== undefined ? [
       ['Fluid returned by suction', `${c.suckedMl.toFixed(1)} mL (${Math.round((100 * c.suckedMl) / c.salineMl)}% return), ${Math.max(0, c.salineMl - c.suckedMl).toFixed(1)} mL not returned`],
+    ] : []),
+    ...(c.secretions ? [
+      ['Segments with mucus cleared', c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],
+      ...(c.secretions.blocks ? [['Channel blocked with mucus', c.secretions.blocks === 1 ? 'Once' : `${c.secretions.blocks} times`]] : []),
     ] : []),
     ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
     ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
@@ -1239,6 +1248,7 @@ function wireDebug() {
   });
   debug.on('wireframe', (on) => scopeView.setWireframe(on));
   debug.on('lens-drops', (on) => { gfx.drops = on; saveGraphics(gfx); applyGraphics(); });
+  debug.on('put-mucus', (what) => { if (app.drill && app.mode === 'live') app.drill.tuneFluid({ put: what }); });
   debug.on('lens-dirty', (what) => { if (app.drill) app.drill.care.dirty(what); });
   debug.on('aid', ({ name, on }) => setAid(name, on));
   debug.on('variants', async (ids) => {
@@ -1479,13 +1489,16 @@ const LENS_NOTES = {
   bleed: 'The wall is bleeding onto the lens. Let go of the suction, then flush.',
   stubborn: 'Still not clear after three tries. It is quicker to take the scope right out and wipe the tip with gauze: withdraw fully and hold.',
   gauze: 'Tip wiped with saline gauze.',
+  blocked: 'The channel is blocked with thick mucus. Flush to clear it, and draw some saline up with the mucus.',
+  unblocked: 'The channel is clear again.',
 };
 /** Shows them in practice; training keeps all but the gauze for the results. */
 function lensNotes(d) {
   for (const e of d.care.take()) {
     const aboutLens = e === 'gauze' || e === 'stubborn';
     if (aboutLens && !gfx.drops) continue; // nothing on the lens is drawn (Graphics)
-    if (e === 'gauze' || d.mode !== 'training') toast(LENS_NOTES[e], e === 'gauze' ? 2500 : 6000);
+    const done = e === 'gauze' || e === 'unblocked';
+    if (done || e === 'blocked' || d.mode !== 'training') toast(LENS_NOTES[e], done ? 2500 : 6000);
   }
 }
 
@@ -1614,6 +1627,9 @@ async function main() {
   app.from = params.get('from') === 'bubblesheet' ? 'bubblesheet' : null;
   const swPref = params.get('start') || prefs.startWhere;
   app.startWhere = swPref === 'lost' || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
+  const secPref = params.get('secretions') || prefs.secretions;
+  app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
+  app.seedAsked = !!params.get('seed');
   app.sideFirst = (params.get('side') || prefs.sideFirst) === 'L' ? 'L' : 'R';
   try {
     const t = JSON.parse(localStorage.getItem(TUNING_KEY) || 'null');

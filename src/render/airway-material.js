@@ -47,6 +47,38 @@ vec4 fisheye(vec3 v) {
   return vec4(f * d, z, d);
 }`;
 
+/** Noise from the lattice in uNoise, and relief from a height, for this shader and the mucus's (mucus.js). */
+export const NOISE = /* glsl */ `float hash13(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+// smooth noise from the lattice in uNoise (noiseTexture), 0..1. Exact, for anything that shapes the relief, whose
+// slope has to be smooth: two reads, since each texel also holds its neighbours toward +x, +y and both
+float vnoise(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  ivec3 c = ivec3(i) & 63;
+  vec4 m = mix(texelFetch(uNoise, c, 0), texelFetch(uNoise, ivec3(c.xy, (c.z + 1) & 63), 0), f.z);
+  vec2 n = mix(m.xz, m.yw, f.x);
+  return mix(n.x, n.y, f.y);
+}
+// the same noise blended by the graphics card, four different fields in one read. Its steps are too coarse for relief
+// but do not show in colour
+vec4 tint(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0);
+}
+// bump mapping from screen-space derivatives. The slope of the relief is taken along the triangle itself, not in the
+// plane of the smoothed normal: on the thin edge of a carina the two can be almost at right angles, and a slope
+// measured in the wrong plane drew short black hairlines there. No relief is steeper than the limit: 0.8, about 40
+// degrees, for the tissue; running fluid stands steeper.
+vec3 perturb(vec3 pos, vec3 n, float height, float limit, float much) {
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos), g = cross(dpx, dpy);
+  vec3 slope = (dFdx(height) * cross(dpy, g) + dFdy(height) * cross(g, dpx)) / max(dot(g, g), 1e-20);
+  return normalize(n - slope * much * min(1.0, limit / max(length(slope), 1e-6)));
+}`;
+
 const vertexShader = /* glsl */ `
 ${FISHEYE}
 ${WAVES}
@@ -60,6 +92,7 @@ uniform float uMarkK[8]; // how strongly, 0..1
 uniform int uMarkN;
 uniform highp sampler2D uFluid; // how the fluid lies in each slice of the airway (water-surface.js)
 uniform float uWet;      // 0: no fluid anywhere, and none of it is worked out
+uniform float uGel;      // 0: no thick mucus either
 attribute vec4 aSlice;   // the slices this point lies in, on its own branch and the next two, and the shares of those two (mesh.js)
 attribute float aSeam;
 attribute float aBranch;
@@ -79,6 +112,7 @@ varying vec4 vPool;      // how deep under the fluid's surface (mm), how much of
 varying vec4 vFluid;     // 1 where it stands in a pool, 0 where it runs; its shares of mucus and of blood; how plain its edge is
 varying float vSeam;     // 0 well inside this branch, 1 on the boundary with the next
 varying float vWave;     // how high the waves stand on it (mm)
+varying float vCoat;     // how much mucus sticks to the wall round here, 0..1
 void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave) { // between the middles of two slices, a bit of each
   int a = int(slice);
   float f = slice - float(a);
@@ -96,7 +130,11 @@ void main() {
     if (i >= uMarkN) break;
     vMark = max(vMark, uMarkK[i] * (1.0 - smoothstep(0.4 * uMarks[i].w, uMarks[i].w, distance(w.xyz, uMarks[i].xyz))));
   }
-  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0;
+  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0; vCoat = 0.0;
+  if (uGel > 0.0 && aSlice.x >= 0.0) {
+    ivec2 i = ivec2(int(aSlice.x), int(aSlice.x) + 1);
+    vCoat = mix(texelFetch(uFluid, ivec2(3, i.x), 0).x, texelFetch(uFluid, ivec2(3, i.y), 0).x, fract(aSlice.x));
+  }
   if (uWet > 0.0 && aSlice.x >= 0.0) {
     float wave;
     fluidAt(aSlice.x, w.xyz, vPool, vFluid, vWave);
@@ -141,6 +179,7 @@ uniform float uFold;
 uniform float uShine; // extra wet after a flush, 0..1
 uniform float uWet;
 uniform float uTime;  // the fluid's own time (s): it runs slower as the fluid settles
+uniform float uGel;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vBranch;
@@ -153,46 +192,17 @@ varying vec4 vPool;
 varying vec4 vFluid;
 varying float vSeam;
 varying float vWave;
+varying float vCoat;
 vec3 P;       // the place on the wall seen here: vWorld, or where the waves on the water over it bend the sight of it to
 float bends;  // and how much light they bend onto it (1 as it was)
 float roundPx, depthPx; // how much the place round the airway, and the depth of fluid, change from one point to the next (mm)
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
-float hash13(vec3 p) {
-  p = fract(p * 0.1031);
-  p += dot(p, p.zyx + 31.32);
-  return fract((p.x + p.y) * p.z);
-}
-// smooth noise from the lattice in uNoise (noiseTexture), 0..1. Exact, for anything that shapes the relief, whose
-// slope has to be smooth: two reads, since each texel also holds its neighbours toward +x, +y and both
-float vnoise(vec3 p) {
-  vec3 i = floor(p), f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  ivec3 c = ivec3(i) & 63;
-  vec4 m = mix(texelFetch(uNoise, c, 0), texelFetch(uNoise, ivec3(c.xy, (c.z + 1) & 63), 0), f.z);
-  vec2 n = mix(m.xz, m.yw, f.x);
-  return mix(n.x, n.y, f.y);
-}
+${NOISE}
 float fbm(vec3 p) {
   return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 7.3) + 0.15 * vnoise(p * 4.3 + 1.7);
 }
-// the same noise blended by the graphics card, four different fields in one read. Its steps are too coarse for relief
-// but do not show in colour
-vec4 tint(vec3 p) {
-  vec3 i = floor(p), f = p - i;
-  return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0);
-}
 vec4 tints(vec3 p) { return 0.55 * tint(p) + 0.3 * tint(p * 2.1 + 7.3) + 0.15 * tint(p * 4.3 + 1.7); }
-
-// bump mapping from screen-space derivatives. The slope of the relief is taken along the triangle itself, not in the
-// plane of the smoothed normal: on the thin edge of a carina the two can be almost at right angles, and a slope
-// measured in the wrong plane drew short black hairlines there. No relief is steeper than the limit: 0.8, about 40
-// degrees, for the tissue; running fluid stands steeper.
-vec3 perturb(vec3 pos, vec3 n, float height, float limit, float much) {
-  vec3 dpx = dFdx(pos), dpy = dFdy(pos), g = cross(dpx, dpy);
-  vec3 slope = (dFdx(height) * cross(dpy, g) + dFdy(height) * cross(g, dpx)) / max(dot(g, g), 1e-20);
-  return normalize(n - slope * much * min(1.0, limit / max(length(slope), 1e-6)));
-}
 
 // what the wall is like at this point: colour, relief (mm), how wet it is (0..1), and the relief of the clear film
 // on it (mm), which bends the highlights but not the shading of the tissue under it
@@ -415,6 +425,19 @@ void wetWall(inout Wall w, inout float glint, inout float run, inout float rough
   rough = 1.0 - 0.6 * on;
 }
 
+// Mucus that sticks to the wall round the lumps of it (mucus.js): threads that branch, and flecks
+void coated(inout Wall w, float mmPerPx) {
+  float n0 = vnoise(vWorld * 0.8 + 5.0), n1 = vnoise(vWorld * 1.9 + 31.0);
+  float gate = smoothstep(0.50, 0.72, vnoise(vWorld * 0.23 + 60.0)) * smoothstep(0.05, 0.6, vCoat);
+  if (gate < 0.01) return;
+  vec3 q = vWorld + 1.6 * vec3(n0, n1, n0 * n1);
+  float a = abs(2.0 * vnoise(q * 0.42 + 13.0) - 1.0), wide = 0.05 + 0.5 * mmPerPx;
+  float on = (1.0 - smoothstep(0.3 * wide, wide, a)) * min(1.0, 0.06 / wide);
+  on = 0.6 * gate * max(on, smoothstep(0.66, 0.80, vnoise(q * 0.75 + 44.0)));
+  w.albedo = mix(w.albedo, vec3(0.58, 0.47, 0.33) * (0.8 + 0.4 * n1), on);
+  w.wet = mix(w.wet, 1.0, on);
+}
+
 #if UPPER > 0
 Wall upperWall(float mmPerPx, float cordT, float epiT) {
   Wall w;
@@ -492,6 +515,7 @@ void main() {
   w = treeWall(mmPerPx);
 #endif
   float glint = 0.0, run = 0.0, rough = 1.0; // rough: how plain the relief is (scaling the height itself would draw a step at the water's edge)
+  if (uGel > 0.0 && vCoat > 0.05) coated(w, mmPerPx);
   if (uWet > 0.0 && vPool.x > -2.5 && vPool.y + vPool.w > 0.01) wetWall(w, glint, run, rough, mmPerPx, sqrt(d2));
   // where suction was held: a redder patch, and petechiae, dark red points of a fifth to half a millimetre
   if (vMark > 0.01) {
@@ -577,7 +601,7 @@ export function makeAirwayMaterial() {
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
       uUnder: { value: 0 }, uShine: { value: 0 },
-      uFluid: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
+      uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },
