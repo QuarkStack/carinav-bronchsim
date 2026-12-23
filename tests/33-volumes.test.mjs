@@ -61,9 +61,9 @@ test('saline in the small airways is taken up slowly, and mucus is not', () => {
 
 test('fluid drawn up out of the small airways is seen on its way, until there is no more', () => {
   const c = care('b'), L = lensIn('RB4', 0.3), F = c.fluid, seen = new Set(); let faces = 0, sheets = 0, drops = 0, ticks = 0, bare = 0;
-  instil(c, L, 30); run(c, L, 2.5);
+  instil(c, L, 50); run(c, L, 2.5);
   assert.ok(c.drawn.idle, 'nothing without suction');
-  run(c, L, 0.4, { suction: 1 });
+  run(c, L, 0.4, { suction: 1 }, () => { sheets += c.drawn.sheets.length > 0; });
   run(c, L, 2.5, { suction: 1 }, () => {
     ticks++; faces += c.drawn.faces.length > 0; sheets += c.drawn.sheets.length > 0; drops += c.drawn.drops.length > 0;
     for (const f of c.drawn.faces) seen.add(f.how);
@@ -81,6 +81,39 @@ test('fluid drawn up out of the small airways is seen on its way, until there is
   run(c, L, 30, { suction: 1 });
   assert.ok(c.drawn.idle && c.flow < 0.02, `nothing left, ${c.flow} mL/s`);
   assert.ok(F.total().distal < 1.5);
+});
+
+test('plenty comes up seething with bubbles; the last of it as a few specks, with the openings empty; and a film stays on the wall', () => {
+  const c = care('b'), L = lensIn('RB4', 0.3), F = c.fluid, last = { ticks: 0, faces: 0, sheets: 0, foam: 0, drops: 0, most: 0 }; let foam = 0, much = 0, spits = 0, was = 0, gave = 0;
+  instil(c, L, 50); run(c, L, 2.5);
+  const low = F.stores.findIndex((s) => s.v > 0);
+  run(c, L, 30, { suction: 1 }, () => {
+    const D = c.drawn;
+    if (F.plenty === 1 && D.act > 0.8) { much++; foam += D.foam.length; }
+    if (F.rest > 0.02 && F.rest < 0.5) {
+      last.ticks++; last.faces += D.faces.some((f) => f.k > 0.1); last.sheets += D.sheets.length; last.foam += D.foam.length; last.drops += D.drops.length > 0; last.most = Math.max(last.most, D.drops.length);
+      if (F.spits > 0.5 && was <= 0.5) spits++; was = F.spits; gave += c._rate / 120;
+      if (F.rest > 0.1) assert.ok(c.fold < 0.05, 'the wall stays back until it is up');
+    }
+  });
+  assert.ok(much > 60 && foam / much > 15, `${foam / much} bubbles at a time over ${much} ticks`);
+  assert.ok(last.ticks > 200 && spits >= 2, `${last.ticks} ticks, ${spits} spits`);
+  assert.ok(gave > 0.35, `${gave} mL still comes`);
+  assert.equal(last.sheets, 0); assert.ok(last.faces < 0.1 * last.ticks && last.foam < 0.1 * last.ticks, `faces ${last.faces}, bubbles ${last.foam} of ${last.ticks}`);
+  assert.ok(last.drops > 0 && last.drops < 0.4 * last.ticks && last.most <= 4, `specks in ${last.drops} of ${last.ticks}, ${last.most} at most`);
+  const seg = F.grid.stores[low].seg, stays = F.stores.reduce((a, s, i) => a + (F.grid.stores[i].seg === seg ? s.v : 0), 0) / 1000;
+  assert.ok(stays > 0.05 && stays <= FLUID.clings.value + 0.02, `${stays} mL stays on the wall`);
+});
+
+test('what is returned counts all that comes up: saline, mucus and blood alike, also when nothing was instilled', () => {
+  const c = care('e'), L = lensIn('BI', 0.5), F = c.fluid, i = F.at(L.pos), low = { ...L, pos: L.pos.map((x, k) => x + F.grid.cells[i].low[k] * 0.5 * F.grid.cells[i].r) };
+  F.add(i, 1, 0); F.add(i, 1, 1); F.add(i, 1, 2); const had = F.total();
+  run(c, low, 1.5, { suction: 1 });
+  const s = F.total(), left = s.airways + s.distal + s.gone;
+  assert.ok(c.count.suckedMl > 1); assert.equal(c.count.salineMl, 0);
+  near(c.count.suckedMl, had.airways - left, 0.02, 'all of it is counted');
+  const got = [0, 1, 2].map((k) => 1 - F.grid.cells.reduce((a, x) => a + F.mix[3 * x.i + k], 0) / 1000);
+  assert.ok(Math.min(...got) > 0.3, `each kind came up: ${got}`);
 });
 
 test('what is drawn for it is look only: the fluid and what is sucked out do not depend on it', () => {

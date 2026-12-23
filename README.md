@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.4-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.5-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -278,8 +278,11 @@ What it looks like:
 - **Drawn up out of the small airways** (0.13.4). An airway that looks empty can still give fluid back from further down.
   With suction on and the scope in a segment, it comes up through the openings ahead: a white froth that fills an opening and is combed along the
   wall to the channel at 3 o'clock, a dark hole that opens through it where air breaks past, clear water that wells up and sweeps over the
-  carina and the lens as a sheet with rings of light, bubbles, and drops that fly at the lens. The less comes, the
-  less there is to see. Let go, and the froth clears and the level sinks back down the opening. When nothing is left
+  carina and the lens as a sheet with rings of light, bubbles, and drops that fly at the lens. From 0.13.5 the froth seethes with
+  bubbles, up to about 150 new ones a second, and a pool under suction does the same, the more so the more comes up. With less than about 1 mL
+  left beyond the tip air breaks through: the openings stand empty, and only specks of spray come, a few at a time. About 0.25 mL stays on
+  the walls of each segment as a film (an estimate: some 100 cm2 of wall with 25 micrometres on it). The wall takes fluid up as well,
+  but at about 5 microlitres an hour for each cm2 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC1570918/)), too slowly to matter in a run. Let go, and the froth clears and the level sinks back down the opening. When nothing is left
   the openings are empty, and the wall comes in over the lens. What fills the airways ahead is the fluid itself, on its way; the
   froth, sheets and drops are for the look only, apart from the drops they leave on the lens.
 
@@ -299,8 +302,9 @@ small airways take up what stays in them slowly, 53% in an hour, the rate measur
 [whole lung lavage](https://doi.org/10.1378/chest.120.1.271). **No published figure was found for a flush without wedging**, nor for how
 fast a pool drains out of sight: what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
 
-The panel shows the volume instilled and the volume returned by suction, as a suction trap would; the results add the
-percentage return. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
+The panel shows the saline instilled and the volume returned by suction, each to 0.1 mL. What is returned is all the fluid that came up,
+whether saline, mucus or blood, since a suction trap cannot tell them apart; with secretions there from the start it can be more
+than was instilled. The results add it as a percentage of the saline volume, and the balance of the two. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
 in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
 and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
 the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
@@ -743,7 +747,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 30. Mucus: thick mucus stays where it sticks unless it is thin enough or steep enough to creep; a plug holds fluid up; nothing is lost or made; the more mucus in the fluid, the slower it runs, and saline alone runs exactly as before; a flush with suction clears about half of a small plug; suction draws it only where it touches it; the channel blocks without saline and clears with a flush; secretions repeat with the seed and in a replay; it is drawn inside the airway.
 31. Cloudy fluid and debris: more mucus makes the fluid cloudier and saline clears it, without steps; the sight through mucoid fluid is 2 to 3 cm; stirring mixes neighbouring fluid and loses nothing; the runny secretions fill segments deep enough to cover the lens and stay there; debris stays in the fluid, whirls when it is flushed or suctioned, calms down, stands still in a pause, is absent from clean saline and changes nothing in the run.
 32. Cloudiness as the run goes: the lung takes up saline and no mucus, so what is left gets cloudier and mucus is never made or lost; suction by itself leaves the fluid as cloudy as it was and saline clears it; what comes up from beyond the tip clouds what is in front of the lens; a flush on a heap of thick mucus shortens the view to a few cm, and more saline clears it again.
-33. Volumes and drawing up: the airways hold what they do in life; none is filled far beyond that, however fast saline goes in; the first saline in a segment mostly stays there, segment by segment; the small airways take up saline slowly and no mucus; what comes up out of them is seen all the while it comes, sinks back when suction stops and is gone when they are empty; and the look of it changes nothing in the fluid.
+33. Volumes and drawing up: the airways hold what they do in life; none is filled far beyond that, however fast saline goes in; the first saline in a segment mostly stays there, segment by segment; the small airways take up saline slowly and no mucus; what comes up out of them is seen all the while it comes, sinks back when suction stops and is gone when they are empty; plenty seethes with bubbles, and the last of it comes as a few specks and leaves a film on the wall; what is returned counts saline, mucus and blood alike; and the look of it changes nothing in the fluid.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

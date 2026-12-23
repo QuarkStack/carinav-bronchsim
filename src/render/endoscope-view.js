@@ -455,7 +455,7 @@ export class EndoscopeView {
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
     const ran = this._ran(dt);
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);

@@ -42,6 +42,11 @@ export const FLUID = {
   raiseMmS: { value: 110, basis: 'estimate', note: 'how fast wedged suction brings fluid up through the airways ahead of the tip' },
   siteShare: { value: 0.04, basis: 'derived', note: 'more from the middle lobe and lingula than elsewhere (53.5 against 49.2%, Shikano 2021)' },
   distalMlS: { value: 0.02, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more)' },
+  clings: {
+    value: 0.25, basis: 'estimate',
+    note: 'mL that stays on the wall of the small airways of each segment as a film, out of reach of suction: about 100 cm2 of wall with some 25 micrometres on it. '
+      + 'The wall does take fluid up, but slowly: about 5 microlitres an hour for each cm2, with a resting film of 5 to 10 micrometres (review: PMC1570918)',
+  },
   wedgedMlS: { value: 2, basis: 'estimate', note: 'how fast suction returns it with the scope wedged, mL/s' },
   openShare: { value: 0.08, basis: 'estimate', note: 'share of that rate when the scope is in the segment but not wedged' },
   yieldPa: {
@@ -78,6 +83,8 @@ const NK = KINDS.length;
 const N = 9;              // points across a slice, each way, to measure it
 const STEPS = 16;         // entries in a slice's table of depth against volume
 const HEAD = 60;          // mm of head when a full slice holds twice its volume
+const LAST_ML = [0.6, 1.4]; // less than the first of these within reach: air breaks through and only specks come; more than the second: it comes as a stream
+const LAST_SHARE = 0.45;    // and then at this share of the rate, during each spit
 const LENDS_S = 15;       // s after which what came up out of the small airways counts as new when it runs down again
 const TOPS = 1.3;         // fluid pushed into a slice that is this many times full goes on to the nearest that has room
 const LIFT = 1.8;         // mm: suction lifts the surface this far to the channel, about the channel's own width
@@ -203,6 +210,9 @@ export class AirwayFluid {
     this.stores = g.stores.map((s) => ({ v: 0, up: 0, lent: 0, mix: new Float64Array(NK), off: run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value }));
     this.took = new Float64Array(g.segs.length);  // mm3 that has run into the small airways of each segment so far
     this.comes = 0;                               // mm3/s on its way up to the tip
+    this.rest = 0;                                // mL that suction can still bring up from beyond the tip
+    this.plenty = 1; this.spits = 0;              // 0..1: whether that is enough to come as a stream; and, when it is not, whether some is being spat up just now
+    this._films = g.stores.map((s) => (1000 * FLUID.clings.value) / g.stores.filter((x) => x.seg === s.seg).length); // mm3 that stays on the wall there
     this.up = new Float64Array(n);                // mm3/s that suction brings up through each slice, for the look of it
     this._near = new Float64Array(n);             // mm3 drawn straight from each slice near the tip this tick
     this._pulled = new Uint8Array(n); this._pull = 0; // the slices suction draws on beyond the tip, and how hard
@@ -574,7 +584,7 @@ export class AirwayFluid {
    */
   suck(i, port, ml, wedged, dt) {
     const got = (this._got = [0, 0, 0]);
-    this.taken = got; this.thick = 0; this.comes = 0;
+    this.taken = got; this.thick = 0; this.comes = 0; this.rest = 0; this.plenty = 1; this.spits = 0;
     if (!this.wet || i < 0 || ml <= 0) return 0;
     const g = this.grid, want = ml * 1000, reach = -port[1] - LIFT;
     let left = want;
@@ -593,7 +603,8 @@ export class AirwayFluid {
     // beyond the tip
     const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? this.set.openShare : 0);
     if (left > 0 && pull > 0) {
-      const most = this.set.wedgedMlS * 1000 * pull * dt, under = this._beyond(i);
+      const under = this._beyond(i);
+      const most = this.set.wedgedMlS * 1000 * pull * dt * this._lasts(under, dt);
       let far = Math.min(left, most);
       this._raise(i, under, most, pull, dt);
       let gone = 0;
@@ -610,8 +621,26 @@ export class AirwayFluid {
       }
     }
     if (left < want) this.version++;
-    return this.gelled || got[1] > 0 ? (got[0] + got[1] + got[2]) / 1000 : (want - left) / 1000;
+    return (got[0] + got[1] + got[2]) / 1000; // all that came up, whatever it is: a suction trap cannot tell one from another
   }
+  /**
+   * How much is left beyond the tip, and the share of the usual rate at which it comes: all of it while there is plenty to
+   * bridge the airways, and after that only a spit of it now and then, as air breaks through.
+   */
+  _lasts(under, dt) {
+    const { cells } = this.grid;
+    let t = 0;
+    for (const j of under) { t += this.v[j]; const s = cells[j].store; if (s >= 0) t += this._free(s); }
+    this.rest = t / 1000;
+    this.plenty = smoothstep(LAST_ML[0], LAST_ML[1], this.rest);
+    this._turn = (this._turn || 0) + dt;
+    const w = this._turn, spit = smoothstep(0.55, 0.9, 0.5 + 0.5 * Math.sin(5.3 * w + 1.9 * Math.sin(2.1 * w)));
+    this.spits = this.rest > 0.02 ? spit * (1 - this.plenty) : 0;
+    return this.plenty + LAST_SHARE * this.spits;
+  }
+  /** mm3 in small airway s that is not held on its wall. */
+  _free(s) { return Math.max(0, this.stores[s].v - this._films[s]); }
+
   /**
    * Suction with the scope wedged, or nearly: fluid comes up out of the small airways into those ahead of the tip, now more from
    * one and now from another, and through them to the tip. It is there to be seen on the way.
@@ -620,7 +649,7 @@ export class AirwayFluid {
     const { cells, stores, back } = this.grid, { v, gel, up } = this, ease = Math.min(1, dt / 0.08);
     this._pull = Math.max(this._pull, smoothstep(0, 0.1, pull));
     this._pulled.fill(0); for (const j of under) this._pulled[j] = 1;
-    this._turn = (this._turn || 0) + dt; this.comes = 0;
+    this.comes = this.plenty < 1 && this.rest > 0.08 ? 600 : 0; // (the wall stays back until the last of it is up)
     // toward the tip, the nearest first, so that each makes room for the next; not past the slice just beyond the tip
     const f = Math.min(0.5, (FLUID.raiseMmS.value * Math.sqrt(pull) * dt) / cells[i].h);
     for (const j of under) {
@@ -632,17 +661,18 @@ export class AirwayFluid {
       up[j] += ((q + this._near[j]) / dt - up[j]) * ease;
       if (q > 0.1 * most) this.comes += q / dt;
     }
-    let all = 0, of = 0;
+    let all = 0;
     const W = (this._weighs ||= []); W.length = 0;
     for (const j of under) {
       const s = cells[j].store;
-      if (s < 0 || this.stores[s].v <= 0) continue;
-      const w = (0.12 + Math.pow(0.5 + 0.5 * Math.sin(this._turn * (2.1 + 0.53 * (s % 5)) + 2.4 * s), 3)) * Math.min(1, this.stores[s].v / 150);
-      W.push(j, w); all += w; of += this.stores[s].v;
+      if (s < 0) continue;
+      const free = this._free(s);
+      if (free <= 0) continue;
+      const w = (0.12 + Math.pow(0.5 + 0.5 * Math.sin(this._turn * (2.1 + 0.53 * (s % 5)) + 2.4 * s), 3)) * Math.min(1, free / 150);
+      W.push(j, w); all += w;
     }
-    const q0 = most * Math.min(1, 0.1 + of / 500); // the last of it sputters
     for (let n = 0; n < W.length; n += 2) {
-      const j = W[n], st = this.stores[cells[j].store], q = Math.min(st.v, (q0 * W[n + 1]) / all, 0.95 * cells[j].full - gel[j] - v[j]);
+      const j = W[n], st = this.stores[cells[j].store], q = Math.min(this._free(cells[j].store), (most * W[n + 1]) / all, 0.95 * cells[j].full - gel[j] - v[j]);
       if (!(q > 0)) continue;
       let t = 0;
       this.comes += q / dt;

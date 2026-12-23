@@ -966,8 +966,10 @@ function lensRows(c) {
   return [
     ['Saline instilled', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
     // (runs recorded before v0.11.0 have no account of where it went)
-    ...(c.flushes && c.suckedMl !== undefined ? [
-      ['Fluid returned by suction', `${c.suckedMl.toFixed(1)} mL (${Math.round((100 * c.suckedMl) / c.salineMl)}% return), ${Math.max(0, c.salineMl - c.suckedMl).toFixed(1)} mL not returned`],
+    // All that came up, saline or not, since a suction trap cannot tell them apart: it can be more than was instilled.
+    ...((c.flushes || c.suckedMl) && c.suckedMl !== undefined ? [
+      ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${c.salineMl ? ` (${Math.round((100 * c.suckedMl) / c.salineMl)}% of the saline volume)` : ''}`],
+      ...(c.flushes ? [['Fluid balance', `${Math.abs(c.salineMl - c.suckedMl).toFixed(1)} mL ${c.salineMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
     ] : []),
     ...(c.secretions ? [
       ['Segments with mucus cleared', c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],

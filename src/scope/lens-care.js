@@ -375,7 +375,7 @@ export class LensCare {
     this._rate = got / dt;
     // bubbles come up a little way ahead, where they are seen
     const ahead = got > 0 && port ? F.at(move(lens.pos, lens.fwd, 5)) : -1;
-    this.bubbles.step(dt, { port, slice: F.fill(ahead) > 0.02 ? ahead : this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 ? (this._dipped ? 0.6 : 1) : 0 });
+    this.bubbles.step(dt, { port, slice: F.fill(ahead) > 0.02 ? ahead : this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 ? (this._dipped ? 0.6 : 1) * F.plenty : 0, plenty: smoothstep(0.08, 0.6, this.flow / this.drawMlS) });
     this.flow += (this._rate - this.flow) * ease(dt, 0.08);
     this.port = port;
     // what comes up out of the small airways ahead, some of it over the lens

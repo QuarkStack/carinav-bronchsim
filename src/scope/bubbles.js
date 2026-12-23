@@ -1,8 +1,9 @@
 // Bubbles in the fluid lying in the airways (23/12/2026), for the look of it only: they move neither the fluid nor the
 // scope. They come from the air a flush carries in with it, from suction that takes air along with the fluid, and from
 // a stream that falls into a pool. They ride the stream over the carina and on down, gather along the edge of a pool
-// (surface tension draws them up to the wall), and burst after a few seconds. Suction churns the fluid up: larger ones
-// swell up round the channel's mouth, jostle, run in to it and burst within a second or so.
+// (surface tension draws them up to the wall), and burst after a few seconds. Suction churns the fluid up, the more so the
+// more of it comes: it seethes with bubbles, small and large, that swell up round the channel's mouth, jostle, leap, run in
+// to it and burst within half a second or so.
 //
 // A bubble's place is its branch, how far along it lies and how far to the side; where that is in space follows from
 // the fluid's surface there. They have random numbers of their own, so a replay shows the same bubbles and everything
@@ -10,11 +11,11 @@
 
 import { clamp, smoothstep } from '../math.js';
 
-export const MOST = 64;
+export const MOST = 128;
 const PER_ML = 3.5;     // that come with each mL flushed
 const LIFE_S = 6;       // on average
-const SLURP_S = 26;     // a second, as suction takes air and fluid together
-const SWELLS_S = 0.22;  // how long one takes to swell up to its size
+const SLURP_S = [16, 190]; // a second, as suction takes air and fluid together: when hardly any comes, and when plenty does
+const SWELLS_S = 0.22;  // how long one takes to swell up to its size; in the froth that suction makes a third of that
 const FALL_S = 4;       // a second, where a stream runs into a pool
 const RIDE = 1.5;       // the surface runs this much faster than the stream does on average
 const THIN = 1.5;       // mm3 in a slice: less will not carry a bubble
@@ -24,7 +25,8 @@ export class Bubbles {
   constructor(fluid, rand) {
     this.fluid = fluid; this.rand = rand;
     this.list = [];    // { b, s, x, r, v, life, y, pos }: branch, mm along it, -1..1 across, radius, mm/s, s left, height, place
-    this._owed = 0; this._n = 0;
+    this._owed = 0; this._air = 0; this._n = 0;
+    this._wild = 0;    // 0..1, how hard suction churns it up
   }
 
   /** Air that came in with ml of saline landing in slice i. */
@@ -38,16 +40,20 @@ export class Bubbles {
   _make(i, about, life = LIFE_S, froth = false) {
     const { cells } = this.fluid.grid, c = cells[i], R = this.rand;
     if (this.list.length >= MOST) return;
-    if (froth && c.r < 3.6 && this.list.reduce((n, q) => n + (q.b === c.branch), 0) >= 3) return; // no room for more side by side
-    const u = R(), size = froth ? Math.min(0.3 + 2.0 * u * u, 0.42 * c.r) : Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
-    this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r: froth ? 0.3 * size : size, size, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0], turn: 6.283 * R() });
+    if (froth && c.r < 3.6 && this.list.reduce((n, q) => n + (q.b === c.branch), 0) >= 7) return; // no room for more side by side
+    const u = R(), size = froth ? Math.min(0.22 + 2.3 * u * u * u, 0.42 * c.r) : Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
+    this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r: froth ? 0.3 * size : size, size, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0], turn: 6.283 * R(), froth, leaps: froth ? 0.9 * R() : 0 });
   }
 
-  /** port: the channel's mouth; slice: where the froth it makes comes up; pull: 0..1, how hard it draws fluid; slurps: 0..1, how much air it takes as well. */
-  step(dt, { port = null, slice = -1, pull = 0, slurps = 0 } = {}) {
+  /** port: the channel's mouth; slice: where the froth it makes comes up; pull: 0..1, how hard it draws fluid; slurps: 0..1, how much air it takes as well; plenty: 0..1, how much comes up. */
+  step(dt, { port = null, slice = -1, pull = 0, slurps = 0, plenty = 0 } = {}) {
     const F = this.fluid;
     if (!F.wet) { this.list.length = 0; this._owed = 0; return; }
-    if (slurps > 0 && slice >= 0 && this.rand() < SLURP_S * slurps * pull * dt) this._make(slice, 5, 0.8, true);
+    if (slurps > 0 && slice >= 0) {
+      this._air = this._air + (SLURP_S[0] + (SLURP_S[1] - SLURP_S[0]) * plenty) * slurps * pull * dt;
+      for (; this._air >= 1; this._air--) this._make(slice, 5 + 2 * plenty, 0.75 - 0.3 * plenty, true);
+    }
+    this._wild = pull * plenty;
     if (this._n++ % 12 === 0) this._falls(12 * dt);
     for (let k = this.list.length - 1; k >= 0; k--) if (!this._move(this.list[k], dt, port, pull)) { this.list[k] = this.list[this.list.length - 1]; this.list.pop(); }
     if (this._n % 4 === 0) this._part();
@@ -76,10 +82,10 @@ export class Bubbles {
     const c = cells[i];
     q.v += ((still ? 0 : full ? -25 * Math.sign(c.fall || 1) : RIDE * F.speed[i]) - q.v) * Math.min(1, dt / 0.1);
     q.s += q.v * dt;
-    if (q.r < q.size) q.r = Math.min(q.size, q.r + (q.size * dt) / SWELLS_S);
+    if (q.r < q.size) q.r = Math.min(q.size, q.r + (q.size * dt) / (q.froth ? SWELLS_S / 3 : SWELLS_S));
     // jostled where the fluid is stirred up
     const stir = F.stir[i];
-    if (stir > 0.05 && !still) { q.turn += (7 + 5 * stir) * dt; q.s += 14 * stir * Math.sin(q.turn) * dt; q.x += (9 * stir * Math.cos(1.3 * q.turn + q.size * 9) * dt) / (q.half || c.r); }
+    if (stir > 0.05 && !still) { const wild = 1 + 1.8 * this._wild; q.turn += (7 + 5 * stir) * wild * dt; q.s += 14 * stir * wild * Math.sin(q.turn) * dt; q.x += (9 * stir * wild * Math.cos(1.3 * q.turn + q.size * 9) * dt) / (q.half || c.r); }
     // on into the next airway that carries fluid, or back into the one before
     if (q.s > n * h) {
       let best = -1, most = THIN;
@@ -99,8 +105,8 @@ export class Bubbles {
     if (port && pull > 0.05) {
       const d = [0, 1, 2].map((k) => port[k] - q.pos[k]), mm = Math.hypot(...d);
       if (mm < 1.3 + q.r) return false;
-      if (mm < 7) {
-        const cc = cells[first[q.b]], v = (pull * 160) / (1 + mm * mm * 0.5) * dt;
+      if (mm < 7 + 4 * this._wild) {
+        const cc = cells[first[q.b]], v = pull * (160 / (1 + mm * mm * 0.5) + 26 * this._wild) * dt;
         q.s += (v * (d[0] * cc.a[0] + d[1] * cc.a[1] + d[2] * cc.a[2])) / mm;
         q.x += (v * (d[0] * cc.side[0] + d[1] * cc.side[1] + d[2] * cc.side[2])) / mm / q.half;
       }
@@ -125,7 +131,7 @@ export class Bubbles {
     const flat = deep < 0.94 * c.r; // the trachea's back wall
     q.half = Math.max(0.5, Math.sqrt(Math.max(0.25, c.r * c.r - q.y * q.y)));
     q.reach = runs && !flat ? 0.75 : Math.max(0, 1 - (0.7 * q.r) / q.half);
-    let side = q.x * q.half, down = q.y;
+    let side = q.x * q.half, down = q.y - q.leaps * this._wild * stirs(F.stir[i]) * q.r * Math.abs(Math.sin(1.7 * q.turn)); // thrown up off it
     if (runs && !flat) { const w = 0.6 * q.x; side = c.r * Math.sin(w); down = q.y * Math.cos(w); }
     for (let k = 0; k < 3; k++) q.pos[k] = P[k] + c.side[k] * side + c.low[k] * down;
   }
@@ -143,6 +149,8 @@ export class Bubbles {
     }
   }
 }
+
+const stirs = (x) => Math.min(1, 1.5 * x);
 
 /** How plain a bubble is (0..1): it swells up as it comes and is gone in a moment when it bursts. */
 export const plain = (q) => smoothstep(0, 0.05, q.life);

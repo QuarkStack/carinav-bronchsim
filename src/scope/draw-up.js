@@ -7,16 +7,22 @@
 // sweeps over the carina and the lens as a sheet, and drops torn off it. When suction stops, or there is no more to
 // come, the froth clears and what is left sinks back down the opening as a level, out of sight.
 //
+// While there is plenty, bubbles swell up all over the froth, run in to the channel and burst, many a second. With less
+// than about a millilitre left there is no longer enough to bridge an airway: the froth parts, the openings stand empty,
+// and only specks of spray come up now and then, until there is nothing left but the film on the wall.
+//
 // It has random numbers of its own, so a replay shows the same and nothing else that is left to chance changes.
 
 import { clamp, smoothstep } from '../math.js';
 
-export const FACES = 5, SHEETS = 2, DROPS = 24;
+export const FACES = 5, SHEETS = 2, DROPS = 40, FOAM = 56;
 const FULL = 420;      // mm3/s up one opening that shows it at its plainest
 const SINKS = 9;       // mm/s, the level as it goes back down, at first
 const SWEEPS = 85;     // mm/s, a sheet on its way to the lens
 const NEAR = 3.2;      // mm: no face comes closer to the lens than this; a sheet does
-const PER_S = 34;      // drops torn off a second, at most
+const PER_S = 60;      // drops torn off a second, at most
+const SPECKS_S = 16;   // specks a second while the last of it is spat up
+const FOAM_S = 150;    // bubbles a second that swell up over the froth, at most
 const FAR = 26;        // mm: further off nothing is made out
 const ease = (dt, s) => 1 - Math.exp(-dt / s);
 
@@ -27,11 +33,12 @@ export class DrawUp {
     this.faces = [];  // one for each opening: { b, s, froth, hole, k, laid, share, ... } branch, mm along it, 0..1 each (laid: on the wall toward the channel)
     this.sheets = []; // the same, on their way to the lens
     this.drops = [];  // { p, v, r, life }
+    this.foam = [];   // bubbles, as bubble-view.js draws them: { pos, r, life, ... }
     this.act = 0;     // how much is coming up, 0..1
-    this._owed = 0;
+    this._owed = 0; this._due = 0;
   }
 
-  get idle() { return !this.faces.length && !this.sheets.length && !this.drops.length; }
+  get idle() { return !this.faces.length && !this.sheets.length && !this.drops.length && !this.foam.length; }
 
   /**
    * lens: { pos, fwd }, slice: the one it is in, port: the channel's mouth. Returns how hard the lens was hit this tick
@@ -51,8 +58,9 @@ export class DrawUp {
       }
       this.act += (Math.min(1, sum) - this.act) * ease(dt, 0.05);
       for (const s of this.sheets) if (this._sheet(s, dt, from)) hit.sheet = Math.max(hit.sheet, s.k * (0.4 + 0.6 * s.froth));
-      if (port) this._tear(dt, port, lens, hit);
-    } else { this.faces.length = 0; this.sheets.length = 0; this.drops.length = 0; this.act = 0; }
+      if (port) { this._tear(dt, port, lens, hit); this._foams(dt, port, lens, drawing); }
+      else this.foam.length = 0;
+    } else { this.faces.length = 0; this.sheets.length = 0; this.drops.length = 0; this.foam.length = 0; this.act = 0; }
     this.faces = this.faces.filter((f) => f.k > 0.004 || f.act > 0.02);
     this.sheets = this.sheets.filter((s) => s.k > 0.01);
     return hit;
@@ -68,7 +76,7 @@ export class DrawUp {
     for (const x of this._list) {
       if (this.faces.some((f) => f.b === x) || this.faces.length >= FACES) continue;
       const at = x === b ? slice + 1 : first[x];
-      if (!(this._comes(at) > 0.04 * FULL)) continue;
+      if (!(this._comes(at) > (this.fluid.plenty < 1 ? 0.005 : 0.04) * FULL)) continue;
       const mouth = x === b ? this._along(cells[slice], lens.pos) + NEAR + 1 : 0.95 * cells[at].r;
       this.faces.push({ b: x, on: slice, first: at, own: x === b, mouth, s: mouth + 7, froth: 0.5, hole: 0, k: 0, laid: 0, act: 0, share: 0, how: 'wells', t: 0, for: 0.12, v: 0, turn: 6.283 * this.rand(), seed: 60 * this.rand(), pos: [0, 0, 0], a: cells[at].a, r: cells[at].r });
     }
@@ -79,7 +87,15 @@ export class DrawUp {
     const R = this.rand, { cells, first, count } = this.fluid.grid, L = count[f.b] * cells[first[f.b]].h;
     if (f.own) f.mouth = from.b === f.b ? from.s + NEAR + 1 : f.mouth;
     f.t += dt;
-    if (f.act > 0.05) {
+    if (this.fluid.plenty < 1 && this.fluid.rest > 0 && f.act > 0) { // too little to bridge it: what is there parts, and the opening stands empty
+      const p = this.fluid.plenty, keeps = p * p;
+      f.how = 'parts'; f.t = f.for = 0;
+      f.froth += (0.35 * p - f.froth) * ease(dt, 0.12);
+      f.hole += (1 - 0.5 * keeps - f.hole) * ease(dt, 0.09);
+      f.laid += (0.4 * keeps * f.act - f.laid) * ease(dt, 0.09);
+      f.k += (keeps * smoothstep(0.02, 0.22, f.act) - f.k) * ease(dt, 0.12);
+      f.v = 0;
+    } else if (f.act > 0.05) {
       if (f.t > f.for) {
         // froth most of the time; the more there is, the oftener clear water wells up
         const x = R(), was = f.how;
@@ -134,14 +150,15 @@ export class DrawUp {
   /** Drops torn off the faces, toward the channel. Some strike the lens. */
   _tear(dt, port, lens, hit) {
     const R = this.rand;
-    this._owed += PER_S * this.act * dt;
+    const { plenty, spits } = this.fluid, few = Math.max(spits, 0.6 * this.act * (1 - plenty)); // the last of it: specks, now and then, most of them at the lens
+    this._owed += (PER_S * this.act * plenty + SPECKS_S * few) * dt;
     for (; this._owed >= 1; this._owed--) {
-      const from = this.faces.filter((f) => f.act > 0.08);
+      const from = this.faces.filter((f) => f.act > (plenty < 0.5 ? 0 : 0.08));
       if (!from.length || this.drops.length >= DROPS) continue;
       const f = from[Math.floor(R() * from.length) % from.length], w = 6.283 * R(), x = 0.75 * f.r * Math.sqrt(R()), [u, v] = across(f.a);
-      const p = f.pos.map((c, k) => c + x * (Math.cos(w) * u[k] + Math.sin(w) * v[k])), at = R() < 0.4 ? lens.pos : port;
+      const p = f.pos.map((c, k) => c + x * (Math.cos(w) * u[k] + Math.sin(w) * v[k])), at = R() < (plenty < 0.5 ? 0.65 : 0.4) ? lens.pos : port;
       const d = at.map((c, k) => c + 1.6 * (R() - 0.5) - p[k]), mm = Math.hypot(...d) || 1, speed = 140 + 260 * R();
-      this.drops.push({ p, v: d.map((c) => (c / mm) * speed), r: 0.07 + 0.17 * R() * R(), life: mm / speed, lens: at === lens.pos });
+      this.drops.push({ p, v: d.map((c) => (c / mm) * speed), r: plenty < 0.5 ? 0.05 + 0.08 * R() : 0.07 + 0.17 * R() * R(), life: mm / speed, lens: at === lens.pos });
     }
     for (let k = this.drops.length - 1; k >= 0; k--) {
       const q = this.drops[k];
@@ -151,6 +168,29 @@ export class DrawUp {
       if (q.life > 0 && ahead > 1.6) continue;
       if (q.lens) hit.drops += q.r;
       this.drops[k] = this.drops[this.drops.length - 1]; this.drops.pop();
+    }
+  }
+
+  /** Bubbles that swell up over the froth in the openings, jostle, are drawn in to the channel, the faster the nearer, and burst. */
+  _foams(dt, port, lens, drawing) {
+    const R = this.rand, from = drawing ? this.faces.filter((f) => f.act > 0.12 && f.k > 0.3) : [];
+    if (from.length) this._due += FOAM_S * this.act * this.fluid.plenty * dt; else this._due = 0;
+    for (; this._due >= 1; this._due--) {
+      if (this.foam.length >= FOAM) continue;
+      const f = from[Math.floor(R() * from.length) % from.length], [u, v] = across(f.a), w = 6.283 * R(), x = 0.92 * f.r * Math.sqrt(R()), big = R();
+      const size = Math.min(0.14 + 1.15 * big * big * big, 0.55 * f.r);
+      this.foam.push({ pos: f.pos.map((c, k) => c + x * (Math.cos(w) * u[k] + Math.sin(w) * v[k]) - 0.4 * size * f.a[k]), u, v, a: f.a, size, r: 0.25 * size, life: 0.16 + 0.34 * R(), swells: 0.05 + 0.07 * R(), turn: 6.283 * R(), speed: 0 });
+    }
+    for (let k = this.foam.length - 1; k >= 0; k--) {
+      const q = this.foam[k], d = port.map((c, i) => c - q.pos[i]), mm = Math.hypot(...d) || 1;
+      q.life -= dt;
+      q.r = Math.min(q.size, q.r + (q.size * dt) / q.swells);
+      q.turn += 34 * dt; q.speed += (Math.min(150, 30 + 260 / mm) - q.speed) * ease(dt, 0.09);
+      const s = Math.min(mm, q.speed * dt), j = 16 * dt;
+      for (let i = 0; i < 3; i++) q.pos[i] += (d[i] / mm) * s + j * (Math.sin(q.turn + 9 * q.size) * q.u[i] + Math.cos(1.37 * q.turn) * q.v[i]);
+      const ahead = lens.fwd[0] * (q.pos[0] - lens.pos[0]) + lens.fwd[1] * (q.pos[1] - lens.pos[1]) + lens.fwd[2] * (q.pos[2] - lens.pos[2]);
+      if (q.life > 0 && ahead > 1.8 && mm > 1 + q.r) continue;
+      this.foam[k] = this.foam[this.foam.length - 1]; this.foam.pop();
     }
   }
 

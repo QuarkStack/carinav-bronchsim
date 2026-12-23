@@ -67,7 +67,8 @@ test('what suction brings up from beyond the tip clouds the fluid in front of th
   for (let k = 0; k < 6 / DT; k++) { f.step(DT); out += f.suck(i, port, 6 * DT, 1, DT); most = Math.max(most, ...ahead.slice(0, 5).map((j) => (f.v[j] > 5 ? f.mucus(j) : 0))); if (k === Math.round(1 / DT)) last = out; }
   near(most, 0.2, 0.02, 'as cloudy as what lies further down');
   assert.ok(last > 0.4 && last < 2.2, `${last} mL in the first second`);
-  assert.ok(out > (0.9 * held) / 1000 && out < (1.001 * held) / 1000, `${out} of ${held / 1000} mL came up`);
+  const free = held / 1000 - FLUID.clings.value; // the rest stays on the wall as a film
+  assert.ok(out > 0.93 * free && out < 1.01 * free, `${out} of ${free} mL came up`);
 });
 
 test('a flush on a heap of thick mucus clouds the view to a few cm, and more saline clears it again', () => {

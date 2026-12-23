@@ -6,6 +6,9 @@ import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
 import { CLOUD } from './cloud.js';
 import { MOST, plain } from '../scope/bubbles.js';
+import { FOAM } from '../scope/draw-up.js';
+
+const ROOM = MOST + FOAM;
 
 const SEEN = 60; // mm
 
@@ -62,9 +65,9 @@ export class BubbleView {
   /** wall: the airway material, whose light it shares. */
   constructor(wall) {
     const u = wall.uniforms, g = (this.geometry = new THREE.BufferGeometry());
-    for (const [k, n] of [['position', 3], ['aDisc', 4]]) { const a = new THREE.BufferAttribute(new Float32Array(MOST * 4 * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
-    const ix = new Uint16Array(MOST * 6);
-    for (let i = 0; i < MOST; i++) ix.set([0, 1, 2, 2, 1, 3].map((k) => 4 * i + k), 6 * i);
+    for (const [k, n] of [['position', 3], ['aDisc', 4]]) { const a = new THREE.BufferAttribute(new Float32Array(ROOM * 4 * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
+    const ix = new Uint16Array(ROOM * 6);
+    for (let i = 0; i < ROOM; i++) ix.set([0, 1, 2, 2, 1, 3].map((k) => 4 * i + k), 6 * i);
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud },
@@ -74,13 +77,15 @@ export class BubbleView {
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 2;
   }
 
-  /** pose: { pos, right, up } of the lens; water: the surface they ride on (WaterSurface). The furthest are drawn first. */
-  update(bubbles, { pos: e, right, up }, water = null) {
+  /** pose: { pos, right, up } of the lens; water: the surface they ride on (WaterSurface); foam: those over the froth that suction draws up (DrawUp). The furthest are drawn first. */
+  update(bubbles, { pos: e, right, up }, water = null, foam = []) {
     const near = [];
-    for (const q of bubbles.list) {
-      const v = [q.pos[0] - e[0], q.pos[1] - (water ? water.lifts(q) : 0) - e[1], q.pos[2] - e[2]], mm = Math.hypot(...v);
+    const see = (q, lifts) => {
+      const v = [q.pos[0] - e[0], q.pos[1] - lifts - e[1], q.pos[2] - e[2]], mm = Math.hypot(...v);
       if (mm > 0.5 && mm < SEEN) near.push({ q, v, mm });
-    }
+    };
+    for (const q of bubbles.list) see(q, water ? water.lifts(q) : 0);
+    for (const q of foam) see(q, 0);
     this.mesh.visible = near.length > 0;
     if (!near.length) return;
     near.sort((a, b) => b.mm - a.mm);

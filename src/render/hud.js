@@ -230,9 +230,9 @@ export class Hud {
     const m1 = el('span', null, 'Tip contacts '); m1.append(this.contactsEl);
     const m2 = el('span', null, 'Excess force '); m2.append(this.excessEl);
     const m3 = el('span', null, 'Red-out '); m3.append(this.redEl);
-    this.lensEl = el('b', null, 'clear'); this.salineEl = el('b', null, '0 mL'); this.suctionEl = el('b', null, '0.0 s');
+    this.lensEl = el('b', null, 'clear'); this.salineEl = el('b', null, '0.0 mL'); this.suctionEl = el('b', null, '0.0 s');
     const m4 = el('span', null, 'Lens '); m4.append(this.lensEl);
-    const m5 = el('span', null, 'Saline '); m5.append(this.salineEl);
+    const m5 = el('span', null, 'Fluid '); m5.append(this.salineEl);
     const m6 = el('span', null, 'Suction '); m6.append(this.suctionEl);
     met.append(m1, m2, m3, m4, m5, m6);
     // handle gauges
@@ -365,8 +365,9 @@ export class Hud {
     this.lensEl.classList.toggle('amber', ro.lens !== 'clear');
     put(this.foldEls.data.info, `lens ${ro.lens}`);
     this.foldEls.data.info.classList.toggle('amber', ro.lens !== 'clear');
-    const ml = (x) => (x > 0 && x < 0.95 ? x.toFixed(1) : String(Math.round(x)));
-    this.salineEl.textContent = ro.salineMl ? `${ml(ro.salineMl)} mL instilled, ${ml(ro.suckedMl)} mL returned` : '0 mL';
+    // what came up is all of it, whether saline, mucus or anything else: a suction trap cannot tell them apart
+    const { salineMl: gave = 0, suckedMl: back = 0 } = ro;
+    this.salineEl.textContent = gave || back ? `${gave.toFixed(1)} mL instilled, ${back.toFixed(1)} mL returned` : '0.0 mL';
     this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
     // lever: fill from the middle, + up; the scale is the larger of the two angulations
     const full = Math.max(ro.upMax, ro.downMax);
