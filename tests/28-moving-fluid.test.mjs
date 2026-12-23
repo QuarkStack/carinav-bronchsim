@@ -212,3 +212,19 @@ test('no shader of the airway can put out a point that is not a number', () => {
     for (const [, x] of f.matchAll(/pow\(([^,]*),/g)) assert.match(x, /^(max\(|cl$|nl$)/, `${name}: pow(${x}) of something that may be less than nothing`);
   }
 });
+
+test('the sharp reflections on wet wall come from slopes worked out from the noise, not from one point of the picture to the next', () => {
+  const wall = makeAirwayMaterial(), f = wall.fragmentShader.replace(/\/\/.*/g, ''), uses = [...f.matchAll(/perturb\(vWorld[^;]*;/g)].map((m) => m[0]);
+  assert.equal(uses.length, 1, 'only the tissue is shaded from the picture'); assert.match(uses[0], /w\.height/);
+  for (const m of f.matchAll(/tilted\(([^;]*);/g)) assert.doesNotMatch(m[1], /dFd|fwidth/);
+  const swells = f.slice(f.indexOf('vec3 swells('), f.indexOf('void wetWall('));
+  assert.match(swells, /vslope/); assert.doesNotMatch(swells, /\btints?\(|dFd|fwidth/, 'nor from noise blended by the graphics card, whose steps show');
+  // the moving patterns come round to where they began when the fluid's own time does (640 s, on noise that repeats every 64)
+  for (const [, x] of swells.matchAll(/([\d.]+) \* uTime/g)) assert.ok(Math.abs((x * 10) % 1) < 1e-9 && Math.abs(((x * 640) / 64) % 1) < 1e-9, `${x} a second`);
+  // and the way each airway runs reaches the wall's shader, for the ripples that travel along it
+  const w = new WaterSurface(wall), c = care(), L = lensIn('RMB', 0.4);
+  for (let k = 0; k < 60; k++) c.update(DT, { lens: L, gap: 20, flush: true });
+  w.update(c.fluid, DT, L.pos, L.fwd, c);
+  const T = wall.uniforms.uFluid.value.image.data, n = c.fluid.grid.cells.length, each = T.length / n;
+  for (const x of c.fluid.grid.cells) assert.ok(Math.abs(Math.hypot(T[x.i * each + 13], T[x.i * each + 14], T[x.i * each + 15]) - 1) < 1e-3);
+});

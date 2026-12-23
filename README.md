@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.5-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.6-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -258,8 +258,12 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 
 What it looks like:
 
-- **A stream** runs down the lower wall as threads that catch the light, turns over the edge of the carina into the
+- **A stream** runs down the lower wall as a clear, glossy coat, turns over the edge of the carina into the
   bronchus that lies lower, and leaves the wall wetter behind it for about half a minute.
+- **The last film** (under about 1.5 mL, and what clings to the wall) is that same coat. Since 0.13.6 it is seen only by
+  what it mirrors: small sharp reflections of the scope's light on swells whose slopes are worked out in the shader. Up
+  to 0.13.5 lines were painted on, which looked chalky, and slopes were taken from one point of the picture to the
+  next, which broke the highlights into dots on a real graphics card. Right beside the lens it is only a faint sheen.
 - **A pool** has a level surface that mirrors the airway, with a bright, broken line where it meets the wall, which is a
   deeper red under it. Where airways meet, their pools meet at one height, and each slopes from there into its own
   bronchus. Seen from inside, the surface is a dark mirror overhead.

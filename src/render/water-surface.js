@@ -189,11 +189,12 @@ void main() {
   float thick = clamp(0.08 + 0.20 * deep + (0.9 * ink + 0.9 * clamp(3.0 * vBody.y, 0.0, 1.0) * (0.35 + 0.65 * deep)) * (1.0 - uUnder), 0.0, 0.96);
   float sheet = smoothstep(0.0, 0.9, vFlow.w) * smoothstep(0.5, 3.0, d); // too close to the lens to be in focus
   if (!face) sheet *= smoothstep(0.0, 0.45, vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge
-  vec3 shine = vec3(1.0, 0.95, 0.92) * glint * min(fall, 1.5) * (1.0 - uUnder);
+  float sharp = mix(0.10, 1.0, smoothstep(2.5, 9.5, d)); // next to the lens it is out of focus, and only a faint sheen
+  vec3 shine = vec3(1.0, 0.95, 0.92) * glint * min(fall, 1.5) * (1.0 - uUnder) * sharp;
   if (face) {
     // where it climbs the wall it catches the light in a thin, broken line, with a dark one outside it
-    float wide = 0.02 + 0.25 * fwRim, line = 1.0 - smoothstep(0.4 * wide, wide, abs(rim - 0.93));
-    shine += vec3(1.0, 0.93, 0.89) * line * (0.12 + 2.2 * smoothstep(0.5, 0.75, ripple(vWorld * 0.7 + vBody.z).x)) * fall * 0.03 / wide * (below ? 2.0 : 1.0);
+    float wide = 0.02 + 0.13 * fwRim, line = 1.0 - smoothstep(0.4 * wide, wide, abs(rim - 0.93));
+    shine += vec3(1.0, 0.93, 0.89) * line * (0.12 + 2.2 * smoothstep(0.5, 0.75, ripple(vWorld * 0.7 + vBody.z).x)) * min(fall, 1.2) * mix(0.4, 1.0, sharp) * 0.03 / wide * (below ? 2.0 : 1.0);
     thick = max(thick, 0.45 * smoothstep(0.93, 1.0, rim));
     body *= 1.0 - 0.6 * smoothstep(0.93, 1.0, rim);
     sheet *= 1.0 - smoothstep(0.945, 0.985, rim); // the wall hides the rest
@@ -351,7 +352,7 @@ export class WaterSurface {
       T[o + 4] = 1 - Math.exp(-v / c.h / 2.5); T[o + 5] = this.speed[i]; T[o + 6] = this.trail[i]; T[o + 7] = this.pool[i];
       T[o + 8] = F.v[i] > 0.01 ? clamp(F.mix[m + 1] / F.v[i], 0, 1) : 0; T[o + 9] = F.v[i] > 0.01 ? clamp(F.mix[m + 2] / F.v[i], 0, 1) : 0; T[o + 10] = this.pool[i] * (!this.faced[i] ? 1 - smoothstep(0.8, 0.97, f) : c.steep ? 0 : 1 - smoothstep(0.3, 0.5, f)); // (a face has an edge of its own)
       T[o + 11] = this.faced[i] ? 0 : this.high[i];
-      T[o + 12] = this.coat[i];
+      T[o + 12] = this.coat[i]; T[o + 13] = c.a[0]; T[o + 14] = c.a[1]; T[o + 15] = c.a[2];
     }
     this.wall.uFluid.value.needsUpdate = true;
   }
