@@ -219,6 +219,7 @@ test('the sharp reflections on wet wall come from slopes worked out from the noi
   for (const m of f.matchAll(/tilted\(([^;]*);/g)) assert.doesNotMatch(m[1], /dFd|fwidth/);
   const swells = f.slice(f.indexOf('vec3 swells('), f.indexOf('void wetWall('));
   assert.match(swells, /vslope/); assert.doesNotMatch(swells, /\btints?\(|dFd|fwidth/, 'nor from noise blended by the graphics card, whose steps show');
+  assert.match(f, /fine = min\([^;]*w\.bend \* mmPerPx/, 'and one finer than a point of the picture is drawn wider and fainter, not as dots');
   // the moving patterns come round to where they began when the fluid's own time does (640 s, on noise that repeats every 64)
   for (const [, x] of swells.matchAll(/([\d.]+) \* uTime/g)) assert.ok(Math.abs((x * 10) % 1) < 1e-9 && Math.abs(((x * 640) / 64) % 1) < 1e-9, `${x} a second`);
   // and the way each airway runs reaches the wall's shader, for the ripples that travel along it

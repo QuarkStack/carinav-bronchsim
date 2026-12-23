@@ -230,7 +230,7 @@ vec4 tints(vec3 p) { return 0.55 * tint(p) + 0.3 * tint(p * 2.1 + 7.3) + 0.15 * 
 // slopes, which bends the highlights but not the shading of the tissue under it. Then the fluid that has run over it or
 // clings to it: how much of the wall here it covers (0..1), and its own slope. Slopes are worked out from the noise itself
 // (vslope): taken from one point of the picture to the next they broke sharp highlights up into dots.
-struct Wall { vec3 albedo; float height; float wet; vec3 slope; float coat; vec3 tilt; };
+struct Wall { vec3 albedo; float height; float wet; vec3 slope; float coat; vec3 tilt; float bend; }; // bend: how fast the coat's slope turns, per mm
 
 // capillaries: thin lines where a warped noise field crosses its middle, at two scales, faded out where they would
 // be thinner than a pixel (0.25 and 0.8: how fast the two fields change per mm, on average); gate leaves whole
@@ -376,7 +376,7 @@ Wall treeWall(float mmPerPx) {
   w.height = 0.0;
 #endif
   // the film: thicker in patches, where it stands in threads and beads
-  w.wet = 0.6; w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0);
+  w.wet = 0.6; w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0); w.bend = 0.0;
 #if DETAIL > 0
   float patchy = smoothstep(0.42, 0.70, 0.6 * t2.b + 0.4 * t3.b);
   w.wet = 0.35 + 0.65 * patchy;
@@ -395,13 +395,14 @@ Wall treeWall(float mmPerPx) {
 // How the surface of a film of fluid slopes: it stands in swells a few millimetres across and in finer threads between
 // them, which lie almost still, and in ripples that travel with the stream. (Those come and go with its speed, so that
 // nothing jumps where it turns round, and fade where the airway meets the next.)
-vec3 swells(float v, float way) {
+vec3 swells(float v, float way, out float bend) {
   vec4 a = vslope(vWorld * 0.62 + vec3(7.0, 3.0, 0.10 * uTime));
-  vec3 g = 0.62 * a.xyz;
+  vec3 g = 0.62 * a.xyz; bend = 1.5;
 #if DETAIL > 0
   vec4 b = vslope(vWorld * 1.35 + 1.6 * a.w + vec3(41.0, 0.10 * uTime, 19.0));
   float thread = 2.0 * b.w - 1.0, k = 1.0 + 10.0 * thread * thread;
   g += -0.13 * 20.0 * thread / (k * k) * 2.7 * b.xyz;
+  bend += 19.0 * dot(b.xyz, b.xyz) / (k * k);
 #endif
   float moves = v * (1.0 - smoothstep(0.2, 0.7, vSeam));
   if (moves > 0.01) {
@@ -409,7 +410,7 @@ vec3 swells(float v, float way) {
     float r = max(vAround.w, 0.8);
     vec2 cs = vAround.yz / max(length(vAround.yz), 1e-4);
     vec4 c = vslope(vec3(cs * r * 1.4, vAround.x * 0.50 - way * uTime * 19.0) + vec3(vBranch * 5.17 + 41.0, 13.0, 0.0));
-    g += 0.60 * moves * (T * dot(c.xy, vec2(-cs.y, cs.x)) * 1.4 + A * c.z * 0.50);
+    g += 0.60 * moves * (T * dot(c.xy, vec2(-cs.y, cs.x)) * 1.4 + A * c.z * 0.50); bend += 2.0 * moves;
   }
   return g;
 }
@@ -433,7 +434,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
     w.wet = mix(w.wet, 1.0, 0.85 * trail);
     w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.25 * trail);
     w.coat = 0.85 * trail; w.slope *= 1.0 - w.coat;
-    if (w.coat > 0.01) w.tilt = 0.8 * swells(0.0, 1.0);
+    if (w.coat > 0.01) w.tilt = 0.8 * swells(0.0, 1.0, w.bend);
     return;
   }
   float way = vPool.z < 0.0 ? -1.0 : 1.0, v = smoothstep(2.0, 32.0, abs(vPool.z));
@@ -453,7 +454,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   // out along the airway, with finer ones that travel with it where it runs, and rounds off at its edge
   float lip = clamp((lie + 0.25) / 0.6, 0.0, 1.0);
   w.coat = max(runs, 0.85 * trail * (1.0 - under));
-  w.tilt = swells(v, way) * mix(0.8, 1.0, runs) + vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
+  w.tilt = swells(v, way, w.bend) * mix(0.8, 1.0, runs) + vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
   // a pool ends in a fine bright line where it climbs the wall: no thinner than a point of the picture, but fainter, and
   // softer and fainter very near the lens, which cannot focus there
   float wr = 0.035 + 0.6 * depthPx + 0.025 * max(0.0, 7.0 - d), de = depth / wr;
@@ -478,7 +479,7 @@ void coated(inout Wall w, float mmPerPx) {
 #if UPPER > 0
 Wall upperWall(float mmPerPx, float cordT, float epiT) {
   Wall w;
-  w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0);
+  w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0); w.bend = 0.0;
   vec4 patches = tints(vWorld * 0.21 + 13.0); // blotches, pale patches, where vessels show
   float blot = smoothstep(0.48, 0.78, patches.r), pale = smoothstep(0.5, 0.82, patches.g);
 #if DETAIL > 1
@@ -591,13 +592,14 @@ void main() {
   float spec = (pow(cl, 380.0) * 1.5 + pow(cl, 48.0) * 0.10) * w.wet + pow(cl, 10.0) * 0.04; // (with no relief to break it up, a broad sheen shows the facets of the wall)
 #endif
   // fluid on the wall: smooth and glossy. It fills the relief under it, and catches the light more readily than one
-  // point of light would make it, since that is wider and comes back from the walls as well. A small, hard reflection of the scope's light, spread and fainter by
-  // as much where it is finer than a point of the picture or too near to focus, and the lit airway mirrored in it
+  // point of light would make it, since that is wider and comes back from the walls as well. A small, hard reflection of
+  // the scope's light, spread and fainter by as much where the film turns so fast that it would be finer than a point of
+  // the picture (it would break into dots) or is too near to focus, and the lit airway mirrored in it
   if (w.coat > 0.01) {
     vec3 n0 = normalize(vNormal), side = n0 - l * dot(n0, l); // (no point of it leans further from the light than 0.36, about 20 degrees)
     vec3 nc = tilted(normalize(l + side * min(1.0, 0.36 / max(length(side), 1e-3))), w.tilt, 2.0);
-    float c = clamp(dot(nc, l), 0.0, 1.0), wide = 0.4 * mmPerPx + 0.020 * max(0.0, 7.0 - sqrt(d2)), e = 1.0 / (1.0 / 900.0 + wide * wide);
-    float mirror = 0.03 + 0.97 * pow(max(1.0 - c, 0.0), 4.0), hot = pow(max(c, 0.0), e) * 6.0 * e / 900.0 + pow(max(c, 0.0), 60.0) * 0.22;
+    float c = clamp(dot(nc, l), 0.0, 1.0), fine = min(0.5 * w.bend * mmPerPx / sqrt(max(ndl, 0.15)), 0.12), wide = fine + 0.020 * max(0.0, 7.0 - sqrt(d2)), e = 1.0 / (1.0 / 900.0 + wide * wide);
+    float mirror = 0.03 + 0.97 * pow(max(1.0 - c, 0.0), 4.0), hot = pow(max(c, 0.0), e) * 6.0 * pow(max(e, 0.0) / 900.0, 0.8) + pow(max(c, 0.0), 60.0) * 0.22;
     spec = mix(spec, hot + mirror * 0.75 * smoothstep(0.15, 0.95, c), w.coat);
   }
   spec *= mix(0.10, 1.0, smoothstep(2.5, 9.5, sqrt(d2))); // next to the lens it is out of focus: a faint sheen, not white
