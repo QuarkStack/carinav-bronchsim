@@ -63,6 +63,15 @@ float vnoise(vec3 p) {
   vec2 n = mix(m.xz, m.yw, f.x);
   return mix(n.x, n.y, f.y);
 }
+// the same with its slope in xyz and the noise in w, for relief without screen-space derivatives: those are shared by
+// four points of the picture at a time, which shows as little steps in a sharp highlight
+vec4 vslope(vec3 p) {
+  vec3 i = floor(p), f = p - i, s = f * f * (3.0 - 2.0 * f), ds = 6.0 * f * (1.0 - f);
+  ivec3 c = ivec3(i) & 63;
+  vec4 a = texelFetch(uNoise, c, 0), up = texelFetch(uNoise, ivec3(c.xy, (c.z + 1) & 63), 0) - a, m = a + up * s.z;
+  vec2 n = mix(m.xz, m.yw, s.x), dx = m.yw - m.xz, dz = mix(up.xz, up.yw, s.x);
+  return vec4(vec3(mix(dx.x, dx.y, s.y), n.y - n.x, mix(dz.x, dz.y, s.y)) * ds, mix(n.x, n.y, s.y));
+}
 // the same noise blended by the graphics card, four different fields in one read. Its steps are too coarse for relief
 // but do not show in colour
 vec4 tint(vec3 p) {

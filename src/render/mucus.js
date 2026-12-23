@@ -40,12 +40,18 @@ varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vLies;
 ${NOISE}
+/** Relief whose slope is g (mm per mm), no steeper than 0.9. */
+vec3 lean(vec3 n, vec3 g) {
+  g -= n * dot(g, n);
+  return normalize(n - g * min(1.0, 0.9 / max(length(g), 1e-6)));
+}
 void main() {
   float mmPerPx = length(fwidth(vWorld));
   vec3 l = uLight - vWorld;
   float d2 = dot(l, l), d = sqrt(d2);
   l /= max(d, 1e-3);
-  float n0 = vnoise(vWorld * 0.8 + 5.0), n1 = vnoise(vWorld * 1.9 + 31.0), n2 = vnoise(vWorld * 4.1 + 17.0);
+  vec4 s0 = vslope(vWorld * 0.8 + 5.0), s1 = vslope(vWorld * 1.9 + 31.0), s2 = vslope(vWorld * 4.1 + 17.0);
+  float n0 = s0.w, n1 = s1.w, n2 = s2.w;
   // thin at its ragged edge, where the wall shows through
   float deep = max(0.0, vLies.x + 0.5 * (n0 - 0.5) + 0.3 * (n1 - 0.5) + 0.1 * (n2 - 0.5) - 0.12);
   float body = 1.0 - exp(-deep * (0.9 + 1.5 * deep));
@@ -56,20 +62,24 @@ void main() {
 #endif
   vec3 c = mix(vec3(0.375, 0.315, 0.22), vec3(0.385, 0.285, 0.12), smoothstep(0.35, 0.70, tint(vWorld * 0.21 + 9.0).r));
   c *= 0.78 + 0.30 * n1 + 0.14 * n2;
-  float close = 1.0 - smoothstep(1.4, 3.6, d), h = 0.0, film = 0.0; // too near the lens to focus
+  float close = 1.0 - smoothstep(1.4, 3.6, d); // too near the lens to focus
 #if DETAIL > 0
   float fine = (1.0 - smoothstep(0.06, 0.28, mmPerPx)) * (1.0 - close);
-  h = 0.30 * n0 + 0.20 * n1 + 0.07 * n2 * fine;
+  vec3 rise = 0.30 * 0.8 * s0.xyz + 0.20 * 1.9 * s1.xyz + 0.07 * 4.1 * fine * s2.xyz; // the slope of its lumps
   // fibres: drawn out one way, and toward the channel when it pulls
   vec3 u = vWorld + 0.9 * vec3(n0, n1, n0), to = vWorld - uPort;
-  float fib = vnoise(vec3(dot(u, vec3(1.9, 1.3, -1.6)), dot(u, vec3(0.35, -0.45, 0.2)), 7.0) * 1.3);
+  const vec3 A = vec3(2.47, 1.69, -2.08), B = vec3(0.455, -0.585, 0.26);
+  vec4 fib = vslope(vec3(dot(u, A), dot(u, B), 9.1));
+  fib.xyz = A * fib.x + B * fib.y;
   if (vLies.y > 0.02) {
     float far = max(length(to), 0.3);
-    fib = mix(fib, vnoise(to / far * 9.0 + vec3(0.0, 0.0, 0.25 * far + 2.0 * uTime)), smoothstep(0.02, 0.35, vLies.y));
+    vec3 out1 = to / far;
+    vec4 drawn = vslope(out1 * 9.0 + vec3(0.0, 0.0, 0.25 * far + 2.0 * uTime));
+    drawn.xyz = (drawn.xyz - out1 * dot(drawn.xyz, out1)) * 9.0 / far;
+    fib = mix(fib, drawn, smoothstep(0.02, 0.35, vLies.y));
   }
-  c *= 1.0 + 0.40 * fine * (fib - 0.5);
-  h += 0.10 * fine * fib;
-  film = 0.07 * n1 + 0.05 * n2;
+  c *= 1.0 + 0.40 * fine * (fib.w - 0.5);
+  rise += 0.10 * fine * fib.xyz;
 #endif
 #if DETAIL > 1
   // pinhole bubbles: a dark rim round a bright middle
@@ -84,12 +94,12 @@ void main() {
   vec3 n = normalize(vNormal);
   if (dot(n, l) < -0.2) n = -n; // seen from inside
 #if DETAIL > 0
-  n = perturb(vWorld, n, h * (1.0 - close) * (1.0 - smoothstep(0.10, 0.40, mmPerPx)), 0.9, 1.0);
+  n = lean(n, rise * (1.0 - close) * (1.0 - smoothstep(0.10, 0.40, mmPerPx)));
 #endif
   // light goes some way into it, so its shadows are soft
   float ndl = dot(n, l), diff = max((ndl + 0.55) / 1.55, 0.0), cl = max(ndl, 0.0);
 #if DETAIL > 1
-  cl = max(dot(perturb(vWorld, n, film, 0.9, 1.0), l), 0.0);
+  cl = max(dot(lean(n, 0.07 * 1.9 * s1.xyz + 0.05 * 4.1 * s2.xyz), l), 0.0); // the wet film on it
 #endif
   float spec = (pow(cl, 260.0) * 0.9 + pow(cl, 30.0) * 0.12) * (1.0 - close) * (1.0 - uUnder);
 #if DETAIL == 0
