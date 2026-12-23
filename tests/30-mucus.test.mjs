@@ -111,6 +111,14 @@ test('secretions: the same for the same seed, another place for another, none by
   assert.deepEqual(clearedOf(a.f, a.places), { of: a.places.length, cleared: 0 });
   a.f.gel.fill(0); a.f.mix.fill(0);
   assert.equal(clearedOf(a.f, a.places).cleared, a.places.length);
+  // mixed: a heap and plugs on both sides, and dilute fluid as well
+  for (let k = 0; k < 6; k++) {
+    const { f, places, ml } = lay('mixed', `m${k}`), of = (side) => places.filter((p) => p.slot[0] === side && p.cells.some((j) => f.gel[j] > 20)).length;
+    assert.ok(of('R') >= 1 && of('L') >= 1, 'plugs in segments of both lungs');
+    for (const id of ['BI', 'LMB']) { const i = airway.branches.findIndex((b) => b.id === id); let x = 0; for (let j = grid.first[i]; j < grid.first[i] + grid.count[i]; j++) x += f.gel[j]; assert.ok(x > 250 && x < 1500, `${id}: ${x} mm3`); }
+    assert.ok(ml.airways > 3 && ml.thick < 4, `${ml.airways} mL of fluid, ${ml.thick} mL thick`);
+  }
+  assert.deepEqual([...lay('mixed', 'one').f.gel], [...lay('mixed', 'one').f.gel]);
   const none = lay('none', 'one'); assert.equal(none.places.length, 0); assert.ok(!none.f.wet && !none.f.gelled);
 });
 

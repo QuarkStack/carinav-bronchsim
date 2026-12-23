@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.2-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.3-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -8,7 +8,7 @@ frequencies, a private airway file option read on your own computer, and three d
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
-cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions or thick mucus. There is no
+cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions, thick mucus, or a mix of them. There is no
 physiology yet (no breathing or cough).
 
 ## Run it
@@ -287,27 +287,33 @@ and how much is returned. They can be changed during a run, are kept between vis
 the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
 before), so a speed set in an earlier version goes back to the starting value.
 
-### Mucus (0.13.2)
+### Mucus (0.13.3)
 
-Start screen, **Secretions**: none (the default), dilute, mucoid, or thick. Where they lie differs from run to run, mostly in the
+Start screen, **Secretions**: none (the default), dilute, mucoid, thick, or mixed. Where they lie differs from run to run, mostly in the
 segments that point backward, and a replay puts them back in the same places. The debug panel (Fluid) can also put some
-ahead of the lens. The page address takes `secretions=dilute`, `secretions=thin` (mucoid) or `secretions=thick`.
+ahead of the lens. The page address takes `secretions=dilute`, `secretions=thin` (mucoid), `secretions=thick` or
+`secretions=mixed`.
 
-- **Dilute and mucoid secretions** are fluid with mucus in it, 3.5% and 32% by volume. About 10 mL lie in the airways drawn: they
-  fill four to six segments, so that the lens goes under, and stand in pools in the wider airways. They run and pool like saline, only slower: with 12% mucus at half
-  the speed, with a third at about a tenth. They come up the channel more slowly as well.
-- **How cloudy fluid is** goes by the share of mucus in it and nothing else, without steps: saline clears it, thick mucus
-  washed into it clouds it, and stirring mixes it with what lies next to it. Each mm takes a share of the light on the way out and back
-  and sends some straight back as a pale veil. At 32% the lens under the surface sees 2 to 3 cm ahead; at 3.5% it is almost clear.
-  From above, a mucoid pool is cream-coloured and hides what is under it. The debug panel shows the share and the sight at the lens, and
-  has a slider for it.
+- **Dilute and mucoid secretions** are fluid with mucus in it, as much as 3.5 and 32 mL of thick mucus in each litre. About 10 mL lie in the airways drawn: they
+  fill four to six segments, so that the lens goes under, and stand in pools in the wider airways. They run and pool like saline, only slower: with 20 mL of thick mucus a litre at half
+  the speed, with 32 at about a quarter. They come up the channel more slowly as well.
+- **How cloudy fluid is** is worked out for every 4 mm of airway as the run goes: the mucus in the fluid there over the volume it has at that
+  moment, in mL of thick mucus a litre, without steps. So saline clears it and thick mucus washed into it clouds it. The lung takes up
+  saline but no mucus, so fluid that waits gets cloudier: 1 mL of mucus in 50 mL is 20 mL/L, and 33 once 20 mL of the saline is gone.
+  Suction takes both and leaves it as cloudy as it was. Stirring mixes it with what lies next to it, breathing mixes it slowly, and
+  what suction brings up from beyond the tip passes the lens and clouds what is in front of it. Each mm takes a share of the light on the way out and back
+  and sends some straight back as a pale veil. At 32 mL/L the lens under the surface sees 2 to 3 cm ahead, at 10 about 8 cm; at 3.5 it is almost clear.
+  From above, a mucoid pool is cream-coloured and hides what is under it. The debug panel shows the cloudiness and the sight at the lens, and
+  how much mucus is stuck, in the fluid and returned; it has a slider for how cloudy mucus makes the fluid.
 - **Debris**: specks of 0.1 to 0.5 mm and see-through fluff of 1 to 4 mm float in any fluid with some mucus in it. They hang and
   drift while it is still, whirl round the airway for a few seconds after a flush, and are drawn in to the channel by suction. They are
   for the look only and change nothing in the run; there are fewer of them at lower wall detail (Graphics).
 - **Thick mucus** stays where it lies, as patches on the back wall and as heaps or plugs in three to five segments. It
   gives way only when enough of it lies on a steep enough slope, and it holds up any fluid that runs down to it.
+- **Mixed** has a heap of about 0.5 to 1 mL in the bronchus intermedius and in the left main bronchus, two plugs and one or two segments of dilute
+  fluid on each side, and dilute pools between them.
 - **Saline** loosens it: what rushes over it takes some up, so a flush with suction clears about half of a small plug, and
-  it takes two or three. Saline lying still on it does next to nothing.
+  it takes two or three. What is taken up swells with the saline to 10 times its volume of cloudy mucus. Saline lying still on it does next to nothing.
 - **Suction** draws thick mucus only where the channel touches it, or from up to about 1 cm on in a bronchus the scope fills, at
   about 3% of the speed of saline and in slugs. Thick mucus drawn up without saline collects in the channel. After about 0.5 mL
   (standard scope; 1.1 mL therapeutic, 0.2 mL ultrathin) the channel is **blocked**, and nothing comes up until it is flushed.
@@ -717,6 +723,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 29. The window: nothing covers the picture at any window size, with any of the aids; on a laptop the aids do not make it smaller; folds and the legend are kept as they were left.
 30. Mucus: thick mucus stays where it sticks unless it is thin enough or steep enough to creep; a plug holds fluid up; nothing is lost or made; the more mucus in the fluid, the slower it runs, and saline alone runs exactly as before; a flush with suction clears about half of a small plug; suction draws it only where it touches it; the channel blocks without saline and clears with a flush; secretions repeat with the seed and in a replay; it is drawn inside the airway.
 31. Cloudy fluid and debris: more mucus makes the fluid cloudier and saline clears it, without steps; the sight through mucoid fluid is 2 to 3 cm; stirring mixes neighbouring fluid and loses nothing; the runny secretions fill segments deep enough to cover the lens and stay there; debris stays in the fluid, whirls when it is flushed or suctioned, calms down, stands still in a pause, is absent from clean saline and changes nothing in the run.
+32. Cloudiness as the run goes: the lung takes up saline and no mucus, so what is left gets cloudier and mucus is never made or lost; suction by itself leaves the fluid as cloudy as it was and saline clears it; what comes up from beyond the tip clouds what is in front of the lens; a flush on a heap of thick mucus shortens the view to a few cm, and more saline clears it again.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

@@ -15,7 +15,7 @@
 // The times the airway takes to shut and spring open, and the look of the water, are read from published clips.
 
 import { LensFX } from '../render/lens-fx.js';
-import { AirwayFluid } from './fluid.js';
+import { AirwayFluid, FLUID } from './fluid.js';
 import { Bubbles } from './bubbles.js';
 import { SECRETIONS, SHARE, placeSecretions, clearedOf } from './secretions.js';
 import { clamp, smoothstep } from '../math.js';
@@ -107,7 +107,7 @@ export class LensCare {
    * @param o.seed      the run's seed string
    * @param o.cold      start with a cold lens, which fogs in the warm mouth
    * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
-   * @param o.secretions what lies in the airways at the start: 'none' (default), 'dilute', 'thin' or 'thick' (secretions.js)
+   * @param o.secretions what lies in the airways at the start: 'none' (default), 'dilute', 'thin', 'thick' or 'mixed' (secretions.js)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
@@ -422,7 +422,7 @@ export class LensCare {
   /** Mucus going up the channel: it lodges there, and saline drawn up with it carries it on. */
   _channel(dt, got, fromAirway) {
     const F = this.fluid, thick = fromAirway && got > 0 ? F.thick / 1000 : 0, mucus = fromAirway && got > 0 ? F.taken[1] / 1000 : 0;
-    this.count.mucusMl += mucus;
+    this.count.mucusMl += thick + (mucus - thick) / FLUID.swells.value; // as thick mucus, whether it came up thick or in the fluid
     this.tug += (Math.min(1, thick / (0.02 * this.drawMlS * dt)) - this.tug) * ease(dt, thick > 0 ? 0.08 : 0.2);
     if (this.tug < 0.01) this.tug = 0;
     if (thick > 0 || this.clog > 0) {

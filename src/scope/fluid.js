@@ -12,8 +12,11 @@
 // Mucus comes in two forms. Mixed into the fluid it runs with it, the slower the more there is. Thick mucus sticks where
 // it lies ("gel"): like toothpaste it holds until enough of it lies on a steep enough slope, so it fills the lower part
 // of an airway or plugs it, and fluid dams up behind it. Saline washing over it takes it up into the fluid bit by bit,
-// and suction draws it straight up when the channel touches it, slowly. How cloudy the fluid is goes by the share of
-// mucus it has taken up: more mucus, cloudier; more saline, clearer. Stirred fluid mixes with what lies next to it.
+// and suction draws it straight up when the channel touches it, slowly.
+//
+// How cloudy the fluid is goes by the mucus it holds for the volume it has at that moment: more mucus, cloudier; more
+// saline, clearer. The lung takes up saline but no mucus or blood, so what is left gets cloudier as saline goes. Stirred
+// fluid mixes with what lies next to it, and breathing mixes it a little all the time.
 //
 // It reads the airway and changes nothing the scope feels. All of it is plain arithmetic at a fixed step, so a replay
 // floods the same airways again.
@@ -38,7 +41,7 @@ export const FLUID = {
     note: 'how hard thick mucus must be pushed before it gives (yield stress). Sputum: 1 to 40 Pa in COPD, 0.1 to 100 Pa in cystic '
       + 'fibrosis, under 3 Pa in health (reviews: Abrami 2024, doi 10.3390/ijms25031933; arXiv 2510.15562). At 25 Pa a layer 2.5 mm thick stays on an upright wall',
   },
-  thinsAt: { value: 0.12, basis: 'estimate', note: 'the share of mucus at which the fluid runs at half the speed of saline' },
+  thinsAt: { value: 0.2, basis: 'estimate', note: 'the share of mucus at which the fluid runs at half the speed of saline' },
   washS: { value: 0.9, basis: 'estimate', note: 'share of the thick mucus that saline rushing over it takes up each second: a flush with suction clears about half of a small plug, so it takes 2 or 3' },
   soakS: { value: 0.008, basis: 'estimate', note: 'and that lying still on it' },
   clouds: {
@@ -46,6 +49,12 @@ export const FLUID = {
     note: 'how cloudy mucus makes the fluid: the light lost in each mm, for a fluid that is all mucus. It goes by the share of mucus alone, so saline clears '
       + 'it. At a third mucus the lens sees 2 to 3 cm ahead, at a thirtieth it is almost clear',
   },
+  swells: {
+    value: 10, basis: 'estimate',
+    note: 'thick mucus taken up by saline swells with it to this many times its volume of cloudy mucus. 1 mL of it in 30 mL of fluid is then as cloudy as '
+      + 'mucoid secretions (the lens sees 2 to 3 cm), and in 200 mL almost clear',
+  },
+  breathS: { value: 0.15, basis: 'estimate', note: 'and how fast breathing mixes the fluid in the small airways with what stands above them, a second' },
   blendS: { value: 5, basis: 'estimate', note: 'how fast stirring mixes the fluid of neighbouring places (4 mm apart), a second' },
   thickMl: { value: 0.03, basis: 'estimate', note: 'thick mucus comes up the channel at this share of the speed of saline' },
 };
@@ -67,6 +76,7 @@ const DRY = 0.5;          // mm3 (half a microlitre) left in a slice counts as d
 const STORE_MM = 8;       // the store's floor lies this far on from the end of the last airway drawn
 const STORE_ML = 2, STORE_RISE = 25; // and its surface rises this much (mm) with each so many mL
 const BRIM_ML = 0.25;     // of old secretions in each, within reach of suction
+const BREATHS = 0.06;     // breathing stirs fluid at least this much, for mixing it
 const PA_MM = 9.8;        // Pa under each mm of mucus
 const CREEP = 1.5;        // mm/s, thick mucus pushed twice as hard as it takes to move it
 const GRIP = 1.0;         // mm: suction reaches this far to thick mucus, less than to water
@@ -279,6 +289,8 @@ export class AirwayFluid {
   mucus(i) { return i < 0 || this.v[i] < DRY ? 0 : clamp(this.mix[i * NK + 1] / this.v[i], 0, 1); }
   /** How cloudy the fluid of slice i is: the share of the light lost in each mm of it. */
   cloud(i) { return this.set.clouds * this.mucus(i); }
+  /** The same as an amount: mL of thick mucus in each litre of it. */
+  perLitre(i) { return (1000 * this.mucus(i)) / FLUID.swells.value; }
   /** Whatever lies in the airways now has filled the small ones beyond as well, so that it stays where it is. */
   brim() {
     this.grid.stores.forEach(({ cell, floor }, s) => {
@@ -351,9 +363,10 @@ export class AirwayFluid {
       if (head > 0 && v[cell] >= DRY && !this.shut) {
         const q = Math.min(this.set.distalMlS * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]) * this._ease(cell);
         for (let k = 0; k < NK; k++) {
-          const x = (q * this.mix[cell * NK + k]) / v[cell];
-          this._in[cell * NK + k] -= x; st.mix[k] += x * st.share; st.v += x * st.share; this.gone += x * (1 - st.share);
+          const x = (q * this.mix[cell * NK + k]) / v[cell], stays = k ? x : x * st.share; // only saline is taken up
+          this._in[cell * NK + k] -= x; st.mix[k] += stays; st.v += stays; this.gone += x - stays;
         }
+        this._breathe(cell, st, dt);
       } else if (floor > lv[cell] && st.v > 0) this._fromStore(st, Math.min(st.v, 0.2 * this.set.distalMlS * 1000 * dt), (k, x) => { this._in[cell * NK + k] += x; });
     }
     let any = 0;
@@ -370,6 +383,14 @@ export class AirwayFluid {
     this.version++;
   }
 
+  /** Breathing moves fluid to and fro between a small airway and what stands above it: as much of the one as of the other. */
+  _breathe(cell, st, dt) {
+    const j = cell * NK, a = this.v[cell], b = st.v, m = this.mix, n = st.mix;
+    if (a < DRY || b < DRY || (m[j + 1] * b === n[1] * a && m[j + 2] * b === n[2] * a)) return;
+    const q = Math.min(0.2, FLUID.breathS.value * dt) * Math.min(a, b);
+    for (let k = 0; k < NK; k++) { const x = Math.min(q * (n[k] / b - m[j + k] / a), n[k]); n[k] -= x; this._in[j + k] += x; }
+  }
+
   /** Thick mucus: what the fluid over it takes up, and what is heavy enough on a slope to creep down. */
   _thick(dt) {
     const { cells, links } = this.grid, { gel, v, stir } = this, soft = this._soft();
@@ -380,9 +401,11 @@ export class AirwayFluid {
       if (v[i] < DRY) continue;
       const fresh = 1 - this.mucus(i), over = Math.min(1, (4 * v[i]) / Math.min(cells[i].full, 4 * gel[i] + 20));
       const share = (FLUID.soakS.value + FLUID.washS.value * stir[i]) * soft * fresh * fresh * over;
-      const q = Math.min(gel[i], 400 * dt, (share * gel[i] + 12 * share) * dt);
-      gel[i] = gel[i] - q < DRY ? 0 : gel[i] - q;
-      this.mix[i * NK + 1] += q; v[i] += q;
+      let q = Math.min(gel[i], 400 * dt, (share * gel[i] + 12 * share) * dt);
+      if (gel[i] - q < DRY) q = gel[i]; // the last of it goes at once
+      gel[i] -= q;
+      const water = Math.min(this.mix[i * NK], q * (FLUID.swells.value - 1)); // it swells with
+      this.mix[i * NK] -= water; this.mix[i * NK + 1] += q + water; v[i] += q;
       this._stands(i);
     }
     for (let l = links.length - 1; l >= 0; l--) {
@@ -414,8 +437,8 @@ export class AirwayFluid {
   _blend(dt) {
     const m = this.mix, v = this.v, s = this.stir;
     for (const { a, b } of this.grid.links) {
-      const much = Math.min(s[a], s[b]);
-      if (much < 0.02 || v[a] < DRY || v[b] < DRY) continue;
+      const much = Math.max(BREATHS, Math.min(s[a], s[b]));
+      if (v[a] < DRY || v[b] < DRY) continue;
       const i = a * NK, j = b * NK;
       if (m[i + 1] * v[b] === m[j + 1] * v[a] && m[i + 2] * v[b] === m[j + 2] * v[a]) continue; // the same in both
       const q = Math.min(0.2, FLUID.blendS.value * much * dt) * Math.min(v[a], v[b]), fa = q / v[a], fb = q / v[b];
@@ -497,18 +520,31 @@ export class AirwayFluid {
     const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? this.set.openShare : 0);
     if (left > 0 && pull > 0) {
       let far = Math.min(left, this.set.wedgedMlS * 1000 * pull * dt);
-      const under = this._beyond(i);
+      const under = this._beyond(i), came = (this._got = [0, 0, 0]);
       for (const j of under) { if (far <= 0) break; if (this.v[j] >= DRY) { const drag = this._drag(j), q = this._take(j, Math.min(far / drag, this.v[j])); far -= q * drag; left -= q * drag; } }
       for (const j of under) {
         if (far <= 0) break;
         const s = g.cells[j].store;
         if (s < 0 || this.stores[s].v <= 0) continue;
-        const q = this._fromStore(this.stores[s], Math.min(far, this.stores[s].v), (k, x) => { got[k] += x; });
+        const q = this._fromStore(this.stores[s], Math.min(far, this.stores[s].v), (k, x) => { came[k] += x; });
         far -= q; left -= q;
       }
+      this._got = got; this._past(i, came);
     }
     if (left < want) this.version++;
     return this.gelled || got[1] > 0 ? (got[0] + got[1] + got[2]) / 1000 : (want - left) / 1000;
+  }
+  /** What comes up from beyond the tip passes through the fluid round it, and mixes with it on the way to the channel. */
+  _past(i, came) {
+    const j = i * NK, m = this.mix, all = came[0] + came[1] + came[2];
+    if (all <= 0) return;
+    const mixes = this.v[i] >= DRY && (came[1] || came[2] || m[j + 1] || m[j + 2]), f = mixes ? all / (this.v[i] + all) : 1;
+    let v = 0;
+    for (let k = 0; k < NK; k++) {
+      if (!mixes) { this._got[k] += came[k]; continue; }
+      const t = m[j + k] + came[k]; this._got[k] += t * f; v += m[j + k] = t * (1 - f);
+    }
+    if (mixes) this.v[i] = v;
   }
   /** How many times slower the fluid of slice j comes up the channel than saline does. */
   _drag(j) { const m = this.mucus(j) / 0.4; return 1 + m * m; }
@@ -534,8 +570,9 @@ export class AirwayFluid {
     const slug = 0.35 + 1.3 * smoothstep(0.1, 0.9, 0.5 + 0.5 * Math.sin(this._beat * 9 + 2 * Math.sin(this._beat * 3.7)));
     const wetted = this.v[from] < DRY ? 1 : 1 + 0.8 * (1 - this.mucus(from)) * Math.min(1, (4 * this.v[from]) / cells[from].full);
     const rate = FLUID.thickMl.value * Math.min(2.5, this._soft()) * wetted, share = want * most * (this.v[from] < DRY ? 1 : 0.7);
-    const q = Math.min(this.gel[from], share * rate * slug);
-    this.gel[from] = this.gel[from] - q < DRY ? 0 : this.gel[from] - q;
+    let q = Math.min(this.gel[from], share * rate * slug);
+    if (this.gel[from] - q < DRY) q = this.gel[from];
+    this.gel[from] -= q;
     this._got[1] += q; this.thick += q;
     this._stands(from);
     this.stir[from] = Math.max(this.stir[from], 0.6);
@@ -556,6 +593,14 @@ export class AirwayFluid {
     let n = 0, t = 0;
     for (const j of [i, ...this._beyond(i)]) { const s = this.grid.cells[j].store; if (s >= 0) { n++; t += this.stores[s].share; } }
     return n ? t / n : null;
+  }
+
+  /** mL of thick mucus, or as much of it as was taken up: stuck, in the fluid of the airways drawn, and further down. */
+  mucusMl() {
+    let a = 0, b = 0;
+    for (let i = 0; i < this.v.length; i++) a += this.mix[i * NK + 1];
+    for (const s of this.stores) b += s.mix[1];
+    return { stuck: this.gelled ? this.gel.reduce((x, y) => x + y, 0) / 1000 : 0, airways: a / 1000 / FLUID.swells.value, distal: b / 1000 / FLUID.swells.value };
   }
 
   /** mL in the airways drawn, and further down but still within reach of suction; and of thick mucus stuck where it lies. */

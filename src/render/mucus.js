@@ -96,7 +96,8 @@ void main() {
   vec3 n = normalize(vNormal);
   if (dot(n, l) < -0.2) n = -n; // seen from inside
 #if DETAIL > 0
-  n = lean(n, rise * (1.0 - close) * (1.0 - smoothstep(0.10, 0.40, mmPerPx)));
+  float graze = mix(0.4, 1.0, smoothstep(0.05, 0.65, abs(dot(n, l)))); // seen along it, light going through its lumps leaves little shadow
+  n = lean(n, rise * graze * (1.0 - close) * (1.0 - smoothstep(0.10, 0.40, mmPerPx)));
 #endif
   // light goes some way into it, so its shadows are soft
   float ndl = dot(n, l), diff = max((ndl + 0.55) / 1.55, 0.0), cl = max(ndl, 0.0);

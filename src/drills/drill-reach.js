@@ -22,7 +22,7 @@ import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast } from './naming.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.13.2-m4';
+export const SIM_VERSION = '0.13.3-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -89,7 +89,7 @@ export class ReachDrill {
    * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
-   * @param o.secretions     'none' (default), 'dilute', 'thin' or 'thick': what lies in the airways at the start (secretions.js)
+   * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.start          'trachea' (default) or 'mouth': start at the bite block (needs o.sdf.upper); checklist
    *                         steps 1 to 3 are then scored too (upper-steps.js). Not with lostStart.
    */

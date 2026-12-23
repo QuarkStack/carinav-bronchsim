@@ -133,10 +133,11 @@ test('a mix of saline, mucus and blood keeps its shares as it runs and as it is 
   const f = fresh(), i = f.at(on('LMB', 0.4));
   f.add(i, 2, 0); f.add(i, 1, 2);
   for (let k = 0; k < 3 / DT; k++) f.step(DT);
-  f.v.forEach((v, c) => { if (v > 1) near(f.mix[c * 3 + 2] / v, 1 / 3, 1e-6, 'blood'); });
+  // (a very little more where the small airways have taken up some saline: test 32)
+  f.v.forEach((v, c) => { if (v > 1) { const b = f.mix[c * 3 + 2] / v; assert.ok(b > 1 / 3 - 1e-9 && b < 0.36, `blood: ${b}`); } });
   const c = f.v.indexOf(Math.max(...f.v)), port = grid.cells[c].c.slice(); port[1] = -f.lv[c] + 0.5;
   assert.ok(f.suck(c, port, 0.05, 0, DT) > 0.01);
-  near(f.taken[2] / (f.taken[0] + f.taken[1] + f.taken[2]), 1 / 3, 1e-6, 'and up the channel');
+  near(f.taken[2] / (f.taken[0] + f.taken[1] + f.taken[2]), f.mix[c * 3 + 2] / f.v[c], 1e-6, 'and up the channel');
 });
 
 test('two slices exactly level with each other pass nothing on, and stay numbers', () => {
