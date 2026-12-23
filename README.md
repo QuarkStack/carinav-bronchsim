@@ -372,9 +372,9 @@ where it lies differs from run to run and a replay repeats it.
 - **Blood-stained** is about 10 mL of fluid with 1% of blood in it. It reddens what is under it, and the lens in it still sees 1 to 2 cm.
 - **Blood** is undiluted: about 10 mL in pools and in a few segments, part of it clotted. With the lens in it there is nothing to see.
 - **Bleeding** has one segment that bleeds, a different one each time. About 12 mL has run down before the start and more follows, 5 mL a minute
-  at first. It slows by half about every 4 minutes and stops by itself after 10 minutes or more; with the tip wedged in that segment, after 2 to 3. Nothing on screen
+  at first. It slows by half about every 4 minutes and stops by itself after about 20 minutes; with the tip wedged in that segment, after 2 to 3. Nothing on screen
   says which segment it is until the results: suck out what lies in the way and look for the one it keeps coming from.
-- **Colour** is worked out from what blood does to light: haemoglobin takes out green and blue some 20 times as fast as red
+- **Colour** is worked out from what blood does to light: haemoglobin takes out green and blue over 30 times as fast as red
   ([tabulated absorption](https://omlc.org/spectra/hemoglobin/summary.html)), so a thin or diluted layer is red and clear, and a thick one is dark and hides the wall. Blood leaves a
   stain on the wall where it ran, which saline washes off.
 - **Clotting**: blood that stands still, less than about three times diluted, clots after 5 minutes (whole blood in a glass tube takes 2 to 15, by method). Stirring puts it off.
