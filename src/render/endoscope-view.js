@@ -113,11 +113,12 @@ void main() {
   // a cough: what was in view, smeared up or down
   if (uCough.x > 0.01) {
     vec2 way = vec2(0.5 * (h21(vec2(uCough.y, 1.7)) - 0.5), 1.0) * (0.03 + 0.06 * h21(vec2(uCough.y, 4.9))) * uCough.x;
-    // (each point starts a little further along than the next, or a glint would be drawn nine times over in a row)
+    // (each point starts a little further along than the next, and the brightest of the nine is left out: a glint smaller
+    // than their spacing would show as a row of copies)
     float from = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 4.5;
-    vec3 s = vec3(0.0);
-    for (int i = 0; i < 9; i++) s += min(at(q + way * (from + float(i))), vec3(0.5));
-    c = mix(c, s / 9.0, min(1.0, 2.0 * uCough.x));
+    vec3 s = vec3(0.0), top = vec3(0.0);
+    for (int i = 0; i < 9; i++) { vec3 e = min(at(q + way * (from + float(i))), vec3(0.5)); s += e; if (e.g > top.g) top = e; }
+    c = mix(c, (s - top) / 8.0, min(1.0, 2.0 * uCough.x));
   }
   float mucus = max(uMucus.w, uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0);
   float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
@@ -253,20 +254,18 @@ void main() {
     c = mix(c, vec3(1.0, 0.99, 0.97), min(1.0, uArc.w * hot) * gone);
   }
   // a squirt of lignocaine, caught for a frame or two: tapered strokes from the channel (3 o'clock) down the airway, thick
-  // and clipped to white at this end, faint at the other, and on the far side short wavy hairs of it blown away from the jet
+  // and clipped to white at this end, faint at the other
   if (uSpray.x > 0.01) {
-    float hot = 0.0, haze = 0.0;
-    for (int i = 0; i < 12; i++) {
+    float hot = 0.0, haze = 0.0, blur = smoothstep(0.55, 1.0, length(q));
+    for (int i = 0; i < 6; i++) {
       float k = float(i), h = h21(vec2(k + 0.7, uSpray.y + 3.1)), g = h21(vec2(uSpray.y + 7.3, k + 1.9)), e = h21(vec2(k * 3.1 + 5.0, uSpray.y + 0.6));
-      float a = 1.9 * (h - 0.5), s0, s1, wide, wavy = 0.0;
-      vec2 near, far;
-      if (i < 6) { near = 1.06 * vec2(cos(a), sin(a)); far = vec2(0.05, 0.03) + 0.2 * (vec2(g, e) - 0.5); s0 = 0.75 * g * g; s1 = min(s0 + 0.12 + 0.45 * e, 0.97); wide = 0.060 * (0.3 + e * e); }
-      else { a = 3.1416 + 1.25 * a; far = vec2(cos(a), sin(a)); near = (0.22 + 0.28 * g) * far; far = near + (0.07 + 0.11 * e) * normalize(far + 0.7 * (vec2(e, h) - 0.5)); s0 = 0.0; s1 = 0.92; wide = 0.0065; wavy = 0.007 + 0.022 * g; }
+      float a = 1.9 * (h - 0.5), s0 = 0.75 * g * g, s1 = min(s0 + 0.12 + 0.45 * e, 0.97);
+      vec2 near = 1.06 * vec2(cos(a), sin(a)), far = vec2(0.05, 0.03) + 0.2 * (vec2(g, e) - 0.5);
       vec2 A = mix(near, far, s0), w = mix(near, far, s1) - A, d = q - A;
-      float t = clamp(dot(d, w) / max(dot(w, w), 1e-5), 0.0, 1.0), r = wide * mix(1.0, 0.10, mix(s0, s1, t)) + 0.0015;
-      d -= w * t + wavy * sin((3.0 + 5.0 * e) * t * (0.7 + 0.6 * t) + 6.2832 * h) * normalize(vec2(-w.y, w.x));
-      float l = length(d), blur = i < 6 ? smoothstep(0.55, 1.0, length(q)) : 0.0, on_ = (1.0 - smoothstep(0.25 * r * (1.0 - blur), r * (1.0 + blur), l)) * mix(1.0, 0.45, t) * (i < 6 ? 1.0 : 0.75);
-      hot = max(hot, on_); haze += exp(-l * l / (7.0 * r * r)) * mix(1.0, 0.3, t);
+      float t = clamp(dot(d, w) / max(dot(w, w), 1e-5), 0.0, 1.0), r = 0.060 * (0.3 + e * e) * mix(1.0, 0.10, mix(s0, s1, t)) + 0.0015;
+      float l = length(d - w * t);
+      hot = max(hot, (1.0 - smoothstep(0.25 * r * (1.0 - blur), r * (1.0 + blur), l)) * mix(1.0, 0.45, t));
+      haze += exp(-l * l / (7.0 * r * r)) * mix(1.0, 0.3, t);
     }
     c = mix(min(c + vec3(0.13, 0.11, 0.10) * haze * uSpray.x, vec3(1.0)), vec3(1.0, 0.98, 0.955), hot * uSpray.x);
   }
