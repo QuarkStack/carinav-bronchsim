@@ -199,7 +199,7 @@ export class Patient {
     this.look.blast = s < 0 ? 0 : C.k * Math.min(1, s / 0.04) * Math.max(0, 1 - Math.max(0, s - 0.15) / (v(PATIENT.burstS) - 0.15));
     if (this.look.blast > 0) {
       care.fluid.blow(this.look.blast, dt);
-      if (!C.wet && s > 0.08) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null); }
+      if (!C.wet && s > 0.08) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null, this._depth(lens)); }
     }
     if (C.t < burst + (C.more ? C.gap - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
     if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.93; C.takes *= v(PATIENT.fades); C.gap = this._gap(); C.first = false; C.wet = false; return; }

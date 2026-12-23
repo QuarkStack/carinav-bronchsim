@@ -89,6 +89,8 @@ test('above the cords the folds round the larynx answer too, the piriform fossae
   const P = new Patient({ sdf, seed: 1 }), E = upper.epi, tip = E.tip.map((x, i) => x + 2 * E.e[i]);
   const at = (p) => { const w = P.whereIs(p, 2.4); return w && w.part; };
   assert.equal(at(upper.W(22, 6, 8.2)), 'inlet'); assert.equal(at(upper.W(19, 13, 6.8)), 'inlet'); assert.equal(at(upper.W(12, 10, 17)), 'piriform'); assert.equal(at(tip), 'epiglottis');
+  const seen = (p) => { let got; const N = new Patient({ sdf, seed: 3, coughs: 'usual' }), care = { ...none, coughedOn: (k, inside, near) => { got ??= [inside, near]; } }, lens = { pos: p }; N.level = 9; N._last = { by: 'touch', where: 'cords' }; while (!got) N.update(DT, { rod: tipAt(p, 0), lens, care }); return got; };
+  const near = seen(upper.W(30, 6, 0)), far = seen(upper.route[2]); assert.ok(!near[0] && !far[0] && near[1] > 2 * far[1], 'more drops just above the larynx than in the mouth');
   assert.equal(at(upper.W(46, -2, 0)), null); assert.equal(at(upper.W(50, 12, 0)), null);
   const F = PATIENT.feels.value; assert.ok(F.cords[0] > F.inlet[0] && F.inlet[0] > F.piriform[0] && F.piriform[0] > F.epiglottis[0]);
   const Q = new Patient({ sdf, seed: 2, coughs: 'usual' }), lens = { pos: upper.W(35, 10, 0) }, rod = tipAt(lens.pos, 0);

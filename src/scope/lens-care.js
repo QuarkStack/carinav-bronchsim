@@ -313,9 +313,9 @@ export class LensCare {
     }
   }
 
-  /** A cough with the lens in the airway, or near above it: a spatter of drops on it, more where there is fluid about, and the wall is left wet. */
-  coughedOn(k, inside) {
-    this.fx.spatter(k * (inside ? (this.fluid.wet ? 1 : 0.8) : 0.25));
+  /** A cough with the lens in the airway, or near above it (near: how near, 0..1): a spatter of drops on it, more where there is fluid about, and the wall is left wet. */
+  coughedOn(k, inside, near = 1) {
+    this.fx.spatter(k * (inside ? (this.fluid.wet ? 1 : 0.8) : Math.min(0.8, 1.5 * near)));
     if (inside) this.shine = 1;
   }
 
