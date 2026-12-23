@@ -107,19 +107,26 @@ test('suction draws only with the channel in the fluid; touching the surface wet
   assert.ok(c.fx.drops.length > 0);
 });
 
-/** Wedged lavage: 10 pushes of 5 mL, then sucked back in bursts until it stops. Share that came back. */
-function lavage(id, seed) {
-  const c = care({ seed }), lens = lensIn(id, 0.4);
-  for (let n = 0; n < 10; n++) { run(c, lens, 1.05, { flush: true }); run(c, lens, 0.5); }
-  for (let b = 0; b < 25; b++) { run(c, lens, 1, { suction: 1 }); run(c, lens, 0.4); }
-  return c.count.suckedMl / c.count.salineMl;
+/** Wedged lavage: 50 mL in pushes of 5, sucked back in bursts until it stops, `times` over. mL that came back each time. */
+function lavage(id, seed, times) {
+  const c = care({ seed }), lens = lensIn(id, 0.4), back = [];
+  for (let k = 0; k < times; k++) {
+    for (let n = 0; n < 10; n++) { run(c, lens, 1.05, { flush: true }); run(c, lens, 0.05); }
+    const was = c.count.suckedMl;
+    for (let n = 0, had = -1; n < 40 && c.count.suckedMl - had > 0.05; n++) { had = c.count.suckedMl; run(c, lens, 1, { suction: 1 }); run(c, lens, 0.4); }
+    back.push(c.count.suckedMl - was);
+  }
+  return back;
 }
-test('wedged lavage returns about half, within the published range, and not the same each run', () => {
-  const all = ['a', 'b', 'c', 'd', 'e', 'f'].map((s) => lavage('RB5', s)), mean = all.reduce((a, x) => a + x, 0) / all.length;
-  assert.ok(mean > 0.4 && mean < 0.68, `mean ${mean}`);
-  for (const x of all) assert.ok(x > 0.09 && x < 0.9, `${x}`);
-  assert.ok(Math.max(...all) - Math.min(...all) > 0.08, JSON.stringify(all));
-  assert.equal(lavage('RB5', 'a'), all[0], 'and the same again for the same run');
+test('wedged lavage returns what it does in life: less of the first 50 mL than of the next, about half of 150 mL, and not the same each run', () => {
+  const all = ['1', '2', '3', '4', '5', '6'].map((s, k) => lavage(k % 2 ? 'LB4' : 'RB4', s, 3)), mean = (f) => all.reduce((a, x) => a + f(x), 0) / all.length;
+  const first = mean((x) => x[0]), second = mean((x) => x[1]), share = mean((x) => (x[0] + x[1] + x[2]) / 150);
+  assert.ok(first > 12 && first < 22, `the first 50 mL returned ${first} (published: median 15.5)`);
+  assert.ok(second > 20 && second < 32, `the second ${second} (25)`);
+  assert.ok(share > 0.42 && share < 0.62, `of all ${share} (0.51 to 0.55)`);
+  for (const x of all) { assert.ok(x[1] > x[0] + 3 && x[2] > x[1] + 2, x.join(' ')); assert.ok(x[0] > 2 && x[2] < 46, x.join(' ')); }
+  const spread = all.map((x) => x[0]); assert.ok(Math.max(...spread) - Math.min(...spread) > 3, spread.join(' '));
+  assert.deepEqual(lavage('RB4', '1', 1), all[0].slice(0, 1), 'and the same again for the same run');
 });
 
 test('the more goes in, the more there is to suck out', () => {
@@ -162,8 +169,9 @@ test('the debug panel can change the fluid during a run, and the replay repeats 
   const still = pour(fresh(), 'RB6', 0.4, 5, 10);
   const slow = fresh(); slow.tune({ distalMlS: 0 }); pour(slow, 'RB6', 0.4, 5, 10);
   assert.ok(still.total().distal > 0.5); assert.equal(slow.total().distal, 0);
-  const f = fresh(), was = f.stores.map((s) => s.share); f.tune({ returnMean: FLUID_TUNING.returnMean + 0.1 });
-  f.stores.forEach((s, i) => near(s.share, was[i] + 0.1, 1e-9, 'share'));
+  const f = fresh(); f.took.fill(9e4);
+  const was = f.stores.map((_, i) => f._keeps(i)); f.tune({ returnMean: FLUID_TUNING.returnMean + 0.1 });
+  f.stores.forEach((s, i) => near(f._keeps(i), was[i] + 0.1, 1e-9, 'share'));
   f.tune({ runMmS: NaN, nonsense: 4 }); assert.equal(f.set.runMmS, FLUID_TUNING.runMmS);
   const c = care(); c.tune({ suctionMlS: 3 }); assert.equal(c.drawMlS, 3); assert.equal(care().drawMlS, CARE.suctionMlS.value.standard);
 

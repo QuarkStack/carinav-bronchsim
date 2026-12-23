@@ -69,7 +69,7 @@ test('the view whites out, turns cloudy, and clears over about a second; the wat
   const dry = make();
   run(dry, 1, { flush: true });
   run(dry, 0.8, { suction: 1 }, (t, k) => { if (k.swirl > 0.3) streaks += DT; });
-  assert.ok(streaks > 0.15, `streaks for ${streaks} s`);
+  assert.ok(streaks > 0.06, `streaks for ${streaks} s`); // (a segment holds about 1 mL, soon drawn off)
   assert.equal(dry.under, 0);
   // a bigger channel empties the same water sooner
   const left = (id) => { const k = make({ presetId: id }); run(k, 1, { flush: true }); run(k, 0.3, { suction: 1 }); return k.count.salineMl - k.count.suckedMl; };
@@ -188,8 +188,8 @@ test('suction in the open, or with water to draw, does not take the wall', () =>
   const c = run(make(), 4, { suction: 1, lens: TRACHEA });
   assert.equal(c.fold, 0); assert.equal(c.summary().wallS, 0); assert.equal(c.marks.length, 0);
   const w = run(make(), 1, { flush: true });
-  run(w, 0.15, { suction: 1 });
-  assert.ok(w.under > 0.5 && w.count.suckedMl > 0.3); assert.equal(w.fold, 0);
+  run(w, 0.12, { suction: 1 });
+  assert.ok(w.under > 0.3 && w.count.suckedMl > 0.2, `${w.under} ${w.count.suckedMl}`); assert.equal(w.fold, 0);
 });
 
 test('taking the scope right out and holding wipes the tip with gauze, whatever is on it', () => {

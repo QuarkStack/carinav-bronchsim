@@ -17,6 +17,7 @@
 import { LensFX } from '../render/lens-fx.js';
 import { AirwayFluid, FLUID } from './fluid.js';
 import { Bubbles } from './bubbles.js';
+import { DrawUp } from './draw-up.js';
 import { SECRETIONS, SHARE, placeSecretions, clearedOf } from './secretions.js';
 import { clamp, smoothstep } from '../math.js';
 
@@ -125,6 +126,7 @@ export class LensCare {
     // saline and suction
     this.fluid = o.fluid || new AirwayFluid(o.sdf, () => this._rand());
     this.bubbles = new Bubbles(this.fluid, mulberry((n ^ 0x2545f491) >>> 0)); // for the look of it only
+    this.drawn = new DrawUp(this.fluid, mulberry((n ^ 0x71c94d3b) >>> 0));        // this too
     if (o.tuning) this.tune(o.tuning);
     this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
     this.over = -99;      // mm the surface there stands over the middle of the lens
@@ -282,7 +284,7 @@ export class LensCare {
     this.q += (cmd - this.q) * ease(dt, 0.05);
     if (cmd === 0 && this.q < 0.01) this.q = 0;
     if (cmd > 0.05) this.count.suctionS += dt;
-    const at = this.q > 0.05 && lens && this.pool < 0.35 && Math.max(this.flow, this._rate) < STALL && !this._dipped ? this._sealed(lens) : null;
+    const at = this.q > 0.05 && lens && this.pool < 0.35 && Math.max(this.flow, this._rate, this.fluid.comes / 1000) < STALL && !this._dipped ? this._sealed(lens) : null;
     const pull = at ? this._open() * at.seal : 0;
     const shut = pull > (this._shutting ? 0.15 : 0.4);
     if (shut !== this._shutting) {
@@ -376,6 +378,14 @@ export class LensCare {
     this.bubbles.step(dt, { port, slice: F.fill(ahead) > 0.02 ? ahead : this.slice, pull: got > 0 ? this.q : 0, slurps: got > 0 ? (this._dipped ? 0.6 : 1) : 0 });
     this.flow += (this._rate - this.flow) * ease(dt, 0.08);
     this.port = port;
+    // what comes up out of the small airways ahead, some of it over the lens
+    const over = this.drawn.step(dt, { lens, slice: this.slice, port, drawing: inAirway && got > 0 });
+    if (over.sheet > 0) { // it washes the lens as it goes over
+      this.fx.drops.splice(0, this.fx.drops.length - 2);
+      this.fx.splash(0.1 * over.sheet);
+      if (over.sheet > 0.5) this.milk = Math.max(this.milk, 0.7);
+    }
+    if (over.drops > 0) this.fx.splash(0.12 * over.drops);
     this.churn += ((port ? this.q * Math.min(1, this.flow / (0.4 * this.drawMlS)) : 0) - this.churn) * ease(dt, 0.15);
     if (this.churn < 0.005) this.churn = 0;
     // the lens: under the jet, and under the surface where it lies

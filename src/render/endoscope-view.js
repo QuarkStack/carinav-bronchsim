@@ -16,6 +16,7 @@ import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.j
 import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
+import { DrawUpView } from './draw-up-view.js';
 import { cloudy, glow, MILKY } from './cloud.js';
 import { smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
@@ -283,8 +284,9 @@ export class EndoscopeView {
     this.ran = null; // the run's own time (s) as far as the fluid has been drawn
     this.froth = new BubbleView(this.material);
     this.debris = new Debris(this.material);
+    this.drawn = new DrawUpView(this.material);  // what suction draws up out of the small airways
     this.mucus = this.water.mucus;                // and the thick mucus
-    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh);
+    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh);
   }
 
   /**
@@ -364,7 +366,7 @@ export class EndoscopeView {
     this.renderScale = sharp;
     this.samples = edges;
     this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
-    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); for (const m of this.mucus.materials) this._define('DETAIL', detail, m);
+    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); this._define('DETAIL', detail, this.drawn.material); for (const m of this.mucus.materials) this._define('DETAIL', detail, m);
     this.debris.setDetail(detail);
   }
 
@@ -453,7 +455,7 @@ export class EndoscopeView {
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
     const ran = this._ran(dt);
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);

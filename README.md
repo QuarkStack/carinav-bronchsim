@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.3-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.4-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -253,6 +253,8 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 - **The return is partial.** Past the smallest airways drawn, part of the fluid is lost to the lung for the rest of the
   run. Suction can return the rest, quickly with the scope wedged and slowly without. When the flow stops, the
   airway shuts over the lens as it does when dry: let go.
+- **An airway holds what it has room for.** Saline pushed into a full one goes on to the nearest that has room or, with
+  the scope wedged, out into the small airways.
 
 What it looks like:
 
@@ -273,12 +275,29 @@ What it looks like:
   ride the stream, gather at the edge of a pool and burst after a few seconds. Suction churns the pool up: a hollow
   and rings form round the channel, and larger bubbles swell up, jostle and run in to it. Waves and bubbles are for the
   look only and move neither the fluid nor the scope.
+- **Drawn up out of the small airways** (0.13.4). An airway that looks empty can still give fluid back from further down.
+  With suction on and the scope in a segment, it comes up through the openings ahead: a white froth that fills an opening and is combed along the
+  wall to the channel at 3 o'clock, a dark hole that opens through it where air breaks past, clear water that wells up and sweeps over the
+  carina and the lens as a sheet with rings of light, bubbles, and drops that fly at the lens. The less comes, the
+  less there is to see. Let go, and the froth clears and the level sinks back down the opening. When nothing is left
+  the openings are empty, and the wall comes in over the lens. What fills the airways ahead is the fluid itself, on its way; the
+  froth, sheets and drops are for the look only, apart from the drops they leave on the lens.
 
-How much is lost differs from run to run and between segments. Lavage with the scope wedged returned 52% on average, 9 to
-86% (3 x 50 mL, [Shikano 2021](https://doi.org/10.1111/crj.13462)), and a median of 51%, the middle half 39 to 60%
-([Shimoda 2022](https://doi.org/10.1371/journal.pone.0275377)). The share here is drawn round that average, between 10 and
-85%, and is a little higher in the middle lobe and lingula. **No published figure was found for a flush without wedging**;
-what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
+#### How much the airways hold, and how much comes back
+
+| | In the sim | Published |
+| --- | --- | --- |
+| All airways drawn, trachea to two generations past the subsegments | 54 mL | 51 to 57 mL, worked out from the dimensions of Weibel's classic model (1963) to generation 4 to 6 |
+| One segment with its branches | 0.6 to 1.5 mL | worked out from the diameters in [Montaudon 2007](https://doi.org/10.1111/j.1469-7580.2007.00811.x): the same order |
+| Wedged, first 50 mL | 17 mL on average | median 15.5 mL, middle half 13 to 18 ([Levy 2018](https://doi.org/10.1186/s12931-018-0786-z)) |
+| Wedged, second 50 mL | 26 mL | median 25 mL, 21 to 30 (the same) |
+| Wedged, 150 mL in all | 50% | mean 52%, 9 to 86% ([Shikano 2021](https://doi.org/10.1111/crj.13462)); median 51%, 39 to 60% ([Shimoda 2022](https://doi.org/10.1371/journal.pone.0275377)) |
+
+The first saline to reach a segment mostly stays there, and of what follows more and more comes back; each segment keeps its own
+tally. How much comes back also differs from run to run and between segments, and is a little higher in the middle lobe and lingula. The
+small airways take up what stays in them slowly, 53% in an hour, the rate measured after
+[whole lung lavage](https://doi.org/10.1378/chest.120.1.271). **No published figure was found for a flush without wedging**, nor for how
+fast a pool drains out of sight: what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
 
 The panel shows the volume instilled and the volume returned by suction, as a suction trap would; the results add the
 percentage return. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
@@ -724,6 +743,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 30. Mucus: thick mucus stays where it sticks unless it is thin enough or steep enough to creep; a plug holds fluid up; nothing is lost or made; the more mucus in the fluid, the slower it runs, and saline alone runs exactly as before; a flush with suction clears about half of a small plug; suction draws it only where it touches it; the channel blocks without saline and clears with a flush; secretions repeat with the seed and in a replay; it is drawn inside the airway.
 31. Cloudy fluid and debris: more mucus makes the fluid cloudier and saline clears it, without steps; the sight through mucoid fluid is 2 to 3 cm; stirring mixes neighbouring fluid and loses nothing; the runny secretions fill segments deep enough to cover the lens and stay there; debris stays in the fluid, whirls when it is flushed or suctioned, calms down, stands still in a pause, is absent from clean saline and changes nothing in the run.
 32. Cloudiness as the run goes: the lung takes up saline and no mucus, so what is left gets cloudier and mucus is never made or lost; suction by itself leaves the fluid as cloudy as it was and saline clears it; what comes up from beyond the tip clouds what is in front of the lens; a flush on a heap of thick mucus shortens the view to a few cm, and more saline clears it again.
+33. Volumes and drawing up: the airways hold what they do in life; none is filled far beyond that, however fast saline goes in; the first saline in a segment mostly stays there, segment by segment; the small airways take up saline slowly and no mucus; what comes up out of them is seen all the while it comes, sinks back when suction stops and is gone when they are empty; and the look of it changes nothing in the fluid.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

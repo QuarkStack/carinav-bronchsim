@@ -57,15 +57,17 @@ test('suction by itself changes how much there is, not how cloudy it is; saline 
 });
 
 test('what suction brings up from beyond the tip clouds the fluid in front of the lens', () => {
-  const f = fresh(), i = first('RB9') + 1;
-  f.add(i, 0.05, 0);
-  const had = f.v[i], got = (f._got = [0, 0, 0]);
-  f._past(i, [6, 4, 0]);
-  near(f.v[i], had, 1e-9, 'as much as before'); near(got[0] + got[1], 10, 1e-9, 'as much out as came');
-  near(f.perLitre(i), (1000 * 4) / 60 / S, 1e-9, 'the two mixed');
-  // saline alone passes through as it is
-  const g = fresh(); g.add(i, 0.05, 0); const x = [...g.v]; g._got = [0, 0, 0]; g._past(i, [10, 0, 0]);
-  assert.deepEqual([...g.v], x); assert.deepEqual(g._got, [10, 0, 0]);
+  const f = fresh(), i = first('RB9') + 1, port = [...f.grid.cells[i].c], ahead = f._beyond(i);
+  // cloudy fluid in the small airways of the segment, and none in the airways drawn
+  let held = 0;
+  for (const j of ahead) { const s = f.grid.cells[j].store; if (s >= 0) { Object.assign(f.stores[s], { v: 500 }); f.stores[s].mix.set([400, 100, 0]); held += 500; } }
+  f.wet = true;
+  assert.equal(f.mucus(ahead[0]), 0);
+  let out = 0, most = 0, last = 0;
+  for (let k = 0; k < 6 / DT; k++) { f.step(DT); out += f.suck(i, port, 6 * DT, 1, DT); most = Math.max(most, ...ahead.slice(0, 5).map((j) => (f.v[j] > 5 ? f.mucus(j) : 0))); if (k === Math.round(1 / DT)) last = out; }
+  near(most, 0.2, 0.02, 'as cloudy as what lies further down');
+  assert.ok(last > 0.4 && last < 2.2, `${last} mL in the first second`);
+  assert.ok(out > (0.9 * held) / 1000 && out < (1.001 * held) / 1000, `${out} of ${held / 1000} mL came up`);
 });
 
 test('a flush on a heap of thick mucus clouds the view to a few cm, and more saline clears it again', () => {

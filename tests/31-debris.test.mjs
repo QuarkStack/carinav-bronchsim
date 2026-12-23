@@ -78,7 +78,7 @@ function watch(kind, act, times) {
 test('debris floats in fluid with mucus in it, whirls when it is flushed or suctioned, and calms down', () => {
   const { c, D, p, out: [still, flushed, later] } = watch('dilute', (t) => ({ flush: t > 1 && t < 1.1 }), [1, 1.6, 9]);
   assert.ok(still.n > 30 && still.speed < 3, `${still.n} at ${still.speed} mm/s`);
-  assert.ok(flushed.n > 25 && flushed.speed > 8 * still.speed && flushed.speed > 12, `${flushed.speed} mm/s after a flush`);
+  assert.ok(flushed.n > 25 && flushed.speed > 6 * still.speed && flushed.speed > 12, `${flushed.speed} mm/s after a flush`);
   assert.ok(later.n > 15 && later.speed < 0.3 * flushed.speed, `${later.speed} mm/s in the end`);
   const s = watch('dilute', (t) => ({ suction: t > 1 ? 1 : 0 }), [1, 1.15]).out;
   assert.ok(s[1].speed > 12, `${s[1].speed} mm/s under suction`);

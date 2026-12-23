@@ -32,6 +32,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { WAVES } from './waves.js';
+import { FROTH } from './froth.js';
 import { CLOUD, MILKY } from './cloud.js';
 
 /**
@@ -210,6 +211,8 @@ float webPx; // how much the place across a carina's web changes from one point 
 
 ${NOISE}
 ${CLOUD}
+${FROTH}
+uniform float uFroth; // 0: none anywhere
 float fbm(vec3 p) {
   return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 7.3) + 0.15 * vnoise(p * 4.3 + 1.7);
 }
@@ -564,6 +567,14 @@ void main() {
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
   vec3 lit = (w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall;
+  if (uFroth > 0.0) { // froth on its way to the channel
+    float d = sqrt(d2), much = rises(vWorld);
+    if (much > 0.01) {
+      vec2 comb = combed(vWorld, d);
+      float on = smoothstep(0.25, 1.05, much + 0.75 * (comb.y - 0.45)) * (1.0 - 0.7 * uUnder); // thin at its edges, where the wall shows through
+      lit = mix(lit, WHITE * comb.x * (0.55 + 0.45 * max(ndl, 0.0)) * glows(d) * min(fall, 2.5) + vec3(1.0, 0.96, 0.93) * 0.5 * spec * gloss * fall, 0.93 * on);
+    }
+  }
   if (uCloud.x > 0.0) { vec4 c = cloudy(vWorld, sqrt(d2), l); lit = lit * c.a + c.rgb; }
   gl_FragColor = vec4(clamp(lit, 0.0, 1e4), 1.0);
 }`;
@@ -615,6 +626,7 @@ export function makeAirwayMaterial() {
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
+      uFroth: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },

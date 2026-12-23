@@ -28,10 +28,18 @@ import { slicesAlong } from '../anatomy/slices.js';
 export const FLUID = {
   runMmS: { value: 75, basis: 'estimate', note: 'how fast a stream 2 mm deep would run straight down; it slows with the slope and when shallow' },
   returnShare: {
-    value: { mean: 0.51, sd: 0.13, lo: 0.1, hi: 0.85 }, basis: 'derived',
-    note: 'of the fluid that gets past the airways drawn, how much suction can bring back. Lavage with the scope wedged returned 52% '
+    value: { mean: 0.51, sd: 0.13, lo: 0.08, hi: 0.9 }, basis: 'derived',
+    note: 'how much of a lavage of 150 mL suction can bring back. With the scope wedged 52% came back '
       + 'on average, 9 to 86% (Shikano 2021, doi 10.1111/crj.13462), median 51%, middle half 39 to 60% (Shimoda 2022, doi 10.1371/journal.pone.0275377)',
   },
+  holds: {
+    value: { first: 0.81, ml: 152 }, basis: 'derived',
+    note: 'the first saline to reach a segment mostly stays there, wetting it; of what follows more and more comes back. Share lost of the next mL: 0.81 at the start, '
+      + 'and a third of that after 150 mL. Fitted to 50 mL that returned 15.5 and 50 mL more that returned 25 (Levy 2018, doi 10.1186/s12931-018-0786-z); '
+      + 'it then gives 49% of 150 mL and 55% of 200 mL (published: 51 and 58%, Heron 2012, doi 10.1111/j.1365-2249.2011.04529.x)',
+  },
+  absorbH: { value: 0.53, basis: 'derived', note: 'share of the saline in the small airways that the lung takes up in an hour (53% after whole lung lavage in 4 patients, doi 10.1378/chest.120.1.271)' },
+  raiseMmS: { value: 110, basis: 'estimate', note: 'how fast wedged suction brings fluid up through the airways ahead of the tip' },
   siteShare: { value: 0.04, basis: 'derived', note: 'more from the middle lobe and lingula than elsewhere (53.5 against 49.2%, Shikano 2021)' },
   distalMlS: { value: 0.02, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more)' },
   wedgedMlS: { value: 2, basis: 'estimate', note: 'how fast suction returns it with the scope wedged, mL/s' },
@@ -70,6 +78,8 @@ const NK = KINDS.length;
 const N = 9;              // points across a slice, each way, to measure it
 const STEPS = 16;         // entries in a slice's table of depth against volume
 const HEAD = 60;          // mm of head when a full slice holds twice its volume
+const LENDS_S = 15;       // s after which what came up out of the small airways counts as new when it runs down again
+const TOPS = 1.3;         // fluid pushed into a slice that is this many times full goes on to the nearest that has room
 const LIFT = 1.8;         // mm: suction lifts the surface this far to the channel, about the channel's own width
 const CALMS_S = 2.2;      // s, in which most of the stir in it dies down
 const DRY = 0.5;          // mm3 (half a microlitre) left in a slice counts as dry
@@ -77,6 +87,7 @@ const STORE_MM = 8;       // the store's floor lies this far on from the end of 
 const STORE_ML = 2, STORE_RISE = 25; // and its surface rises this much (mm) with each so many mL
 const BRIM_ML = 0.25;     // of old secretions in each, within reach of suction
 const BREATHS = 0.06;     // breathing stirs fluid at least this much, for mixing it
+const ABSORBS = -Math.log(1 - FLUID.absorbH.value) / 3600; // a second
 const PA_MM = 9.8;        // Pa under each mm of mucus
 const CREEP = 1.5;        // mm/s, thick mucus pushed twice as hard as it takes to move it
 const GRIP = 1.0;         // mm: suction reaches this far to thick mucus, less than to water
@@ -158,14 +169,18 @@ function buildSlices(sdf) {
     let y = c.c[1] + 0.5;
     for (const l of c.links) { const d = cells[links[l].a === c.i ? links[l].b : links[l].a]; if (d.c[1] > y) { y = d.c[1]; c.below = d.i; } }
   }
-  const stores = [];
+  const stores = [], segs = [];
   B.forEach((b, i) => {
     if (b.children.length) return;
     const cell = first[i] + count[i] - 1;
     cells[cell].store = stores.length;
-    stores.push({ cell, floor: -(b.end[1] + b.dir[1] * STORE_MM), good: /^(RML|LING)$/.test(b.lobe || '') || /^(RB[45]|LB[45])/.test(b.slot || '') });
+    const slot = b.slot || b.id; if (!segs.includes(slot)) segs.push(slot);
+    stores.push({ cell, seg: segs.indexOf(slot), floor: -(b.end[1] + b.dir[1] * STORE_MM), good: /^(RML|LING)$/.test(b.lobe || '') || /^(RB[45]|LB[45])/.test(b.slot || '') });
   });
-  return { cells, links, stores, first, count };
+  // the slice each lies next to on the way to the trachea
+  const back = new Int32Array(cells.length).fill(-1);
+  for (const { a, b } of links) back[b] = a;
+  return { cells, links, stores, segs, back, first, count };
 }
 
 export class AirwayFluid {
@@ -185,7 +200,13 @@ export class AirwayFluid {
     this.lv = new Float64Array(n); this.floor = new Float64Array(n); // the surface, and what lies still under it: the wall, or mucus on it
     for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
     const m = FLUID.returnShare.value, run = m.sd * bell(rand); // this run's departure from the average
-    this.stores = g.stores.map((s) => ({ v: 0, up: 0, mix: new Float64Array(NK), off: run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value, share: 0 }));
+    this.stores = g.stores.map((s) => ({ v: 0, up: 0, lent: 0, mix: new Float64Array(NK), off: run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value }));
+    this.took = new Float64Array(g.segs.length);  // mm3 that has run into the small airways of each segment so far
+    this.comes = 0;                               // mm3/s on its way up to the tip
+    this.up = new Float64Array(n);                // mm3/s that suction brings up through each slice, for the look of it
+    this._near = new Float64Array(n);             // mm3 drawn straight from each slice near the tip this tick
+    this._pulled = new Uint8Array(n); this._pull = 0; // the slices suction draws on beyond the tip, and how hard
+    this._seen = new Int32Array(n); this._mark = 0;
     this.tune(tuning);
     this.gone = 0;     // mm3 that will not come back
     this.wet = false;
@@ -196,10 +217,23 @@ export class AirwayFluid {
   }
 
   /** Change any of FLUID_TUNING now. A new average return applies to what runs down from here on. */
-  tune(o) {
-    for (const k of Object.keys(FLUID_TUNING)) if (Number.isFinite(o[k])) this.set[k] = o[k];
-    const m = FLUID.returnShare.value;
-    for (const s of this.stores) s.share = clamp(this.set.returnMean + s.off, m.lo, m.hi);
+  tune(o) { for (const k of Object.keys(FLUID_TUNING)) if (Number.isFinite(o[k])) this.set[k] = o[k]; }
+
+  /** The share of the next saline into store s that suction will be able to bring back. */
+  _keeps(s) {
+    const m = FLUID.returnShare.value, { first, ml } = FLUID.holds.value;
+    return clamp(1 - first * Math.exp(-this.took[this.grid.stores[s].seg] / (1000 * ml)) + this.set.returnMean - m.mean + this.stores[s].off, m.lo, m.hi);
+  }
+  /** q mm3 from slice i into store s. Only saline is lost to the lung. */
+  _down(i, s, q, put) {
+    const st = this.stores[s], v = this.v[i], again = Math.min(q, st.lent); // what had come up from there is not lost to it twice
+    const keeps = (again + (q - again) * this._keeps(s)) / q;
+    st.lent -= again;
+    for (let k = 0; k < NK; k++) {
+      const x = (q * this.mix[i * NK + k]) / v, stays = k ? x : x * keeps;
+      put(k, x); st.mix[k] += stays; st.v += stays; this.gone += x - stays;
+    }
+    this.took[this.grid.stores[s].seg] += q - again;
   }
 
   /** The height of the surface with this much in slice i. */
@@ -342,6 +376,7 @@ export class AirwayFluid {
       const x = Math.min(1, over / (2 * r));
       let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
       if (from === this.block || to === this.block) if (l === this._behind()) area *= this.blockBy * Math.sqrt(this.blockBy);
+      if (this._pull > 0 && to === b && this._pulled[b]) area *= 1 - this._pull; // suction holds it up
       const s = Math.min(300, C * Math.sqrt(drop / mm) * Math.min(1, Math.pow(over / 2, 2 / 3))) * this._ease(from);
       const even = drop / (1 / this._area(from) + 1 / this._area(to));
       // never past level with each other: a small step on the flat, a long one down a slope
@@ -353,19 +388,19 @@ export class AirwayFluid {
       this.speed[from] += (clamp(run / dt / wetA, -300, 300) - this.speed[from]) * 0.2; this._ran[from] = 1;
       this._pass(from, to, q);
     }
+    this._spill();
     this._in.fill(0);
     // on into the small airways, or slowly back out of those that lie higher
     for (let s = 0; s < stores.length; s++) {
       const { cell, floor } = stores[s], st = this.stores[s];
       if (v[cell] < DRY && st.v < DRY) continue;
+      if (st.lent > 0) st.lent = st.lent < 0.01 ? 0 : st.lent * (1 - dt / LENDS_S);
+      if (st.mix[0] > 0) { const x = st.mix[0] * ABSORBS * dt; st.mix[0] -= x; st.v = Math.max(0, st.v - x); this.gone += x; }
       const top = Math.max(floor + st.up + (st.v / (STORE_ML * 1000)) * STORE_RISE, this.floor[cell]);
       const head = lv[cell] - top;
       if (head > 0 && v[cell] >= DRY && !this.shut) {
-        const q = Math.min(this.set.distalMlS * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]) * this._ease(cell);
-        for (let k = 0; k < NK; k++) {
-          const x = (q * this.mix[cell * NK + k]) / v[cell], stays = k ? x : x * st.share; // only saline is taken up
-          this._in[cell * NK + k] -= x; st.mix[k] += stays; st.v += stays; this.gone += x - stays;
-        }
+        const q = Math.min(this.set.distalMlS * 1000 * Math.min(25, head / 5) * dt, 0.3 * v[cell]) * this._ease(cell) * (this._pulled[cell] ? 1 - this._pull : 1);
+        if (q > 0) this._down(cell, s, q, (k, x) => { this._in[cell * NK + k] -= x; });
         this._breathe(cell, st, dt);
       } else if (floor > lv[cell] && st.v > 0) this._fromStore(st, Math.min(st.v, 0.2 * this.set.distalMlS * 1000 * dt), (k, x) => { this._in[cell * NK + k] += x; });
     }
@@ -380,7 +415,45 @@ export class AirwayFluid {
     }
     for (const s of this.stores) any += s.v;
     if (any < DRY) this.wet = false;
+    if (this._pull > 0 || this._rises) { // (suction sets it again each tick)
+      const fades = Math.exp(-dt / 0.12); this._rises = false;
+      for (let i = 0; i < v.length; i++) if (this.up[i] > 0) { this.up[i] = this.up[i] < 1 ? 0 : this.up[i] * fades; this._rises = true; }
+      this._pull = 0;
+    }
     this.version++;
+  }
+
+  /**
+   * An airway holds no more than it has room for. What is pushed into one that is full goes on to the nearest place with room,
+   * past the scope only where the scope leaves room; and with the scope wedged and all beyond it full, into the small airways.
+   */
+  _spill() {
+    const { cells, links, stores } = this.grid, { v, gel } = this;
+    for (let i = 0; i < v.length; i++) {
+      let left = Math.min(v[i] - DRY, v[i] + gel[i] - TOPS * cells[i].full);
+      if (!(left > 0)) continue;
+      const seen = this._seen, mark = ++this._mark, shut = this.blockBy < 0.1 ? this._behind() : -1, q = (this._queue ||= []), ends = [];
+      q.length = 0; q.push(i); seen[i] = mark;
+      for (let a = 0; a < q.length && left > 0; a++) {
+        if (cells[q[a]].store >= 0) ends.push(cells[q[a]].store);
+        for (const l of cells[q[a]].links) {
+          const j = links[l].a === q[a] ? links[l].b : links[l].a;
+          if (l === shut || seen[j] === mark) continue;
+          seen[j] = mark;
+          if (gel[j] > 0.95 * cells[j].full) continue; // a plug
+          q.push(j);
+          const some = Math.min(left, cells[j].full - gel[j] - v[j]);
+          if (some <= 0) continue;
+          this._pass(i, j, some); this.stir[j] = Math.max(this.stir[j], this.stir[i]);
+          if ((left -= some) <= 0) break;
+        }
+      }
+      if (left > 0 && ends.length && !this.shut) {
+        const each = left / ends.length;
+        for (const s of ends) { let t = 0; this._down(i, s, each, (k, x) => { this.mix[i * NK + k] -= x; }); for (let k = 0; k < NK; k++) t += this.mix[i * NK + k]; v[i] = t; }
+        this._stands(i);
+      }
+    }
   }
 
   /** Breathing moves fluid to and fro between a small airway and what stands above it: as much of the one as of the other. */
@@ -480,7 +553,7 @@ export class AirwayFluid {
   _fromStore(st, q, put) {
     if (st.v <= 0) return 0;
     for (let k = 0; k < NK; k++) { const x = (q * st.mix[k]) / st.v; st.mix[k] -= x; if (put) put(k, x); }
-    st.v = Math.max(0, st.v - q);
+    st.v = Math.max(0, st.v - q); st.lent += q;
     return q;
   }
   _take(i, q) {
@@ -501,10 +574,11 @@ export class AirwayFluid {
    */
   suck(i, port, ml, wedged, dt) {
     const got = (this._got = [0, 0, 0]);
-    this.taken = got; this.thick = 0;
+    this.taken = got; this.thick = 0; this.comes = 0;
     if (!this.wet || i < 0 || ml <= 0) return 0;
     const g = this.grid, want = ml * 1000, reach = -port[1] - LIFT;
     let left = want;
+    this._near.fill(0);
     const near = [i];
     for (let ring = 0, a = 0; ring < 2; ring++) for (const end = near.length; a < end; a++) for (const l of g.cells[near[a]].links) { const L = g.links[l], j = L.a === near[a] ? L.b : L.a; if (!near.includes(j)) near.push(j); }
     if (this.gelled) left -= this._slug(i, port, want, wedged, near, dt);
@@ -514,37 +588,68 @@ export class AirwayFluid {
       const drag = this._drag(j);
       const q = this._take(j, Math.min(left / drag, Math.max(0, this.v[j] + this.gel[j] - Math.max(this.gel[j], this._below(j, reach)))));
       left -= q * drag;
-      if (q > 0) this.stir[j] = 1;
+      if (q > 0) { this.stir[j] = 1; this._near[j] = q; }
     }
     // beyond the tip
     const inSegment = g.cells[i].r < 3.6, pull = Math.max(wedged, inSegment ? this.set.openShare : 0);
     if (left > 0 && pull > 0) {
-      let far = Math.min(left, this.set.wedgedMlS * 1000 * pull * dt);
-      const under = this._beyond(i), came = (this._got = [0, 0, 0]);
-      for (const j of under) { if (far <= 0) break; if (this.v[j] >= DRY) { const drag = this._drag(j), q = this._take(j, Math.min(far / drag, this.v[j])); far -= q * drag; left -= q * drag; } }
+      const most = this.set.wedgedMlS * 1000 * pull * dt, under = this._beyond(i);
+      let far = Math.min(left, most);
+      this._raise(i, under, most, pull, dt);
+      let gone = 0;
+      for (const j of under) gone += this._near[j];
       for (const j of under) {
         if (far <= 0) break;
-        const s = g.cells[j].store;
-        if (s < 0 || this.stores[s].v <= 0) continue;
-        const q = this._fromStore(this.stores[s], Math.min(far, this.stores[s].v), (k, x) => { came[k] += x; });
-        far -= q; left -= q;
+        if (this.v[j] < DRY || g.back[j] !== i) continue; // it has to come up to the tip first
+        const drag = this._drag(j), q = this._take(j, Math.min(far / drag, this.v[j]));
+        far -= q * drag; left -= q * drag; gone += q;
       }
-      this._got = got; this._past(i, came);
+      for (const j of under) { // what is sucked out will not run down again
+        const st = gone > 0 && g.cells[j].store >= 0 ? this.stores[g.cells[j].store] : null;
+        if (st && st.lent > 0) { const q = Math.min(st.lent, gone); st.lent -= q; gone -= q; }
+      }
     }
     if (left < want) this.version++;
     return this.gelled || got[1] > 0 ? (got[0] + got[1] + got[2]) / 1000 : (want - left) / 1000;
   }
-  /** What comes up from beyond the tip passes through the fluid round it, and mixes with it on the way to the channel. */
-  _past(i, came) {
-    const j = i * NK, m = this.mix, all = came[0] + came[1] + came[2];
-    if (all <= 0) return;
-    const mixes = this.v[i] >= DRY && (came[1] || came[2] || m[j + 1] || m[j + 2]), f = mixes ? all / (this.v[i] + all) : 1;
-    let v = 0;
-    for (let k = 0; k < NK; k++) {
-      if (!mixes) { this._got[k] += came[k]; continue; }
-      const t = m[j + k] + came[k]; this._got[k] += t * f; v += m[j + k] = t * (1 - f);
+  /**
+   * Suction with the scope wedged, or nearly: fluid comes up out of the small airways into those ahead of the tip, now more from
+   * one and now from another, and through them to the tip. It is there to be seen on the way.
+   */
+  _raise(i, under, most, pull, dt) {
+    const { cells, stores, back } = this.grid, { v, gel, up } = this, ease = Math.min(1, dt / 0.08);
+    this._pull = Math.max(this._pull, smoothstep(0, 0.1, pull));
+    this._pulled.fill(0); for (const j of under) this._pulled[j] = 1;
+    this._turn = (this._turn || 0) + dt; this.comes = 0;
+    // toward the tip, the nearest first, so that each makes room for the next; not past the slice just beyond the tip
+    const f = Math.min(0.5, (FLUID.raiseMmS.value * Math.sqrt(pull) * dt) / cells[i].h);
+    for (const j of under) {
+      let q = 0;
+      if (back[j] !== i && v[j] >= DRY) {
+        q = Math.min(f * v[j] * this._ease(j), 0.95 * cells[back[j]].full - gel[back[j]] - v[back[j]]);
+        if (q > 0) { this._pass(j, back[j], q); this.speed[j] += (-FLUID.raiseMmS.value * Math.sqrt(pull) - this.speed[j]) * ease; this.stir[j] = Math.max(this.stir[j], 0.5); } else q = 0;
+      } else if (v[j] >= DRY) q = Math.min(v[j], most);
+      up[j] += ((q + this._near[j]) / dt - up[j]) * ease;
+      if (q > 0.1 * most) this.comes += q / dt;
     }
-    if (mixes) this.v[i] = v;
+    let all = 0, of = 0;
+    const W = (this._weighs ||= []); W.length = 0;
+    for (const j of under) {
+      const s = cells[j].store;
+      if (s < 0 || this.stores[s].v <= 0) continue;
+      const w = (0.12 + Math.pow(0.5 + 0.5 * Math.sin(this._turn * (2.1 + 0.53 * (s % 5)) + 2.4 * s), 3)) * Math.min(1, this.stores[s].v / 150);
+      W.push(j, w); all += w; of += this.stores[s].v;
+    }
+    const q0 = most * Math.min(1, 0.1 + of / 500); // the last of it sputters
+    for (let n = 0; n < W.length; n += 2) {
+      const j = W[n], st = this.stores[cells[j].store], q = Math.min(st.v, (q0 * W[n + 1]) / all, 0.95 * cells[j].full - gel[j] - v[j]);
+      if (!(q > 0)) continue;
+      let t = 0;
+      this.comes += q / dt;
+      this._fromStore(st, q, (k, x) => { this.mix[j * NK + k] += x; });
+      for (let k = 0; k < NK; k++) t += this.mix[j * NK + k];
+      v[j] = t; this._stands(j);
+    }
   }
   /** How many times slower the fluid of slice j comes up the channel than saline does. */
   _drag(j) { const m = this.mucus(j) / 0.4; return 1 + m * m; }
@@ -591,7 +696,7 @@ export class AirwayFluid {
   shareBeyond(i) {
     if (i < 0) return null;
     let n = 0, t = 0;
-    for (const j of [i, ...this._beyond(i)]) { const s = this.grid.cells[j].store; if (s >= 0) { n++; t += this.stores[s].share; } }
+    for (const j of [i, ...this._beyond(i)]) { const s = this.grid.cells[j].store; if (s >= 0) { n++; t += this._keeps(s); } }
     return n ? t / n : null;
   }
 

@@ -38,6 +38,7 @@ export class Bubbles {
   _make(i, about, life = LIFE_S, froth = false) {
     const { cells } = this.fluid.grid, c = cells[i], R = this.rand;
     if (this.list.length >= MOST) return;
+    if (froth && c.r < 3.6 && this.list.reduce((n, q) => n + (q.b === c.branch), 0) >= 3) return; // no room for more side by side
     const u = R(), size = froth ? Math.min(0.3 + 2.0 * u * u, 0.42 * c.r) : Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
     this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r: froth ? 0.3 * size : size, size, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0], turn: 6.283 * R() });
   }

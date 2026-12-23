@@ -88,8 +88,8 @@ const FLUID_SLIDERS = [
     'How fast each of the smallest airways drawn passes fluid on, out of view. Raise it for pools that drain away sooner; '
     + '0 keeps everything in the airways drawn.'],
   ['returnMean', 'Average return (share)', 0.1, 0.85, 0.01,
-    'Of the saline that has run past the airways drawn, the share suction can still return. This run and each segment '
-    + 'keep their own difference from it. Applies to what runs down from now on.'],
+    'The share of a wedged lavage of 150 mL that suction returns, on average: less of the first saline into a segment, more of '
+    + 'what follows. This run and each segment keep their own difference from it. Applies to what runs down from now on.'],
   ['wedgedMlS', 'Return with the scope wedged (mL/s)', 0, 10, 0.25, 'How fast suction draws fluid back from beyond the tip when the scope is wedged.'],
   ['openShare', 'Return when not wedged (share of that)', 0, 1, 0.02, 'The same with the scope in a segment but not wedged.'],
   ['yieldPa', 'Thickness of thick mucus (yield stress, Pa)', 2, 100, 1,
@@ -109,7 +109,7 @@ const FLUID_LIVE = [
   ['fClog', 'Channel filled with mucus', 'At 100% it is blocked until it is flushed.'],
   ['fLost', 'Lost to the lung (mL)', 'Will not be returned on this run.'],
   ['fOver', 'Surface above the lens (mm)', 'Negative: the lens is clear of the fluid by that much.'],
-  ['fShare', 'Return share where the tip is', 'This run\'s share for the segments beyond the tip, averaged.'],
+  ['fShare', 'Return share where the tip is', 'Of the next saline to run past the airways drawn beyond the tip, the share suction will be able to return. It rises with what the segment has already taken.'],
   ['fReset', 'Numerical resets', 'Places emptied because their numbers went wrong. Should stay at 0: if it rises, please save the replay.'],
 ];
 
