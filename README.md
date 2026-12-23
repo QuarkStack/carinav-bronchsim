@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.1-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.13.2-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -8,7 +8,7 @@ frequencies, a private airway file option read on your own computer, and three d
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
-cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with thin secretions or thick mucus. There is no
+cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions or thick mucus. There is no
 physiology yet (no breathing or cough).
 
 ## Run it
@@ -287,14 +287,23 @@ and how much is returned. They can be changed during a run, are kept between vis
 the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
 before), so a speed set in an earlier version goes back to the starting value.
 
-### Mucus (0.13.0)
+### Mucus (0.13.2)
 
-Start screen, **Secretions**: none (the default), thin, or thick. Where they lie differs from run to run, mostly in the
+Start screen, **Secretions**: none (the default), dilute, mucoid, or thick. Where they lie differs from run to run, mostly in the
 segments that point backward, and a replay puts them back in the same places. The debug panel (Fluid) can also put some
-ahead of the lens. The page address takes `secretions=thin` or `secretions=thick`.
+ahead of the lens. The page address takes `secretions=dilute`, `secretions=thin` (mucoid) or `secretions=thick`.
 
-- **Thin secretions** are fluid with mucus in it. They run and pool like saline, only slower: with 12% mucus at half
+- **Dilute and mucoid secretions** are fluid with mucus in it, 3.5% and 32% by volume. About 10 mL lie in the airways drawn: they
+  fill four to six segments, so that the lens goes under, and stand in pools in the wider airways. They run and pool like saline, only slower: with 12% mucus at half
   the speed, with a third at about a tenth. They come up the channel more slowly as well.
+- **How cloudy fluid is** goes by the share of mucus in it and nothing else, without steps: saline clears it, thick mucus
+  washed into it clouds it, and stirring mixes it with what lies next to it. Each mm takes a share of the light on the way out and back
+  and sends some straight back as a pale veil. At 32% the lens under the surface sees 2 to 3 cm ahead; at 3.5% it is almost clear.
+  From above, a mucoid pool is cream-coloured and hides what is under it. The debug panel shows the share and the sight at the lens, and
+  has a slider for it.
+- **Debris**: specks of 0.1 to 0.5 mm and see-through fluff of 1 to 4 mm float in any fluid with some mucus in it. They hang and
+  drift while it is still, whirl round the airway for a few seconds after a flush, and are drawn in to the channel by suction. They are
+  for the look only and change nothing in the run; there are fewer of them at lower wall detail (Graphics).
 - **Thick mucus** stays where it lies, as patches on the back wall and as heaps or plugs in three to five segments. It
   gives way only when enough of it lies on a steep enough slope, and it holds up any fluid that runs down to it.
 - **Saline** loosens it: what rushes over it takes some up, so a flush with suction clears about half of a small plug, and
@@ -309,8 +318,8 @@ ahead of the lens. The page address takes `secretions=thin` or `secretions=thick
 How thick it is (its yield stress, 25 Pa, on a slider in the debug panel) lies within the published range for sputum: 1 to 40 Pa
 in COPD, 0.1 to 100 Pa in cystic fibrosis and under about 3 Pa in health
 ([Abrami 2024](https://doi.org/10.3390/ijms25031933), [a 2025 review](https://arxiv.org/abs/2510.15562)). At 25 Pa a layer 2.5 mm thick
-stays on an upright wall. **No published figure was found for how fast saline loosens mucus or how fast it comes up a scope's
-channel**: those, the amounts and when the channel blocks are estimates.
+stays on an upright wall. **No published figure was found for how fast saline loosens mucus, how fast it comes up a scope's
+channel or how cloudy it makes the fluid**: those, the amounts and when the channel blocks are estimates.
 
 It is drawn as one lumpy surface over the lower wall of each airway that holds some, with fibres, pinhole bubbles and
 threads on the wall round it, after published clips of mucus being suctioned (looked at, not copied).
@@ -707,6 +716,7 @@ The full run takes a few minutes (most of it the containment test). The files co
 28. Moving fluid: a surface never rocks from tick to tick, even in a flood; the trachea drains, and what lies still is not drawn as running; a film down a steep airway does not reach a lens in the middle of it; bubbles stay inside the airways, repeat with the seed and change nothing else; the picture of the fluid is finite and within its room; the wall shows the same fluid on both sides of every seam; the movement is fast while the fluid is stirred, slower as it drains, slow once still and stopped in a pause; a full steep airway holds it no higher than its own opening; suction brings large bubbles; no shader of the airway can put out a point that is not a number.
 29. The window: nothing covers the picture at any window size, with any of the aids; on a laptop the aids do not make it smaller; folds and the legend are kept as they were left.
 30. Mucus: thick mucus stays where it sticks unless it is thin enough or steep enough to creep; a plug holds fluid up; nothing is lost or made; the more mucus in the fluid, the slower it runs, and saline alone runs exactly as before; a flush with suction clears about half of a small plug; suction draws it only where it touches it; the channel blocks without saline and clears with a flush; secretions repeat with the seed and in a replay; it is drawn inside the airway.
+31. Cloudy fluid and debris: more mucus makes the fluid cloudier and saline clears it, without steps; the sight through mucoid fluid is 2 to 3 cm; stirring mixes neighbouring fluid and loses nothing; the runny secretions fill segments deep enough to cover the lens and stay there; debris stays in the fluid, whirls when it is flushed or suctioned, calms down, stands still in a pause, is absent from clean saline and changes nothing in the run.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

@@ -17,7 +17,7 @@
 import { LensFX } from '../render/lens-fx.js';
 import { AirwayFluid } from './fluid.js';
 import { Bubbles } from './bubbles.js';
-import { SECRETIONS, placeSecretions, clearedOf } from './secretions.js';
+import { SECRETIONS, SHARE, placeSecretions, clearedOf } from './secretions.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -107,7 +107,7 @@ export class LensCare {
    * @param o.seed      the run's seed string
    * @param o.cold      start with a cold lens, which fogs in the warm mouth
    * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
-   * @param o.secretions what lies in the airways at the start: 'none' (default), 'thin' or 'thick' (secretions.js)
+   * @param o.secretions what lies in the airways at the start: 'none' (default), 'dilute', 'thin' or 'thick' (secretions.js)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
@@ -138,6 +138,7 @@ export class LensCare {
     this.tug = 0;         // 0..1, thick mucus being drawn into the channel
     this.inGel = 0;       // 0..1, the lens in thick mucus
     this.under = 0;       // 0..1, the lens under water
+    this.share = 0; this.cloud = 0; // of mucus in the fluid it is under, and how much light that takes in each mm (fluid.js: cloud)
     this.pushing = false; // saline going in
     this.jetS = 9;        // since the last push began
     this.white = 0; this.murk = 0; this.tone = 0; // the jet's white-out, how cloudy the water is, how pale
@@ -183,14 +184,14 @@ export class LensCare {
     this.fluid.tune(o);
   }
 
-  /** Mucus put just ahead of the lens from the debug panel: 'thin' or 'thick'. */
+  /** Mucus put just ahead of the lens from the debug panel: 'dilute', 'thin' or 'thick'. */
   _put(kind, L) {
     for (const mm of [16, 12, 9, 6]) {
       const i = this.fluid.at(move(L.pos, L.fwd, mm));
       if (i < 0) continue;
       const c = this.fluid.grid.cells[i], ml = c.full / 1000;
       if (kind === 'thick') for (const j of [i - 1, i, i + 1]) { const d = this.fluid.grid.cells[j]; if (d && d.branch === c.branch) this.fluid.stick(j, Math.min(0.3, ml * (j === i ? 0.4 : 0.2))); }
-      else { this.fluid.add(i, Math.min(1, ml) * 0.35, 1); this.fluid.add(i, Math.min(1, ml) * 0.65, 0); }
+      else { const some = Math.min(3, 1.2 * ml), of = SHARE[kind]; this.fluid.add(i, some * of, 1); this.fluid.add(i, some * (1 - of), 0); }
       return;
     }
   }
@@ -383,6 +384,11 @@ export class LensCare {
     const deep = this.pool > 0 ? smoothstep(0.2, 0.9, this.pool) : smoothstep(WETS[0], WETS[1], this.over);
     this.under += (Math.max(this._jet, deep) - this.under) * ease(dt, 0.05);
     if (this.under < 0.01 && deep === 0) this.under = 0;
+    // the fluid round it and just ahead: how much mucus it holds, and so how cloudy it is
+    const next = deep > 0 && this.slice >= 0 ? F.at(move(lens.pos, lens.fwd, 6)) : -1, here = this.slice >= 0 ? F.mucus(this.slice) : 0;
+    this.share += (deep * (F.fill(next) > 0.05 ? 0.5 * (here + F.mucus(next)) : here) - this.share) * ease(dt, 0.25);
+    if (this.share < 1e-4) this.share = 0;
+    this.cloud = F.set.clouds * this.share;
     if (this.fluid.wet) this._smears(dt, lens);
     if (this.under > 0.6) { this._deep += dt; if (!this._washed) this._dip = true; }
     if (this.q > 0.2 && this.under > 0) this._sucked += dt;
@@ -443,7 +449,7 @@ export class LensCare {
       const m = F.mucus(i);
       if (m > 0.05) {
         if (fx.smear < 0.05) fx._smearFrom();
-        fx.smear = Math.min(1, Math.max(fx.smear, Math.min(0.7, 1.6 * m) * this.under));
+        fx.smear = Math.min(1, Math.max(fx.smear, Math.min(0.3, 0.9 * m) * this.under));
       }
     }
   }

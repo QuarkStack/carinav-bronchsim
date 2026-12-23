@@ -32,6 +32,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { WAVES } from './waves.js';
+import { CLOUD, MILKY } from './cloud.js';
 
 /**
  * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
@@ -208,6 +209,7 @@ float roundPx, depthPx; // how much the place round the airway, and the depth of
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
 ${NOISE}
+${CLOUD}
 float fbm(vec3 p) {
   return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 7.3) + 0.15 * vnoise(p * 4.3 + 1.7);
 }
@@ -375,8 +377,8 @@ Wall treeWall(float mmPerPx) {
 // what lies here is running, which stands steeper than tissue and catches the light more readily.
 void wetWall(inout Wall w, inout float glint, inout float run, inout float rough, float mmPerPx, float d) {
   float depth = vPool.x, cover = vPool.y, pool = vFluid.x;
-  float ink = clamp(1.4 * vFluid.y + 3.0 * vFluid.z, 0.0, 1.0);
-  vec3 dye = mix(vec3(0.80, 0.70, 0.50), vec3(0.34, 0.012, 0.01), clamp(3.0 * vFluid.z, 0.0, 1.0));
+  float ink = clamp(1.0 - exp(-uCloud.z * vFluid.y * (max(depth, 0.0) + 0.5)) + 3.0 * vFluid.z, 0.0, 1.0) * (1.0 - uUnder); // (under it, cloudy() sees to it)
+  vec3 dye = mix(vec3(0.84, 0.66, 0.44), vec3(0.34, 0.012, 0.01), clamp(3.0 * vFluid.z, 0.0, 1.0));
   if (pool > 0.98 && depth > 0.6 + 1.6 * depthPx) { // well under a pool: its colour is all there is to see
     w.wet = 1.0; w.film = 0.0; rough = 0.4;
     w.albedo = mix(w.albedo * vec3(1.0, 0.80, 0.74), dye, ink * 0.95);
@@ -561,7 +563,9 @@ void main() {
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT) + glint;
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
-  gl_FragColor = vec4(clamp((w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall, 0.0, 1e4), 1.0);
+  vec3 lit = (w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall;
+  if (uCloud.x > 0.0) { vec4 c = cloudy(vWorld, sqrt(d2), l); lit = lit * c.a + c.rgb; }
+  gl_FragColor = vec4(clamp(lit, 0.0, 1e4), 1.0);
 }`;
 
 /**
@@ -609,7 +613,7 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
-      uUnder: { value: 0 }, uShine: { value: 0 },
+      uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },

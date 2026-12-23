@@ -95,12 +95,16 @@ const FLUID_SLIDERS = [
   ['yieldPa', 'Thickness of thick mucus (yield stress, Pa)', 2, 100, 1,
     'How hard it must be pushed before it gives. Thicker mucus holds on steeper slopes, washes away more slowly and comes up the channel more slowly. '
     + 'Sputum in COPD: 1 to 40 Pa; in cystic fibrosis up to about 100 Pa.'],
+  ['clouds', 'How cloudy mucus makes the fluid (light lost per mm)', 0, 0.6, 0.01,
+    'For fluid that is all mucus; less in proportion when it is diluted. Raise it for a shorter view under the surface, and for pools that look milkier from above.'],
 ];
 // and the model's own volumes, which nobody could read off in a real procedure
 const FLUID_LIVE = [
   ['fIn', 'Instilled / returned (mL)', 'What went down the channel, and what suction has taken out.'],
   ['fAir', 'In the airways drawn (mL)', 'Fluid lying in the airways you can see.'],
   ['fDist', 'Further down, still in reach (mL)', 'Past the airways drawn; suction can still return it, best with the scope wedged.'],
+  ['fShareM', 'Mucus in the fluid at the lens', 'By volume. Saline brings it down, thick mucus washed into it brings it up.'],
+  ['fSight', 'Sight through it (mm)', 'How far ahead the lens still makes out the wall under the surface: 5% of the light comes back from there.'],
   ['fThick', 'Thick mucus sticking (mL)', 'Where it lies, not counted above.'],
   ['fClog', 'Channel filled with mucus', 'At 100% it is blocked until it is flushed.'],
   ['fLost', 'Lost to the lung (mL)', 'Will not be returned on this run.'],
@@ -302,7 +306,7 @@ export class DebugPanel {
     fl.append(flReset);
     const put = el('div', 'dbg-row-btns');
     put.append(el('span', 'dbg-note', 'Put ahead of the lens: '));
-    for (const [what, label, tip] of [['thin', 'Thin mucus', 'Mucus mixed with fluid: it runs, slowly.'], ['thick', 'Thick mucus', 'It sticks where it lands. Press again for more.']]) {
+    for (const [what, label, tip] of [['dilute', 'Dilute fluid', 'Almost clear, with floating debris: 3.5% mucus.'], ['thin', 'Mucoid fluid', 'Cloudy: a third mucus. It runs, slowly.'], ['thick', 'Thick mucus', 'It sticks where it lands. Press again for more.']]) {
       const b = el('button', 'btn tiny ghost', label);
       b.title = tip;
       b.addEventListener('click', () => this.emit('put-mucus', what));
@@ -396,7 +400,7 @@ export class DebugPanel {
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running away in the throat, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
-    for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
+    for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
     est.append(ul);
   }
 
@@ -482,6 +486,9 @@ export class DebugPanel {
     L.fDist.textContent = f.distal.toFixed(1);
     L.fLost.textContent = f.lost.toFixed(1);
     L.fThick.textContent = f.thick.toFixed(2);
+    const wet = care.slice >= 0 && care.fluid.fill(care.slice) > 0.01, sight = 1.5 / Math.max(1e-6, care.fluid.cloud(care.slice));
+    L.fShareM.textContent = wet ? `${(100 * care.fluid.mucus(care.slice)).toFixed(1)}%` : 'dry here';
+    L.fSight.textContent = !wet ? '-' : sight > 200 ? 'over 200' : sight.toFixed(0);
     L.fClog.textContent = `${Math.round(care.clog * 100)}%${care.blocked ? ', blocked' : ''}`;
     L.fOver.textContent = care.over > -99 ? care.over.toFixed(1) : 'dry here';
     L.fShare.textContent = share == null ? '-' : `${Math.round(share * 100)}%`;

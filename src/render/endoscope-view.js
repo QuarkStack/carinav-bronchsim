@@ -15,8 +15,10 @@ import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
 import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
-import { Mucus } from './mucus.js';
+import { Debris } from './debris.js';
+import { cloudy, glow, MILKY } from './cloud.js';
 import { smoothstep } from '../math.js';
+import { FLUID } from '../scope/fluid.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
 const FILL = 0.98;
@@ -280,8 +282,9 @@ export class EndoscopeView {
     this.water = new WaterSurface(this.material); // the fluid lying in the airways
     this.ran = null; // the run's own time (s) as far as the fluid has been drawn
     this.froth = new BubbleView(this.material);
+    this.debris = new Debris(this.material);
     this.mucus = this.water.mucus;                // and the thick mucus
-    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh);
+    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh);
   }
 
   /**
@@ -362,6 +365,7 @@ export class EndoscopeView {
     this.samples = edges;
     this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
     this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); for (const m of this.mucus.materials) this._define('DETAIL', detail, m);
+    this.debris.setDetail(detail);
   }
 
   setWireframe(on) { this.material.wireframe = !!on; }
@@ -401,13 +405,15 @@ export class EndoscopeView {
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
     this.care = care;
     // saline
-    u.uWater.value.set(care.under, care.murk, care.white, care.tone);
-    u.uSwirl.value.set(care.swirl, care.swirlDir[0], care.swirlDir[1], care.swirlN);
+    const seen = 1 - 0.85 * this.debris.near * Math.min(1, care.under * 2); // with debris in the water it is that which shows how it whirls
+    u.uWater.value.set(care.under, care.murk * seen, care.white, care.tone);
+    u.uSwirl.value.set(care.swirl * seen, care.swirlDir[0], care.swirlDir[1], care.swirlN);
     u.uArc.value.set(care.arc.x, care.arc.y, care.arc.r, care.arc.k);
     u.uRush.value.set(care.arc.n, care.arc.v);
-    u.uMilk.value = care.milk;
+    u.uMilk.value = care.milk * seen;
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;
+    w.uCloud.value.set(care.cloud, care.over, (MILKY * care.fluid.set.clouds) / FLUID.clouds.value, glow(care.cloud));
   }
 
   /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
@@ -447,7 +453,7 @@ export class EndoscopeView {
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
     const ran = this._ran(dt);
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);
@@ -485,7 +491,7 @@ export class EndoscopeView {
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
   updateExposure(sdf, pos, fwd, up, dt) {
     this.material.uniforms.uInWall.value = smoothstep(-0.6, -0.3, sdf.phi(pos)); // the lens is on or in the wall
-    const right = this.pose.right;
+    const right = this.pose.right, cloud = this.material.uniforms.uCloud.value;
     const g = this.material.uniforms.uGain.value, d0 = this.material.uniforms.uD0.value;
     let sum = 0, n = 0;
     const rings = [[0, 1], [0.35, 6], [0.7, 8]];
@@ -501,7 +507,8 @@ export class EndoscopeView {
         let dist = sdf.raycast(pos, d, 120);
         if (this.fold > 0) dist += (Math.min(dist, 2.5) - dist) * this.fold; // the wall folded in front of the lens
         const w = count === 1 ? 3 : 1;
-        sum += w * Math.min(8, (0.6 * g) / (dist * dist + d0 * d0));
+        const [veil, left] = cloud.x > 0 ? cloudy([cloud.x, cloud.y], dist, -d[1] * dist, g, d0) : [0, 1];
+        sum += w * Math.min(8, (0.6 * g * left) / (dist * dist + d0 * d0) + veil);
         n += w;
       }
     }

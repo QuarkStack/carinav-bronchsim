@@ -10,6 +10,7 @@ import { AirwayFluid, slicesOf } from '../src/scope/fluid.js';
 import { LensCare, seedNumber } from '../src/scope/lens-care.js';
 import { MOST } from '../src/scope/bubbles.js';
 import { WaterSurface } from '../src/render/water-surface.js';
+import { Debris } from '../src/render/debris.js';
 import { BubbleView } from '../src/render/bubble-view.js';
 import { EndoscopeView } from '../src/render/endoscope-view.js';
 import { makeAirwayMaterial } from '../src/render/airway-material.js';
@@ -203,7 +204,7 @@ test('suction in a pool stirs it up and brings large bubbles', () => {
 });
 
 test('no shader of the airway can put out a point that is not a number', () => {
-  const wall = makeAirwayMaterial(), fluid = new WaterSurface(wall), bodies = { wall, water: fluid.material, mucus: fluid.mucus.materials[0], bubbles: new BubbleView(wall).mesh.material };
+  const wall = makeAirwayMaterial(), fluid = new WaterSurface(wall), bodies = { wall, water: fluid.material, mucus: fluid.mucus.materials[0], bubbles: new BubbleView(wall).mesh.material, debris: new Debris(wall).mesh.material };
   for (const [name, m] of Object.entries(bodies)) {
     const f = m.fragmentShader.replace(/\/\/.*/g, ''), last = f.slice(f.lastIndexOf('gl_FragColor'));
     assert.match(last, /clamp\(/, `${name}: its colour is clamped, which turns such a point plain`);

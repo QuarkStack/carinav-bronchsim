@@ -4,6 +4,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
+import { CLOUD } from './cloud.js';
 import { MOST, plain } from '../scope/bubbles.js';
 
 const SEEN = 60; // mm
@@ -25,6 +26,9 @@ uniform vec3 uBeam;
 uniform float uGain;
 uniform float uD0;
 uniform float uUnder; // the lens under water, 0..1
+uniform float uTime;
+uniform sampler3D uNoise;
+${CLOUD}
 varying vec4 vDisc;
 varying vec3 vWorld;
 // a light mirrored in it: a small window lying along the rim, at p, of this size
@@ -49,7 +53,9 @@ void main() {
   float fall = uGain * beam / (d2 + uD0 * uD0);
   float a = (0.05 * inside + 0.55 * dark) * vDisc.w;
   vec3 c = vec3(0.60, 0.40, 0.33) * 0.10 * inside + vec3(0.10, 0.025, 0.018) * dark + vec3(1.0, 0.88, 0.80) * 0.42 * line * inside + vec3(1.0, 0.98, 0.96) * 3.2 * hot;
-  gl_FragColor = clamp(vec4(c * min(fall, 2.5), a) * vec4(vec3(vDisc.w), 1.0) * smoothstep(1.0, 3.0, d), 0.0, 1e4);
+  c *= min(fall, 2.5) * vDisc.w;
+  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, normalize(toL)); c = c * v.a + v.rgb * a; }
+  gl_FragColor = clamp(vec4(c, a) * smoothstep(1.0, 3.0, d), 0.0, 1e4);
 }`;
 
 export class BubbleView {
@@ -61,7 +67,7 @@ export class BubbleView {
     for (let i = 0; i < MOST; i++) ix.set([0, 1, 2, 2, 1, 3].map((k) => 4 * i + k), 6 * i);
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder },
+      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));

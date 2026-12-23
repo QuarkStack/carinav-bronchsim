@@ -6,6 +6,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE, NOISE } from './airway-material.js';
+import { CLOUD } from './cloud.js';
 import { NONE } from '../scope/fluid.js';
 import { clamp, smoothstep } from '../math.js';
 
@@ -40,6 +41,7 @@ varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vLies;
 ${NOISE}
+${CLOUD}
 /** Relief whose slope is g (mm per mm), no steeper than 0.9. */
 vec3 lean(vec3 n, vec3 g) {
   g -= n * dot(g, n);
@@ -106,7 +108,9 @@ void main() {
   spec *= 0.35; // (smooth here, it would shine in one broad patch)
 #endif
   float fall = uGain * mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam))) / (d2 + uD0 * uD0);
-  gl_FragColor = vec4(clamp((c * diff + vec3(1.0, 0.95, 0.9) * spec) * fall, 0.0, 1e4) * body, body);
+  vec3 lit = (c * diff + vec3(1.0, 0.95, 0.9) * spec) * fall;
+  if (uCloud.x > 0.0) { vec4 v = cloudy(vWorld, d, l); lit = lit * v.a + v.rgb; }
+  gl_FragColor = vec4(clamp(lit, 0.0, 1e4) * body, body);
 }`;
 
 /** Slow lumps, about -1 to 1. */
@@ -119,7 +123,7 @@ export class Mucus {
     // twice: first where it is solid, which hides what lies behind it, then its thin edges, which do not
     const make = (edge) => new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2, EDGE: edge },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uPort },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uPort },
       transparent: true, depthTest: true, depthWrite: !edge, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
