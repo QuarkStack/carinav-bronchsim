@@ -4,14 +4,13 @@
 // so nothing is spawned as the scope advances. Contact with the airway wall: a compliant zone in front of a
 // hard limit. Units: mm, g, s. Deterministic: fixed step, fixed order, no randomness.
 //
-// The solve, the single-constraint projections and the wall contact live in rod-solve.js, rod-constraints.js and
-// rod-contact.js as methods mixed into ScopeRod.prototype at the end of this file.
+// The solve and the wall contact live in rod-solve.js and rod-contact.js as methods mixed into ScopeRod.prototype at the
+// end of this file.
 
 import { qMul, qConj, qAxisAngle, qRotate, qFromFrame, norm, cross, dot, sub, DEG, clamp } from '../math.js';
 import { dsin, dcos, datan2, dexp, hyp3, hyp4 } from '../dmath.js';
 import { N_PER_NEWTON } from './rod-units.js';
 import { solveMethods } from './rod-solve.js';
-import { constraintMethods } from './rod-constraints.js';
 import { contactMethods } from './rod-contact.js';
 
 // Spring-back damping (release_damping_s): the solve and its other constants are in rod-solve.js.
@@ -146,7 +145,7 @@ export class ScopeRod {
     // scratch for the direct (block tridiagonal) solve of the whole chain
     this._R = new Float64Array(m * 9); this._G = new Float64Array(m * 9); this._d3 = new Float64Array(m * 3);
     this._D = new Float64Array(m * 36); this._U = new Float64Array(m * 36); this._Inv = new Float64Array(m * 36);
-    this._Y = new Float64Array(m * 6); this._LamAcc = new Float64Array(m * 6); this._DL = new Float64Array(m * 6);
+    this._Y = new Float64Array(m * 6); this._DL = new Float64Array(m * 6);
     this._M6 = new Float64Array(36); this._T6 = new Float64Array(36); this._rot = new Float64Array(m * 3);
     // per-node inverse mass matrix for the rod solve: a node pressed on the wall is stiff along the wall normal
     this._Wm = new Float64Array(n * 9); this._Sc = new Float64Array(n * 9); this._hasS = new Uint8Array(n);
@@ -156,6 +155,7 @@ export class ScopeRod {
     this._anc = new Float64Array(n * 3); this._hasAnc = new Uint8Array(n); this._kt = new Float64Array(n);
     this._cp3 = [0, 0, 0]; this._cg3 = [0, 0, 0]; this._hg3 = [0, 0, 0]; this._hp3 = [0, 0, 0];
     this._hd4 = [0, 0, 0, 0]; this._lastPhi = 0; // surface sampling and hard-limit scratch
+    this._xSeen = new Float64Array(n * 3); this._qSeen = new Float64Array(m * 4); this._seen = new Float64Array(n); this._seenEnd = new Float64Array(n); // see _wellClear
     this.frictionNow = 0; // N, total friction carried by the anchors this substep (debug)
     this.slipHold = false;
     this._pushF = 0; this._pushAlpha = 1 - dexp(-this.dt / 0.01); // 10 ms filter on the push at the guide
@@ -190,8 +190,6 @@ export class ScopeRod {
     this.wallVisc = (P.wall_viscous_N_s_per_mm ?? 0) * N_PER_NEWTON; // g/s per touching node
     this.linDamp = P.linear_damping_per_s ?? 4; this.angDamp = P.angular_damping_per_s ?? 8;
     this.slipForce = (P.slip_force_N ?? 1.0) * N_PER_NEWTON;
-    this.solver = P.solver ?? 'direct';
-    this.iterations = P.solver_iterations ?? (this.solver === 'direct' ? 1 : 2);
     this.alignFrames = P.align_frames_after_contact ?? true;
     this.bendDampTau = P.bending_damping_s ?? 0.02;
     this.releaseTau = P.release_damping_s ?? 0; // extra damping of a bend opening or closing (spring-back), see _directSolve
@@ -338,7 +336,7 @@ export class ScopeRod {
       let adv = (cmd.advance ?? 0) * this.dt;
       // the hand slips on the shaft once the push it must give at the guide passes the slip force; it grips again
       // below 90% of it. The push is the shaft's own compression at the guide (from the solver), lightly filtered.
-      const resist = this.solver === 'direct' ? this._pushF * N_PER_NEWTON : this._axialSub * N_PER_NEWTON;
+      const resist = this._pushF * N_PER_NEWTON;
       if (resist > this.slipForce) this.slipHold = true;
       else if (resist < 0.9 * this.slipForce) this.slipHold = false;
       this.slipping = adv > 0 && this.slipHold;
@@ -358,7 +356,7 @@ export class ScopeRod {
     this.wallResist = axialSum / this.substeps; // N, contact forces resolved along the shaft (old estimate, debug)
     // push at the guide from the shaft's own constraints (compression positive), averaged over the tick
     this.guideForce = this._guideImp / (this.dt * this.dt) / this.substeps / N_PER_NEWTON;
-    this.axialForce = this.solver === 'direct' ? this._pushF : this.wallResist; // what the hand feels (N)
+    this.axialForce = this._pushF; // what the hand feels (N)
     this._checkFinite();
   }
 
@@ -398,33 +396,18 @@ export class ScopeRod {
       const l = hyp4(q[qo], q[qo + 1], q[qo + 2], q[qo + 3]);
       q[qo] /= l; q[qo + 1] /= l; q[qo + 2] /= l; q[qo + 3] /= l;
     }
-    // constraints: Gauss-Seidel for shear, bending and twist, then an exact length projection so the shaft
-    // stays inextensible however hard it is pushed, then contacts, then the hard limit (always last)
-    if (this.solver === 'direct') {
-      // walls first (normal push, and how stiff each touching node is along the wall normal), then the whole rod
-      // in one solve that knows those nodes are held, then friction on what moved, then the hard limit
-      // Friction and the firm wall short of the hard limit are part of that solve too: moving single nodes after it
-      // (as friction and the hard limit used to) left kinks the bending stiffness never got to see, and the shaft
-      // zigzagged and the tip folded back under a moderate push.
-      this._contacts(true);
-      this._nodeWeights();
-      for (let it = 0; it < this.iterations; it++) this._directSolve(it === 0);
-      this._projectLengths();
-      this._anchorUpdate();
-      this._hardLimit(); // safety net only: the firm wall keeps nodes short of the limit
-      if (this.alignFrames) this._alignOrientations();
-    } else {
-      for (let it = 0; it < this.iterations; it++) {
-        for (let j = 0; j < m; j++) this._stretchShear(j);
-        for (let k = 0; k < m - 1; k++) this._bendTwist(k);
-      }
-      this._projectLengths();
-      this._projectTwist();
-      this._projectLengths();
-      this._contacts(false);
-      this._hardLimit();
-      if (this.alignFrames) this._alignOrientations();
-    }
+    // walls first (normal push, and how stiff each touching node is along the wall normal), then the whole rod in one
+    // solve that knows those nodes are held, then an exact length projection, then the hard limit (always last).
+    // Friction and the firm wall short of the hard limit are part of that solve too: moving single nodes after it
+    // (as friction and the hard limit used to) left kinks the bending stiffness never got to see, and the shaft
+    // zigzagged and the tip folded back under a moderate push.
+    this._contacts();
+    this._nodeWeights();
+    this._directSolve();
+    this._projectLengths();
+    this._anchorUpdate();
+    this._hardLimit(); // safety net only: the firm wall keeps nodes short of the limit
+    if (this.alignFrames) this._alignOrientations();
     // velocities
     for (let i = 0; i < n; i++) {
       if (!this.dynamic[i]) continue;
@@ -467,7 +450,6 @@ export class ScopeRod {
     const unavoidable = Math.max(0, this.radius[i] - this.sdf.lastR);
     return { clearance: c, limit: this._hardAt(this.sdf.lastBest), lumenR: this.sdf.lastR, unavoidable };
   }
-  tipIndex() { return this.n - 1; }
   tipPos() { const o = (this.n - 1) * 3; return [this.x[o], this.x[o + 1], this.x[o + 2]]; }
   tipQuat() { const o = (this.m - 1) * 4; return [this.q[o], this.q[o + 1], this.q[o + 2], this.q[o + 3]]; }
   tipFrame() { const q = this.tipQuat(); return { d1: qRotate(q, [1, 0, 0]), d2: qRotate(q, [0, 1, 0]), d3: qRotate(q, [0, 0, 1]) }; }
@@ -508,7 +490,7 @@ export class ScopeRod {
 }
 
 // The methods kept in the sibling modules become ordinary (non-enumerable) methods of ScopeRod, as if written here.
-for (const methods of [solveMethods, constraintMethods, contactMethods]) {
+for (const methods of [solveMethods, contactMethods]) {
   for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(methods))) {
     if (Object.prototype.hasOwnProperty.call(ScopeRod.prototype, k)) throw new Error(`ScopeRod.${k} defined twice`);
     Object.defineProperty(ScopeRod.prototype, k, { ...d, enumerable: false });

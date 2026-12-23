@@ -1,0 +1,149 @@
+# Controls and settings
+
+The keys, the mouse, touch and the DualSense, the graphics settings, the debug panel and replays.
+
+## Controls
+
+The default layout is below. Everything can be changed in Controls (start menu, pause menu or the bottom bar),
+and the changes save themselves in the browser; Reset to defaults puts them back.
+
+| Action | Keyboard and mouse | DualSense (USB) | Touch |
+| --- | --- | --- | --- |
+| Advance, withdraw | Up and Down arrows (speed in Controls, see below), or the wheel (2 mm a notch, played out smoothly) | Right stick up and down | Right slider (springs back) |
+| Rotate the scope | Left and Right arrows, or drag with the left button | Tilt the controller like a steering wheel; hold L1 to re-grip (clutch) | Dial, or a two-finger twist |
+| Lever (tip up, down) | S or dragging down with the right button flexes the tip up, like the thumb lever; W or dragging up flexes it down; it stays where you leave it; Space eases it to neutral | Left stick, down = tip up; the lever stays where the stick leaves it (hold mode, the default; L3 switches to spring-back and the choice is remembered); or D-pad down and up, which stays; Circle to neutral | Left slider (stays) |
+| Fine control | Hold Shift | Hold R1 | Fine button |
+| Suction | Hold Q (stronger the longer it is held) | Hold L2 (the further it is pressed, the stronger) | Suction button, held |
+| Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
+| Lignocaine, one 2 mL dose | G, a press for each dose | Create, the same | Lignocaine button, the same |
+| Recentre the roll | R | Cross | Recentre button |
+| Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
+| Segment tracker, tip position | T, P (or the Training aids buttons on the panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
+| Pause, debug panel | Esc (also before the first move), backtick | Options | Pause button |
+| Name the opening (name-as-you-go) | N; then arrow keys and N, or 1 to 4; Esc cancels | Square; then the right stick and Square | Name button on the panel, then tap a name |
+
+The legend along the bottom of the page follows the device you used last (keys, or the controller's own symbols) and is
+built from your settings, so a control you move in Controls shows where you put it. The Menu button carries its own key.
+
+Every input follows the real thumb lever by default: the direction that goes down (stick down, S, dragging the
+mouse down) flexes the tip up. Each input can be inverted on its own in Controls.
+
+Menus by controller (since v0.7.4): on the start screen, the pause menu, the results, the leave-the-run question,
+Help and Controls, the D-pad or left stick moves the selection (held, it repeats), left and right change a
+drop-down or slider, Cross presses the selected button, Circle closes where there is something to close (Resume,
+Keep the run, Help, Controls), and the right stick scrolls. Start, Resume and New run are selected first. After
+controller use, a [✕] sits beside the selected control and a [○] beside the one Circle presses; after the keyboard or
+mouse they go. The results keep New run, Watch the replay, Download and Main menu in a banner at the top of the card
+while it scrolls.
+
+Controls also has: stick sensitivity and dead zone (sensitivity 1 is the raw stick; below 1 the first part of
+the push does less, which is the one to use for fine work; above 1 it does more); lever inversion for each input
+on its own (keys, mouse drag, touch slider, controller stick, controller D-pad and buttons); the clutch mode
+(held = roll stops, or held = roll follows); a button table for the controller (any action on any button, for
+example L1 to recentre) and swapped sticks; key reassignment (C, [, ], backtick and Enter stay with the page);
+key speeds; wheel distance and direction; and rumble.
+
+Key speeds: held keys advance, rotate and move the lever at a percentage of the fastest speeds (20 mm/s, 120 deg/s,
+and the lever from neutral to full in 0.75 s). The default is 40% for all three (8 mm/s, 48 deg/s, about 1.9 s),
+asked for on 14/12/2026. A held key also accelerates: it starts at 30% of its speed and reaches it after 0.5 s, so a
+quick tap nudges the scope and a long press travels. The ramp time and starting speed are in the debug panel (Feel);
+a ramp time of 0 turns the acceleration off. Shift still gives a quarter of the speed, and the mouse wheel is not
+affected. The dialog closes with the × at its top right, which stays in view
+while the dialog scrolls, with Done at the bottom, or with Escape.
+
+The gyro roll measures the controller's tilt against gravity, so levelling the controller always brings the
+scope back to the same roll, whatever the controller did in between. It learns which way each motion sensor
+turns from the first movement and remembers it (Controls can make it learn again). While the controller's end
+points at the floor or ceiling the tilt is undefined: the roll holds and picks up again without a jump.
+
+For a controller held upright, choose the **upright grip** in Controls (Gyro roll, Grip). Held upright, turning
+the controller is a turn about the vertical, which gravity cannot show, so the steering-wheel grip holds the roll
+there. The upright grip takes the roll from the gyro alone, at any angle: the same hand movement turns the scope
+the same way, but nothing pulls it back to centre, so a slow drift is possible. Cross recentres. The gyro's zero
+offset is learnt whenever the controller is still, which keeps that drift small. Changing grip never makes the
+scope jump.
+
+Connecting: press Connect DualSense once and choose the controller. After that the browser remembers it, so it
+reconnects by itself when you plug it back in, and at start. The button then reads DualSense connected. If no
+reports arrive for 2 seconds while it counts as connected (the browser missed an unplug, or another program such
+as Steam is holding the controller), the page tries one reopen, then shows Reconnect DualSense with the reason.
+
+The controller rumbles as the force at the tip rises (from 0.25 N, full at 0.5 N, where the summary starts
+counting excess force; both adjustable up to 10 N, for scale normal driving reads under 4 N and a hard wedge 8 N
+or more), with a full pulse at the hard limit. The curve setting (1 to 5, default 3) shapes the rise between the two
+forces: strength x t to the power of the curve, where t is how far along the force is. At 3 it stays barely felt
+over the first quarter (2% of full strength) and rises steeply near the full force; 1 is a straight line. Controls
+shows the strength a quarter, half and three quarters of the way for the curve you choose, and draws the curve as a
+small graph (strength against tip force, with a dashed straight line for comparison). Push resistance (on by
+default) adds a rumble as your push at the entry nears the force at which the hand slips (the Push bar on the side
+panel), up to half the strength, and a pulse while the hand slips: the scope will not go further that way. Only
+while moving (on by default) keeps the controller quiet while your hands are still, however hard the tip presses: all
+of the rumble plays only while you advance, withdraw or rotate the scope, or move the lever while the tip force is
+rising (the lever going the way that presses harder), and fades within 0.15 s of stopping. Bumps (on by default)
+adds a 60 ms knock when the tip force jumps faster than the bump threshold (default 20 N/s, 5 to 150); Push bumps (on by
+default) adds the same knock when the push felt at the entry rises faster than its own threshold (default 1.5 N/s, 0.5
+to 20), so driving full speed into the carina or a main bronchus knocks about once or twice a second and half speed does not; both are for the
+small catches felt as the scope moves: half strength at the threshold, full at twice it, then quiet for 150 ms and
+until the rate falls back below 70% of the threshold. In six recorded runs the default gives about 37 bumps a minute
+of driving (10 N/s gave about 53, 40 N/s, the first default, about 23, 60 N/s about 17); saves still at 40 move to
+20. On the
+DualSense the firmware version decides which of the two rumble methods is used; Controls can force either one and
+has a test button.
+
+Any other pad in the standard mapping works through the Gamepad API with the same button table: right stick
+advances and rotates (no gyro), left stick is the lever.
+
+Leaving a run that has started (Main menu, Restart, or closing the tab) asks first, because runs are saved only
+when they finish.
+
+## Graphics
+
+If the picture is not smooth, open **Graphics** (start menu, or pause menu above Main menu) and press **Test this
+computer and choose for me**. It draws the present view over and over at each preset for a few seconds, says how many
+frames a second each gives, and picks the best-looking one that holds 60 (or 30). The menu stands at the right edge, so
+every change shows in the picture at once. The settings are kept in the browser, so a laptop and a desktop each have
+their own.
+
+| Setting | Low | Medium | High (default) | Ultra | What it costs |
+| --- | --- | --- | --- | --- | --- |
+| Sharpness: points drawn per screen point, along a line | 60% | 80% | 100% | 140% | Most. The work goes with the square: 70% is half of 100% |
+| Airway wall | Plain | Simple | Full | Full | Much. Simple leaves out vessels, creases, the threads and beads of the film and the finest lines on running fluid; Plain also has no relief |
+| Edge smoothing | Some | Best | Best | Best | A little to a fair amount on a laptop |
+| Glare round bright highlights | Off | On | On | On | A little |
+
+Not part of a preset: drops, mucus, blood and fog on the lens (on or off), a frame limit (60 or 30 a second, for a cooler laptop or
+a steadier picture), and the frame rate in the corner of the picture. If a run stays under 40 frames a second for ten
+seconds, a note points here, once. None of this touches the physics, the scoring or a replay.
+
+How the picture is drawn (0.9.3): the wide-angle image is projected as such at each corner of the airway surface, so
+every point worked out is a point seen. Before, a flat image twice the size was drawn and bent afterwards. The wall's
+patterns read their random numbers from a small table instead of computing them, and nothing in the drawing code makes
+Windows work out both halves of a choice for every point.
+
+## Debug panel (backtick)
+
+While the panel is open along the left edge, the outside view moves to its right so it stays in sight. Live values,
+the scope's rigid tip and bending-section length (both estimates, adjustable here for tuning), the
+controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSense reports for the tests), Feel
+(mouse wheel smoothing, view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft and
+bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
+damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
+header, and marked when changed part-way through a run), view options (wireframe, what sticks to the lens on or off, and
+buttons that put each kind there), anatomy variants, and replays: download
+the last run, watch a replay file, or re-run one headlessly and compare the result.
+
+**Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
+(for example, a release that snaps faster than you can follow: raise the spring-back damping). Each physics tooltip ends with
+the value this version ships with, so you can always get back.
+
+View smoothing low-passes the camera direction only (default 25 ms). The tip, the scoring and the replays always
+use the real tip.
+
+## Replays
+
+Every finished run is kept in the browser (the last 50), and can be downloaded as a `.bsrp` file: one 8-byte
+control frame per 120 Hz tick, run-length encoded, with the mode, scope, variants, seed and versions in a JSON
+header (and, for a private airway file, its fingerprint only). A training run's header also keeps the aids it showed.
+The control frame keeps the low eight button bits only; the aid buttons above them never reach the physics.
+The physics uses only correctly rounded arithmetic (`src/dmath.js`), so a replay re-runs to the identical state
+in any browser and in Node.

@@ -7,8 +7,9 @@
 //   broken plates toward the segments, none on the posterior membrane; lengthwise folds on the membrane and in
 //   the smaller bronchi; fine capillaries; and at every carina a pale, taut edge that spreads onto the walls at
 //   both ends, like the web between two fingers;
-// - the upper airway of the mouth start: cream-pink mucosa with blotchy redness and branching capillaries, pearly
-//   cords and a pale epiglottis.
+// - the upper airway of the mouth start: cream-pink mucosa with blotchy redness and branching capillaries, a pale
+//   epiglottis, and the cords: narrow pale ribbons between the smooth tan mounds of the false cords. Those move, and
+//   are put in place here in the vertex shader (folds.js).
 //
 // Within a few millimetres of the lens the wall is too near to focus and lit hard: it goes smooth and bright, with no
 // relief, vessels or glints. Under water nothing glints; after a flush more does. Suction folds the wall shut in the
@@ -34,6 +35,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { WAVES } from './waves.js';
 import { FROTH } from './froth.js';
 import { CLOUD, MILKY } from './cloud.js';
+import { FILLET, FOLD_GLSL, FOLD_TISSUE } from '../anatomy/folds.js';
 
 /**
  * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
@@ -110,6 +112,8 @@ uniform highp sampler2D uFluid; // how the fluid lies in each slice of the airwa
 uniform float uWet;      // 0: no fluid anywhere, and none of it is worked out
 uniform float uGel;      // 0: no thick mucus either
 uniform float uGore;     // 0: nor any blood
+uniform float uCollapse; // a cough: how far the back wall of the trachea and main bronchi bulges forward, 0..1
+uniform vec3 uLight;
 attribute vec4 aSlice;   // the slices this point lies in, on its own branch and the next two, and the shares of those two (mesh.js)
 attribute float aSeam;
 attribute float aBranch;
@@ -142,9 +146,20 @@ void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave,
   fluid = vec4(q.w, e.xyz); wave = e.w;
   gore = uGore > 0.0 ? mix(texelFetch(uFluid, ivec2(4, a), 0).xy, texelFetch(uFluid, ivec2(4, a + 1), 0).xy, f) : vec2(0.0);
 }
+#if UPPER > 0
+${FOLD_GLSL}
+#endif
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
-  vNormal = normalize(mat3(modelMatrix) * normal);
+  vNormal = normalize(mat3(modelMatrix) * normal); vWall = aWall;
+#if UPPER > 0
+  if (aTis > ${FOLD_TISSUE}.0 - 0.5) placeFold(aAround, normal.xy, vWall, w.xyz, vNormal);
+#endif
+  if (uCollapse > 0.0 && aTis < 0.5 && aWall.z > 0.0) { // up to a slit, though never over the lens (+y is the back)
+    float back = aAround.y / max(length(aAround.yz), 1e-3), r = aAround.w, most = 1.5 * r;
+    float crest = max(0.0, w.y + r * (1.0 - back) - uLight.y - 1.8), beside = 1.0 - smoothstep(4.0, 14.0, abs(dot(w.xyz - uLight, uBeam)));
+    w.y -= mix(most, min(most, crest), beside) * uCollapse * aWall.z * smoothstep(-0.15, 0.95, back);
+  }
   vMark = 0.0;
   for (int i = 0; i < 8; i++) {
     if (i >= uMarkN) break;
@@ -177,7 +192,7 @@ void main() {
     vNormal = normalize(vNormal - uFoldN * (s / (abs(s) + 1.0) * 1.2 * max(k, 0.0)));
   }
   vWorld = w.xyz;
-  vBranch = aBranch; vTis = aTis; vAround = aAround; vWall = aWall; vCarina = aCarina;
+  vBranch = aBranch; vTis = aTis; vAround = aAround; vCarina = aCarina;
   gl_Position = fisheye((viewMatrix * w).xyz);
 }`;
 
@@ -485,7 +500,7 @@ void coated(inout Wall w, float mmPerPx) {
 }
 
 #if UPPER > 0
-Wall upperWall(float mmPerPx, float cordT, float epiT) {
+Wall upperWall(float mmPerPx, float epiT) {
   Wall w;
   w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0); w.bend = 0.0;
   vec4 patches = tints(vWorld * 0.21 + 13.0); // blotches, pale patches, where vessels show
@@ -500,12 +515,11 @@ Wall upperWall(float mmPerPx, float cordT, float epiT) {
 #else
   w.wet = 0.7;
 #endif
-  // the cords are smooth: little relief there
 #if DETAIL > 1
-  w.height = (1.0 - 0.8 * cordT) * (0.058 * vnoise(vWorld * 3.1) + 0.022 * vnoise(vWorld * 6.7 + 7.3)
+  w.height = (0.058 * vnoise(vWorld * 3.1) + 0.022 * vnoise(vWorld * 6.7 + 7.3)
     + 0.14 * fbm(vWorld * 0.5 + 3.7) + 0.07 * beads(vWorld, mmPerPx, 0.55) * w.wet);
 #elif DETAIL > 0
-  w.height = (1.0 - 0.8 * cordT) * (0.05 * vnoise(vWorld * 3.1) + 0.14 * (0.65 * vnoise(vWorld * 0.5 + 3.7) + 0.35 * vnoise(vWorld * 1.1 + 15.0)));
+  w.height = (0.05 * vnoise(vWorld * 3.1) + 0.14 * (0.65 * vnoise(vWorld * 0.5 + 3.7) + 0.35 * vnoise(vWorld * 1.1 + 15.0)));
 #else
   w.height = 0.0;
 #endif
@@ -515,9 +529,51 @@ Wall upperWall(float mmPerPx, float cordT, float epiT) {
   c = mix(c, vec3(0.72, 0.29, 0.23), 0.55 * blot);
   c = mix(c, vec3(0.86, 0.68, 0.48), 0.45 * pale);
   c *= 0.93 + 0.14 * tint(vWorld * 0.9 + 31.0).r;
-  c = mix(c, vec3(0.55, 0.10, 0.09), 0.55 * caps * (1.0 - 0.85 * cordT) * (1.0 - 0.3 * epiT));
-  c = mix(c, vec3(0.80, 0.74, 0.60), 0.9 * cordT);
+  c = mix(c, vec3(0.55, 0.10, 0.09), 0.55 * caps * (1.0 - 0.3 * epiT));
   w.albedo = mix(c, vec3(0.88, 0.71, 0.52), 0.55 * epiT);
+  return w;
+}
+
+// The cords (folds.js). vAround: the place along the fold, how far out from its free edge, how far above it, and which
+// fold it is. The pattern goes by that place, so it moves with the tissue. ribbon: how much of the cord's own pale,
+// pearly cover there is here; it is gone behind the vocal process, and the ventricle beside it is dark.
+Wall foldWall(float mmPerPx, out float ribbon) {
+  Wall w;
+  float shade = 1.0;
+  w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0); w.bend = 0.0;
+  float p = vAround.x, u = vAround.y, h = vAround.z;
+  vec3 q = vec3(p, u, h) + 31.0 * vAround.w;
+  vec4 t = tints(q * vec3(0.30, 0.8, 0.8));
+  vec3 tan_ = mix(vec3(0.66, 0.35, 0.245), vec3(0.72, 0.43, 0.31), smoothstep(0.35, 0.65, t.r));
+  tan_ = mix(tan_, vec3(0.60, 0.22, 0.17), 0.35 * smoothstep(0.5, 0.8, t.g));
+  if (abs(vAround.w) > 1.5) { // the false cord: smooth, and duller than what is round it
+    ribbon = 0.0;
+    w.albedo = mix(tan_, vec3(0.50, 0.17, 0.13), 0.55 * (1.0 - smoothstep(-1.6, -0.2, h))); // redder under its edge
+    w.wet = 0.12 + 0.25 * smoothstep(0.55, 0.8, t.b);
+  } else {
+    float cover = 1.0 - smoothstep(5.8, 9.0, p + 0.8 * (t.a - 0.5));
+    ribbon = cover * (1.0 - smoothstep(2.1, 3.0, u + 0.5 * (t.b - 0.5))) * smoothstep(-2.6, -1.2, h);
+    vec3 pale = mix(vec3(0.78, 0.62, 0.47), vec3(0.84, 0.70, 0.55), t.r);
+    w.albedo = mix(tan_, pale, 0.92 * ribbon);
+    w.albedo = mix(w.albedo, vec3(0.62, 0.17, 0.12), 0.35 * ribbon * smoothstep(0.56, 0.72, tint(vec3(p * 0.12, u * 1.6, h) + 9.0).r)); // a few fine vessels along it
+    float into = smoothstep(2.3, 4.2, u) * step(0.0, h) * smoothstep(-8.5, -6.5, p) * (1.0 - smoothstep(4.0, 9.0, p)); // the ventricle
+    w.albedo *= 1.0 - 0.84 * into; shade = 1.0 - into;
+    w.wet = mix(0.5, 0.7, ribbon);
+  }
+  w.wet *= shade;
+#if DETAIL > 1
+  w.height = 0.05 * vnoise(q * 1.7) + 0.012 * (1.0 - ribbon) * vnoise(q * 5.3);
+#elif DETAIL > 0
+  w.height = 0.05 * vnoise(q * 1.7);
+#else
+  w.height = 0.0;
+#endif
+  // where it runs into the side wall it looks like the wall
+  float join = shade * (1.0 - ribbon) * (1.0 - smoothstep(0.0, ${FILLET.toFixed(1)}, vWall.w));
+  if (join > 0.0) {
+    Wall o = upperWall(mmPerPx, 0.0);
+    w.albedo = mix(w.albedo, o.albedo, join); w.height = mix(w.height, o.height, join); w.slope = join * o.slope; w.wet = mix(w.wet, o.wet, join);
+  }
   return w;
 }
 #endif
@@ -545,12 +601,11 @@ void main() {
   Wall w;
 #if UPPER > 0
   // the upper airway (mouth start) fades into the tree below the cords
-  float upperT = clamp(vTis, 0.0, 1.0);
-  float cordT = clamp(1.0 - abs(vTis - 2.0), 0.0, 1.0);
-  float epiT = clamp(1.0 - abs(vTis - 3.0), 0.0, 1.0);
+  float upperT = clamp(vTis, 0.0, 1.0), cordT = 0.0;
   if (upperT <= 0.0) w = treeWall(mmPerPx);
+  else if (vTis > 4.5) w = foldWall(mmPerPx, cordT);
   else {
-    w = upperWall(mmPerPx, cordT, epiT);
+    w = upperWall(mmPerPx, clamp(0.5 * (vTis - 1.0), 0.0, 1.0));
     if (upperT < 1.0) {
       Wall t = treeWall(mmPerPx);
       w.albedo = mix(t.albedo, w.albedo, upperT); w.height = mix(t.height, w.height, upperT); w.wet = mix(t.wet, w.wet, upperT); w.slope = mix(t.slope, w.slope, upperT);
@@ -671,7 +726,8 @@ export function makeAirwayMaterial() {
       uWrap: { value: 0.35 },
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
-      uLarynxUp: { value: new THREE.Vector3(0, 0, 1) },
+      uLarynxUp: { value: new THREE.Vector3(0, 0, 1) }, uLarynxBack: { value: new THREE.Vector3(0, 1, 0) },
+      uCollapse: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // (folds.js)
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)

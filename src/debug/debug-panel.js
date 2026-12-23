@@ -8,6 +8,7 @@
 import { MARKER_RANGES } from '../input/settings.js';
 import { CARE } from '../scope/lens-care.js';
 import { FLUID } from '../scope/fluid.js';
+import { PATIENT, ZONES } from '../scope/patient.js';
 
 // Physics sliders: [key, label, min, max, step, what it does in plain words and which way to move it]
 const PHYSICS = [
@@ -115,6 +116,15 @@ const FLUID_LIVE = [
   ['fOver', 'Surface above the lens (mm)', 'Negative: the lens is clear of the fluid by that much.'],
   ['fShare', 'Return share where the tip is', 'Of the next saline to run past the airways drawn beyond the tip, the share suction will be able to return. It rises with what the segment has already taken.'],
   ['fReset', 'Numerical resets', 'Places emptied because their numbers went wrong. Should stay at 0: if it rises, please save the replay.'],
+];
+
+// The patient: what drives the cords and the cough, none of it on show in a real procedure either
+const PATIENT_LIVE = [
+  ['pCords', 'Cords apart at the back, right + left (mm)', 'From the midline to each cord. They open with each breath in and close no further than the scope between them lets them.'],
+  ['pBreath', 'Breath (s of s)', 'How far into this breath. The cords open in its first second and stay narrow after two.'],
+  ['pLevel', 'Irritation / coughs at', 'Every touch, squirt and mL of saline adds to it, and it settles again within a couple of seconds. Where the next cough starts changes each time.'],
+  ['pFeel', `Still felt: ${ZONES.join(' / ')} (%)`, 'What lignocaine has left of the feeling in each part. A dose works mostly where it lands, over about half a minute here (3 to 5 minutes in a patient).'],
+  ['pBouts', 'Bouts set off by touch / lignocaine / saline', 'And how many coughs they made, in brackets.'],
 ];
 
 // Live values: [key, label, what it means and what to do about it]
@@ -318,6 +328,9 @@ export class DebugPanel {
     }
     fl.append(put);
 
+    // the patient (live; its numbers are among the estimates below, and Cough reflex on the start screen sets how brisk it is)
+    this._section('Patient (live)').append(this._liveList(PATIENT_LIVE));
+
     // view
     const view = this._section('View');
     const wire = this._check(view, 'Wireframe', false,
@@ -405,6 +418,7 @@ export class DebugPanel {
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['drainMlS', 'saline running away in the throat, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
     for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['swells', 'thick mucus taken up by saline: how many times its volume of cloudy mucus it makes'], ['breathS', 'breathing mixing the small airways with what stands above them, share a second'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
+    for (const [k, name] of [['breathS', 'one quiet breath, s'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['againS', 'from one cough of a bout to the next, s'], ['restS', 'rest after a bout, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
     est.append(ul);
   }
 
@@ -501,5 +515,11 @@ export class DebugPanel {
     L.fOver.textContent = care.over > -99 ? care.over.toFixed(1) : 'dry here';
     L.fShare.textContent = share == null ? '-' : `${Math.round(share * 100)}%`;
     L.fReset.textContent = String(care.fluid.resets);
+    const P = d.drill.patient, cords = P.upper && P.upper.folds.cords.half, by = P.count.by;
+    L.pCords.textContent = cords ? `${cords[0].toFixed(1)} + ${cords[1].toFixed(1)}` : 'mouth start only';
+    L.pBreath.textContent = P.upper ? `${P.breath.t.toFixed(1)} of ${P.breath.len.toFixed(1)}` : '-';
+    L.pLevel.textContent = P.coughs === 'none' ? 'reflex off' : `${P.level.toFixed(2)} / ${P.limit.toFixed(2)}${P.rest > 0 ? ', resting' : ''}`;
+    L.pFeel.textContent = ZONES.map((z) => Math.round(100 * P.feel[z])).join(' / ');
+    L.pBouts.textContent = `${by.touch} / ${by.lignocaine} / ${by.saline} (${P.count.coughs})`;
   }
 }

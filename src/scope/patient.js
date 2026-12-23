@@ -1,0 +1,296 @@
+// The patient (milestone 4 step 1c, 23/12/2026): breathing, which opens and closes the vocal cords; coughing, when the
+// scope, a squirt or saline irritates the airway; and lignocaine, which numbs it. Stepped once a tick, before the scope.
+//
+// The cords (folds.js) are the only part of this that the scope can feel, and they never push it: with the scope
+// between them they close as far as it lets them. Everything else is for the view (endoscope-view.js, setPatient), for
+// the fluid, which a cough throws back up the airway (fluid.js, blow), and for the results. A run made again from its
+// replay breathes and coughs just as it did, so what moves the cords uses only + - * / and sqrt.
+//
+// One cough, from what set it off: a quick breath in, the cords shut and the false cords squeezed together over them, then
+// the burst, in which the back wall of the trachea and main bronchi bulges forward and the view is lost for about a
+// third of a second. It comes back dark, and the wall is left wet. Read from the lignocaine clip and the clip of the
+// moving cords.
+
+import { makeRng } from '../rng.js';
+import { hyp3 } from '../dmath.js';
+
+/** The numbers behind it, and where each comes from. clip: read from the reference clips; estimate: set by eye, to be tuned. */
+export const PATIENT = {
+  breathS: { value: 3.8, basis: 'estimate', note: 'one quiet breath: about 16 a minute' },
+  opensS: { value: [0.7, 0.45, 0.85], basis: 'clip', note: 'cords opening, held wide, closing (s); they stay narrow for the rest of the breath' },
+  feels: {
+    basis: 'estimate', note: 'how strongly each part answers the scope: at the first touch, and for each second of it; past about 1 the patient coughs',
+    value: { cords: [0.7, 1.6], subglottis: [0.6, 1.3], larynx: [0.35, 0.8], carina: [0.5, 1.0], trachea: [0.2, 0.45], main: [0.2, 0.4], lobar: [0.12, 0.22], segment: [0.06, 0.1] },
+  },
+  slides: { value: 0.03, basis: 'estimate', note: 'and for each mm it slides along, as a share of the same second' },
+  squirt: { value: 0.75, basis: 'estimate', note: 'a squirt of lignocaine itself; in the clip two of three set off a cough' },
+  salineMl: { value: 0.3, basis: 'estimate', note: 'each mL of saline in the larynx, the trachea or at the carina; a third of that further down' },
+  settlesS: { value: 1.2, basis: 'estimate', note: 'and it all settles again over about this long' },
+  limit: { value: [0.8, 1.4], basis: 'estimate', note: 'where between these the patient coughs changes from one cough to the next' },
+  latencyS: { value: 0.22, basis: 'clip', note: 'from what set it off to the cough: 0.2 to 0.25 s in the clip' },
+  shutS: { value: 0.18, basis: 'estimate', note: 'the cords stay shut while the pressure builds: about 0.2 s' },
+  burstS: { value: 0.55, basis: 'estimate', note: 'the burst itself' },
+  againS: { value: 0.65, basis: 'estimate', note: 'from one cough of a bout to the next: up to three' },
+  restS: { value: [2, 4], basis: 'estimate', note: 'then a rest, in which little sets it off' },
+  numbs: { value: 0.55, basis: 'estimate', note: 'of what the airway still feels, each dose takes away this much where it lands' },
+  onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
+};
+/** How readily the patient coughs: the choice on the start screen. */
+export const COUGHS = ['none', 'usual', 'brisk'];
+const READY = { none: 0, usual: 1, brisk: 1.8 };
+/** The parts lignocaine numbs one by one. */
+export const ZONES = ['larynx', 'trachea', 'right', 'left'];
+
+const TOUCH_N = 0.02;     // N: a touch (as in data/scoring.json)
+const REACH_MM = 15;      // of the scope's end that is felt
+const EVERY = 4;          // ticks between looks at what the tip touches
+const GAP = 0.15;         // mm the cords keep off the scope
+const SPAN = [-5, 11];    // mm above the glottis that both pairs of cords take up
+const SHUT = -0.25, SQUEEZE = 2.3; // mm from the midline: the cords shut, the false cords in a cough
+const v = (o) => o.value;
+
+export class Patient {
+  /**
+   * o.sdf: the airway (with o.sdf.upper the cords move); o.seed: a number from the run's seed; o.coughs: one of COUGHS;
+   * o.tick: ticks a second
+   */
+  constructor(o) {
+    this.sdf = o.sdf; this.upper = o.breathes ? o.sdf.upper : null;
+    this.coughs = COUGHS.includes(o.coughs) ? o.coughs : 'none';
+    this._rand = makeRng((o.seed ^ 0x3c6ef372) >>> 0);
+    this._eye = makeRng((o.seed ^ 0x1b873593) >>> 0); // for the look of a cough only
+    this.breath = { t: v(PATIENT.breathS) * this._rand(), len: v(PATIENT.breathS), deep: 1 };
+    this.open = 0;          // 0 the cords as narrow as at the end of a breath out, 1 as wide as in a breath in
+    this.level = 0;         // how irritated the airway is, and where the next cough starts
+    this.limit = this._limit();
+    this.rest = 0;          // s until it can be set off again at full strength
+    this.cough = null;      // { t, more, k: how strong, by }: the one under way
+    this.feel = { larynx: 1, trachea: 1, right: 1, left: 1 }; // what each part still feels, now and once the last dose has worked
+    this._feels = { ...this.feel };
+    this.count = { coughs: 0, bouts: 0, by: { touch: 0, lignocaine: 0, saline: 0 } };
+    this._events = [];
+    this._n = 0; this._on = null; this._was = null; this._last = null;
+    this._line = [];        // the scope where it passes the cords
+    this._g = [0, 0, 0];
+    // for the view: how much of it is lost, the back wall bulging forward, the air rushing out, how the picture shakes
+    // (rad: across, up, round), how dark it has come back, and for each
+    // flash or sweep of the wall across the lens which kind it is (0 white, 1 grey-beige, 2 the airway
+    // showing dark beyond a pale fold, 3 the same in smoke) and a number that changes with it
+    this.look = { lost: 0, bulge: 0, blast: 0, jolt: [0, 0, 0], dim: 1, kind: 0, seed: 0 };
+    this._flip = 0; this._to = [0, 0, 0]; this._how = 1;
+    if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
+  }
+
+  _limit() { const [a, b] = v(PATIENT.limit); return a + (b - a) * this._rand(); }
+
+  /** What has happened since the last call: { type: 'cough', by, where }. */
+  take() { const e = this._events; if (e.length) this._events = []; return e; }
+
+  /**
+   * One tick, before the scope moves: rod, the scope as the last tick left it; lens; care, the run's LensCare (what was squirted
+   * in the last tick, and the fluid a cough moves).
+   */
+  update(dt, { rod, lens, care }) { // (the run itself: drill-reach.js)
+    this._squirted(dt, lens, care);
+    if (READY[this.coughs] > 0) {
+      if (this._n++ % EVERY === 0) this._touched(EVERY * dt, rod);
+      this._coughs(dt, lens, care);
+    }
+    this._cords(dt, rod);
+    this._shown(dt, lens);
+  }
+
+  // ---------------------------------------------------------------- what sets it off
+
+  /** Which part of the airway p is in: { part, a key of PATIENT.feels; zone }, or null in the mouth and throat. */
+  whereIs(p, r = 0) {
+    const U = this.sdf.upper;
+    if (U && U.inBounds(p)) {
+      const at = U.regionAt(p);
+      if (at) {
+        if (at.id === 'subglottis') return { part: U.cordDistance(p) < r + 0.3 ? 'cords' : 'subglottis', zone: 'larynx' };
+        if (at.id === 'larynx') return { part: U.cordDistance(p) < r + 0.3 ? 'cords' : 'larynx', zone: 'larynx' };
+        return null;
+      }
+    }
+    const loc = this.sdf.locate(p);
+    if (!loc) return null;
+    const b = loc.branch, zone = b.side === 'R' ? 'right' : b.side === 'L' ? 'left' : 'trachea';
+    if (hyp3(p[0], p[1], p[2]) < 9) return { part: 'carina', zone: 'trachea' }; // (it is the origin)
+    return { part: b.level === 'trachea' ? 'trachea' : b.level === 'main' || b.level === 'intermediate' ? 'main' : b.level === 'lobar' || b.level === 'trunk' ? 'lobar' : 'segment', zone };
+  }
+
+  /** The hardest touch of the scope's end since the last look: at first, for as long as it lasts, and as it slides. */
+  _touched(dt, rod) {
+    let i = -1, most = TOUCH_N;
+    for (let k = rod.n - 1; k >= 0 && rod.s[k] <= REACH_MM; k--) if (rod.contact[k] > most) { most = rod.contact[k]; i = k; }
+    if (i < 0) { this._on = null; this._was = null; return; }
+    const p = [rod.x[3 * i], rod.x[3 * i + 1], rod.x[3 * i + 2]], at = this.whereIs(p, rod.radius[i]);
+    if (!at) { this._on = null; this._was = null; return; }
+    const [first, on] = v(PATIENT.feels)[at.part], hard = 0.5 + Math.min(1.5, most / 0.2);
+    const w = this._was, mm = w ? hyp3(p[0] - w[0], p[1] - w[1], p[2] - w[2]) : 0;
+    this._was = p;
+    this._irritate(hard * ((this._on === at.part ? 0 : first) + on * (dt + v(PATIENT.slides) * Math.min(mm, 2))), at.zone, 'touch', at.part);
+    this._on = at.part;
+  }
+
+  /** A dose of lignocaine numbs where it lands and, less, what lies next to it; it stings first. Saline is felt as well. */
+  _squirted(dt, lens, care) {
+    const { dosed, gaveMl: ml } = care;
+    if (dosed || ml > 0) {
+      const at = this.whereIs(lens.pos) || { part: 'throat', zone: 'larynx' };
+      if (dosed) {
+        const on = (zone, part) => { this._feels[zone] *= 1 - part * v(PATIENT.numbs); };
+        on(at.zone, 1);
+        if (at.zone === 'larynx') on('trachea', 0.4);          // it runs on down
+        else if (at.part === 'trachea') { on('larynx', 0.3); on('right', 0.25); on('left', 0.25); }
+        else if (at.part === 'carina') { on('right', 0.4); on('left', 0.4); }
+        this._irritate(v(PATIENT.squirt), at.zone, 'lignocaine', at.part);
+      }
+      const deep = at.part === 'main' || at.part === 'lobar' || at.part === 'segment';
+      if (ml > 0 && at.part !== 'throat') this._irritate(v(PATIENT.salineMl) * ml * (deep ? 1 / 3 : 1), at.zone, 'saline', at.part);
+    }
+    for (const z of ZONES) this.feel[z] += (this._feels[z] - this.feel[z]) * (dt / v(PATIENT.onsetS));
+  }
+
+  _irritate(k, zone, by, where) {
+    k *= READY[this.coughs] * this.feel[zone] * (this.rest > 0 || this.cough ? 0.3 : 1);
+    this.level += k;
+    if (k > 0) this._last = { by, where };
+  }
+
+  // ---------------------------------------------------------------- the cough
+
+  _coughs(dt, lens, care) {
+    const C = this.cough;
+    this.level -= this.level * (dt / v(PATIENT.settlesS));
+    if (!C) {
+      this.rest = Math.max(0, this.rest - dt);
+      if (this.level < this.limit) return;
+      // how many, and how strong
+      const over = Math.min(1, this.level / this.limit - 1 + this._rand()), more = (this._rand() < 0.35 + 0.35 * over ? 1 : 0) + (this._rand() < 0.3 * over ? 1 : 0);
+      this.cough = { t: 0, more, k: 0.75 + 0.25 * this._rand(), by: this._last.by, first: true, wet: false };
+      this.level = 0; this.limit = this._limit();
+      this.count.bouts++; this.count.by[this._last.by]++;
+      this._events.push({ type: 'cough', ...this._last });
+      return;
+    }
+    const was = C.t; C.t += dt;
+    const burst = v(PATIENT.latencyS) + v(PATIENT.shutS);
+    if (was < burst && C.t >= burst) this.count.coughs++;
+    // the air rushing out: it carries fluid up, and some of it lands on the lens
+    const s = C.t - burst;
+    this.look.blast = s < 0 ? 0 : C.k * Math.min(1, s / 0.04) * Math.max(0, 1 - Math.max(0, s - 0.15) / (v(PATIENT.burstS) - 0.15));
+    if (this.look.blast > 0) {
+      care.fluid.blow(this.look.blast, dt);
+      if (!C.wet && s > 0.08) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null); }
+    }
+    if (C.t < burst + (C.more ? v(PATIENT.againS) - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
+    if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.85; C.first = false; C.wet = false; return; }
+    this.cough = null; this.look.blast = 0;
+    const [a, b] = v(PATIENT.restS);
+    this.rest = a + (b - a) * this._rand();
+    this.breath.t = 0; this.breath.deep = 1.15; // a deep breath in
+  }
+
+  // ---------------------------------------------------------------- the cords
+
+  /** How wide they stand in this breath: 0 narrow, 1 wide. */
+  _breathes(dt) {
+    const B = this.breath, [opens, wide, closes] = v(PATIENT.opensS);
+    B.t += dt;
+    if (B.t >= B.len) { B.t -= B.len; B.len = v(PATIENT.breathS) * (0.88 + 0.24 * this._rand()); B.deep = 0.9 + 0.2 * this._rand(); }
+    const u = B.t / opens;
+    if (u < 1) return B.deep * u * u;
+    const w = (B.t - opens - wide) / closes;
+    return w <= 0 ? B.deep : w < 1 ? B.deep * (1 - w * w) : 0;
+  }
+
+  _cords(dt, rod) {
+    if (!this.upper) return;
+    const U = this.upper, { cords, falseCords } = U.folds, out = U.widths.out / 2, wide = U.widths.in / 2, C = this.cough;
+    let want = out + (wide - out) * this._breathes(dt), quick = dt / 0.035, squeeze = falseCords.rest, how = dt / 0.08;
+    if (C) {
+      const shut = C.t - v(PATIENT.latencyS);
+      if (shut < 0) want = C.first ? 1.1 * wide : want;       // a quick breath in
+      else if (shut < v(PATIENT.shutS)) { want = SHUT; quick = dt / 0.02; squeeze = SQUEEZE; how = dt / 0.03; }
+      else { want = 0.95 * wide; quick = dt / 0.025; }        // burst open
+    }
+    this._through(rod);
+    this._move(cords, want, Math.min(1, quick));
+    this._move(falseCords, squeeze, Math.min(1, how));
+    this.open = (0.5 * (cords.half[0] + cords.half[1]) - out) / (wide - out);
+  }
+
+  /** The scope's middle line where it passes the cords, every millimetre or so: [a, p, x, radius] in the larynx's own frame. */
+  _through(rod) {
+    const out = this._line, x = rod.x, U = this.upper;
+    out.length = 0;
+    for (let i = rod.n - 1, q = null; i >= 0; i--) {
+      const c = U.local([x[3 * i], x[3 * i + 1], x[3 * i + 2]]);
+      if (!q) { if (c[0] > SPAN[1] + 8) return; if (c[0] > SPAN[0] && c[0] < SPAN[1]) out.push([...c, rod.radius[i]]); } // the tip
+      else if (Math.min(c[0], q[0]) < SPAN[1] && Math.max(c[0], q[0]) > SPAN[0]) for (let k = 1; k <= 4; k++) out.push([0, 1, 2].map((j) => q[j] + ((c[j] - q[j]) * k) / 4).concat(rod.radius[i]));
+      else if (c[0] > SPAN[1] + 8) return;
+      q = c;
+    }
+  }
+
+  /** Both of a pair a share of the way to where they are going: opening freely, closing no further than the scope lets each. */
+  _move(F, want, share) {
+    for (const side of [1, -1]) {
+      const k = side > 0 ? 0 : 1, was = F.half[k];
+      let to = was + (want - was) * share;
+      if (to < was && !this._clears(F, side, k, to)) {
+        let shut = to, clear = was;
+        for (let n = 0; n < 7; n++) { const mid = 0.5 * (shut + clear); if (this._clears(F, side, k, mid)) clear = mid; else shut = mid; }
+        to = clear;
+      }
+      F.half[k] = to;
+    }
+  }
+
+  _clears(F, side, k, half) {
+    F.half[k] = half;
+    for (const [a, p, x, r] of this._line) if (F.dist(a, p, x, side, this._g) < r + GAP) return false;
+    return true;
+  }
+
+  // ---------------------------------------------------------------- what the camera makes of it (nothing depends on it)
+
+  _shown(dt, lens) {
+    const L = this.look, C = this.cough;
+    if (!C && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0) return;
+    const s = C ? C.t - v(PATIENT.latencyS) - v(PATIENT.shutS) : 9, blast = C ? L.blast : 0;
+    // in the trachea and beyond everything goes; above the cords the view blurs and shakes
+    if (C && s < 0) this._how = this._depth(lens);
+    const how = this._how, was = L.lost;
+    const want = s >= 0 && s < 0.3 ? how : 0;
+    L.lost += (want - L.lost) * Math.min(1, dt / (want > L.lost ? 0.025 : 0.05));
+    if (L.lost < 0.01 && want === 0) L.lost = 0;
+    L.bulge += (blast - L.bulge) * Math.min(1, dt / (blast > L.bulge ? 0.05 : 0.12));
+    if (L.bulge < 0.005 && blast === 0) L.bulge = 0;
+    // a new flash or sweep every one or two frames
+    this._flip -= dt;
+    if (this._flip <= 0 && (L.lost > 0 || C)) {
+      this._flip = 0.035 + 0.04 * this._eye();
+      L.seed = (L.seed + 1) % 64;
+      L.kind = L.lost < 0.2 ? 0 : (L.kind + 1 + Math.floor(3 * this._eye())) % 4; // white first, and never the same twice
+      if (L.kind > 1 && how < 0.9) L.kind = 1; // (above the cords the airway stays in view)
+      const shakes = 0.10 * Math.max(blast, s < 0 && s > -0.2 ? 0.25 : 0) * (0.5 + 0.5 * how);
+      this._to = [0, 1, 2].map(() => shakes * 2 * (this._eye() - 0.5));
+    }
+    if (!C) this._to = [0, 0, 0];
+    for (let k = 0; k < 3; k++) { L.jolt[k] += (this._to[k] - L.jolt[k]) * Math.min(1, dt / 0.03); if (!C && Math.abs(L.jolt[k]) < 1e-4) L.jolt[k] = 0; }
+    // the camera had set itself for the white: the view comes back dark
+    if (was > 0.5 && L.lost <= 0.5) L.dim = 1 - 0.55 * how;
+    else if (L.lost < 0.5 && L.dim < 1) L.dim = Math.min(1, L.dim + dt * 1.6);
+  }
+
+  /** How much of the view a cough takes here: all of it below the cords, less above them, little in the mouth. */
+  _depth(lens) {
+    const at = this.whereIs(lens.pos);
+    if (at) return at.zone !== 'larynx' || at.part === 'subglottis' ? 1 : 0.6;
+    const U = this.sdf.upper, r = U && U.inBounds(lens.pos) ? U.regionAt(lens.pos) : null;
+    return r && (r.id === 'hypopharynx' || r.id === 'vallecula' || r.id.startsWith('piriform')) ? 0.4 : 0.15;
+  }
+}

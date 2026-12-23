@@ -12,6 +12,7 @@
 // Saline and suction will join it. Visual only: nothing here touches the drill, its scoring or a replay's state
 // hash. A seeded generator, reset with the run's seed, makes the same run (or its replay) leave the same drops.
 
+import { makeRng } from '../rng.js';
 import { clamp, smoothstep } from '../math.js';
 
 export const LENS_MAX_DROPS = 12;
@@ -25,7 +26,7 @@ export class LensFX {
 
   reset(seed = 1) {
     this.clear();
-    this._s = (seed >>> 0) || 1;
+    this._rand = makeRng((seed >>> 0) || 1);
   }
 
   /** Clear the lens at once (a new run). */
@@ -40,14 +41,6 @@ export class LensFX {
     this._wiped = 0; // mm slid gently on the wall since the lens touched it
     this._pressed = 0; // seconds pressed flat
     this._last = null;
-  }
-
-  _rand() {
-    // mulberry32
-    let t = (this._s = (this._s + 0x6d2b79f5) >>> 0);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
   /**

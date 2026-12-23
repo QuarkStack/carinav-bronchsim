@@ -1,5 +1,8 @@
 // Learning points (practice aid): a few lines on the airway the tip is in, from data/learning-points.json.
-// Deep and subsegmental airways climb to the nearest airway with points and add the note on subsegment letters.
+// Deep and subsegmental airways climb to the nearest airway with points and add the note on subsegment letters. From the
+// mouth to just below the cords, the points say what to look for and when to refer (its `upper` part, by region).
+
+import { UPPER_REGIONS } from '../anatomy/upper.js';
 
 const DEEP_LEVELS = new Set(['subsegmental']);
 
@@ -27,4 +30,10 @@ export function learningFor(lp, byId, id) {
     points.push(...entry.points.slice(0, 1));
   } else points.push(...entry.points);
   return { id, title: name(here) || id, points };
+}
+
+/** The points for a part of the upper airway (an id in UPPER_REGIONS; the two piriform fossae share theirs), or null. */
+export function upperLearning(lp, region) {
+  const e = region && lp && lp.upper && (lp.upper[region] || lp.upper[region.replace(/-[LR]$/, '')]);
+  return e ? { id: region, title: e.title || UPPER_REGIONS[region], points: e.points } : null;
 }

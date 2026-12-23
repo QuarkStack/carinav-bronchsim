@@ -87,7 +87,6 @@ test('scope presets: the three scopes with plausible, labelled values', () => {
     'wall_viscous_N_s_per_mm', 'release_damping_s'])
     assert.equal(typeof ph[k], 'number', `physics ${k}`);
   assert.ok(ph.contact_hard_limit_mm < 0 && ph.contact_hard_limit_small_mm <= ph.contact_hard_limit_mm && ph.contact_start_mm >= 0);
-  assert.ok(['direct', 'gs'].includes(ph.solver), 'solver');
   assert.ok(ph.friction_kinetic <= ph.friction_static, 'sliding friction at most static');
   assert.ok(ph.contact_stiffen_fraction > 0 && ph.contact_stiffen_fraction <= 1, 'the wall firms up inside the hard limit');
   assert.ok(ph.contact_firm_stiffness_mul >= 1, 'the firm zone is not softer than the first part');

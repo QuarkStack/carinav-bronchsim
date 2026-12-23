@@ -14,6 +14,7 @@
 // wets the lens, and suction draws it only while the channel is in it.
 // The times the airway takes to shut and spring open, and the look of the water, are read from published clips.
 
+import { makeRng } from '../rng.js';
 import { LensFX } from '../render/lens-fx.js';
 import { AirwayFluid, FLUID } from './fluid.js';
 import { Bubbles } from './bubbles.js';
@@ -50,22 +51,24 @@ export const CARE = {
   rinses: { value: 0.35, basis: 'estimate', note: 'each mL of saline drawn up carries this many mL of thick mucus on up the channel' },
   tries: { value: 3, basis: 'technique', note: 'failed tries before the gauze is suggested (2 to 3)' },
   warmS: { value: 18, basis: 'estimate', note: 'a cold lens fogs in the warm wet mouth and clears as it warms, over about this long' },
+  doseMl: { value: 2, basis: 'technique', note: 'one squirt of lignocaine 1%: 2 mL, 20 mg (British Thoracic Society guideline 2013)' },
+  doseS: { value: 0.35, basis: 'estimate', note: 'a brisk squirt takes this long' },
+  dosesS: { value: 1, basis: 'estimate', note: 'and the next can follow after this' },
 };
+/** Lignocaine in each squirt (mg): 1% is 10 mg in each mL. */
+export const DOSE_MG = 10 * CARE.doseMl.value;
+/**
+ * The most to give, for the results: 9 mg for each kg of lean body weight, however it is given (Difficult Airway Society,
+ * awake tracheal intubation, 2020, PMID 31729018). The patient here weighs 70 kg and is 175 cm tall: 56 kg lean (a man, by
+ * Janmahasatian's formula). No Australian hospital's own limit was found (21/12/2026).
+ */
+export const DOSE_LIMIT = { mgPerKg: 9, leanKg: 56 };
 
 /** The run's generator number from its seed string (FNV-1a). */
 export function seedNumber(seed) {
   let h = 0x811c9dc5;
   for (const ch of String(seed ?? '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
   return h || 1;
-}
-/** A generator of numbers 0..1, always the same from the same start (mulberry32). */
-function mulberry(s) {
-  return () => {
-    let t = (s = (s + 0x6d2b79f5) >>> 0);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 // Share of the lumen open against time (s): as suction shuts it, with a flutter on the way, and as it springs back
@@ -88,6 +91,7 @@ const RED_S = 0.05;         // how fast the view reddens as the lens meets the w
 const POOL_MAX = 8;         // mL round the tip in the throat; more runs on at once
 const WETS = [-0.8, 0.5];   // mm the surface stands over the middle of the lens: from the first touch to under water
 const STALL = 0.4;          // mL/s coming up the channel: below this there is only air to draw, and the wall comes in
+const SPREADS = 14;         // a squirt of lignocaine wets this many places, 4 mm apart, down the airway
 const MARKS_MAX = 8;        // marks kept on the wall
 const CREASE = [0.766, 0.643]; // across the line the airway folds along: upper left to lower right in the view
 const CREASE_MM = -0.9;     // that line passes this far to the left of and below the lens
@@ -119,14 +123,14 @@ export class LensCare {
     this.blockMl = CARE.blockMl.value[o.presetId] ?? CARE.blockMl.value.standard;
     const n = seedNumber(o.seed);
     this.fx = new LensFX(n);
-    this._next = mulberry((n ^ 0x9e3779b9) >>> 0);
+    this._next = makeRng((n ^ 0x9e3779b9) >>> 0);
     this.t = 0;
     this.red = this.redAt(o.gap ?? 50); // 0 clear of the wall, 1 on it
 
     // saline and suction
     this.fluid = o.fluid || new AirwayFluid(o.sdf, () => this._rand());
-    this.bubbles = new Bubbles(this.fluid, mulberry((n ^ 0x2545f491) >>> 0)); // for the look of it only
-    this.drawn = new DrawUp(this.fluid, mulberry((n ^ 0x71c94d3b) >>> 0));        // this too
+    this.bubbles = new Bubbles(this.fluid, makeRng((n ^ 0x2545f491) >>> 0)); // for the look of it only
+    this.drawn = new DrawUp(this.fluid, makeRng((n ^ 0x71c94d3b) >>> 0));        // this too
     if (o.tuning) this.tune(o.tuning);
     this.slice = -1;      // which slice of the airway the lens is in (-1 in the mouth and throat)
     this.over = -99;      // mm the surface there stands over the middle of the lens
@@ -137,6 +141,9 @@ export class LensCare {
     this._rate = 0; this._dipped = false; // the same this tick; the channel's mouth is in fluid
     this.clog = 0;        // 0..1, thick mucus lodged in the channel; blocked: nothing comes up until it is flushed
     this.blocked = false;
+    this.dosed = false;   // a squirt of lignocaine began in this tick; sprayS: s since the last began, sprayN: a number that changes with each
+    this.sprayS = 9; this.sprayN = 0; this._sprayed = CARE.doseMl.value; this._sprayHeld = false;
+    this.gaveMl = 0;      // mL of saline that went in in this tick
     this.tug = 0;         // 0..1, thick mucus being drawn into the channel
     this.inGel = 0;       // 0..1, the lens in thick mucus
     this.under = 0;       // 0..1, the lens under water
@@ -173,12 +180,12 @@ export class LensCare {
     this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
 
     // secretions from the start of the run (secretions.js), and the airways that held them
-    const some = mulberry((n ^ 0x51ed270b) >>> 0);
+    const some = makeRng((n ^ 0x51ed270b) >>> 0);
     this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.places = []; this.site = null; // (the segment that bleeds, if one does: bleeding.js)
     if (this.secretions !== 'none') ({ places: this.places, site: this.site } = placeSecretions(this.fluid, this.secretions, some));
 
-    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
   }
 
@@ -212,15 +219,16 @@ export class LensCare {
   _tell(type) { if (this._events.length < 20) this._events.push(type); }
 
   /**
-   * One tick of the run. suction: 0..1; flush: the control is held; withdraw: the handle is being pulled back;
+   * One tick of the run. suction: 0..1; flush, spray: the control is held; withdraw: the handle is being pulled back;
    * insertion: mm of scope in; lens: { pos, fwd, up }; gap: free distance ahead of the lens (mm); wet: how much fluid
    * the wall carries here (lens-fx.js).
    */
-  update(dt, { suction = 0, flush = false, withdraw = false, insertion = 100, lens = null, gap = 50, wet = 0.3 } = {}) {
+  update(dt, { suction = 0, flush = false, spray = false, withdraw = false, insertion = 100, lens = null, gap = 50, wet = 0.3 } = {}) {
     this.t += dt;
     this.red += (this.redAt(gap) - this.red) * Math.min(1, dt / RED_S);
-    this._where(lens, flush);
+    this._where(lens, flush || spray);
     this._saline(dt, flush, lens);
+    this._squirt(dt, spray, lens);
     this._draw(dt, clamp(suction, 0, 1), lens);
     this._water(dt, lens);
     this._wall(dt, lens, gap, wet);
@@ -229,9 +237,9 @@ export class LensCare {
   }
 
   /** Which slice of the airway the lens is in; fluid gets past the scope only where there is room round it. */
-  _where(lens, flush) {
+  _where(lens, going) {
     if (!lens) { this.slice = -1; return; }
-    if (!this.fluid.wet && !flush && !this.pushing) return; // dry: nothing asks
+    if (!this.fluid.wet && !going && !this.pushing && this._sprayed >= CARE.doseMl.value) return; // dry: nothing asks
     this.sdf.phiGrad(lens.pos, this._g || (this._g = [0, 0, 0]));
     this.slice = this.sdf.lastUpper ? -1 : this.fluid.at(lens.pos);
     this.fluid.scope(this.slice, this.tipR);
@@ -248,18 +256,14 @@ export class LensCare {
       this.tone = this.under > 0.4 ? 1.6 : 1;
       this.count.flushes++;
     }
-    this._flushHeld = held;
+    this._flushHeld = held; this.gaveMl = 0;
     this.jetS += dt;
     if (this.pushing) {
       const upTo = held ? CARE.maxMl.value : CARE.tapMl.value;
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
-      this._pushed += ml;
+      this._pushed += ml; this.gaveMl = ml;
       this.count.salineMl += ml;
-      // it goes in through the channel, and pushes out what has lodged there
-      if (this.clog > 0) {
-        this.clog = Math.max(0, this.clog - 0.8 * ml);
-        if (this.blocked && this.clog < 0.3) { this.blocked = false; this._tell('unblocked'); }
-      }
+      this._through(ml);
       // it lands just ahead of the lens
       const ahead = this.slice < 0 ? -1 : this.fluid.at(move(lens.pos, lens.fwd, 2));
       if (this.slice < 0) this.pool = Math.min(POOL_MAX, this.pool + ml);
@@ -280,6 +284,39 @@ export class LensCare {
     const want = this.pushing ? (s < 0.2 ? 1 : 0.6) : 0.7 * this.swirl;
     this.murk += (want - this.murk) * ease(dt, want > this.murk ? 0.04 : this.q > 0.2 ? 0.25 : 0.42);
     this.tone *= Math.exp(-dt / 0.2);
+  }
+
+  /** What goes in through the channel pushes out what has lodged there. */
+  _through(ml) {
+    if (this.clog === 0) return;
+    this.clog = Math.max(0, this.clog - 0.8 * ml);
+    if (this.blocked && this.clog < 0.3) { this.blocked = false; this._tell('unblocked'); }
+  }
+
+  /** Lignocaine: each press is one dose, squirted out over the wall ahead; holding the control gives no more. */
+  _squirt(dt, held, lens) {
+    const dose = CARE.doseMl.value;
+    this.dosed = held && !this._sprayHeld && this.sprayS >= CARE.dosesS.value;
+    this._sprayHeld = held;
+    this.sprayS += dt;
+    if (this.dosed) { this.sprayS = 0; this.sprayN = (this.sprayN + 1) % 64; this._sprayed = 0; this.count.doses++; this.fx.splash(0.09); this.shine = Math.max(this.shine, 0.8); }
+    if (this._sprayed >= dose) return;
+    const ml = Math.min((dose / CARE.doseS.value) * dt, dose - this._sprayed);
+    this._sprayed += ml;
+    this._through(ml);
+    if (this.slice < 0) return; // in the throat it coats the wall and is swallowed
+    let i = this.slice;
+    for (let k = 0; k < SPREADS; k++) { // it lands all along the walls ahead, not in one place
+      const j = this.fluid.at(move(lens.pos, lens.fwd, 6 + 4 * k));
+      if (j >= 0) i = j; // (as far as they run straight)
+      this.fluid.add(i, ml / SPREADS, 0, 0.2); this.bubbles.air(ml / SPREADS, i);
+    }
+  }
+
+  /** A cough with the lens in the airway (or above it): drops land on it, more where there is fluid about, and the wall is left wet. */
+  coughedOn(k, inside) {
+    this.fx.splash(k * (inside ? (this.fluid.wet ? 0.45 : 0.25) : 0.15));
+    if (inside) this.shine = 1;
   }
 
   /** Suction: how hard it pulls, and the wall folding onto the channel when it has no water to draw. */

@@ -11,8 +11,8 @@ const by = (id) => marks.find((m) => m.id === id), local = (id) => upper.local(b
 const make = (o = {}) => new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', drill: 'name-as-you-go', start: 'mouth', seed: 'lm', autoFinish: false, ...o });
 
 test('every mark lies where its name says: on that wall, on that side, in the lumen', () => {
-  assert.equal(marks.length, 14); assert.equal(new Set(marks.map((m) => m.id)).size, 14); assert.equal(new Set(marks.map((m) => m.name)).size, 14);
-  const wall = { 'UA-EPI': 'epiglottis', 'UA-AE-R': 'aryepiglottic fold', 'UA-AE-L': 'aryepiglottic fold', 'UA-ARY-R': 'arytenoid', 'UA-ARY-L': 'arytenoid', 'UA-CORD-R': 'vocal fold', 'UA-CORD-L': 'vocal fold' };
+  assert.equal(marks.length, 16); assert.equal(new Set(marks.map((m) => m.id)).size, 16); assert.equal(new Set(marks.map((m) => m.name)).size, 16);
+  const wall = { 'UA-EPI': 'epiglottis', 'UA-AE-R': 'aryepiglottic fold', 'UA-AE-L': 'aryepiglottic fold', 'UA-ARY-R': 'arytenoid', 'UA-ARY-L': 'arytenoid', 'UA-CORD-R': 'vocal fold', 'UA-CORD-L': 'vocal fold', 'UA-FALSE-R': 'false cord', 'UA-FALSE-L': 'false cord' };
   for (const m of marks) {
     assert.ok(sdf.phi(m.centre) < 0, `${m.id} in the lumen`);
     if (!m.open) assert.ok(sdf.phi(m.centre) > -0.6, `${m.id} on the wall: ${sdf.phi(m.centre)}`);
@@ -23,7 +23,7 @@ test('every mark lies where its name says: on that wall, on that side, in the lu
     if (m.id.endsWith('-L')) { assert.ok(x > 1 && m.name.startsWith('Left')); assert.ok(Math.abs(x + local(m.id.replace(/L$/, 'R'))[2]) < 0.1, 'the right one is its mirror image'); }
     else if (m.id.endsWith('-R')) assert.ok(x < -1 && m.name.startsWith('Right')); else assert.ok(Math.abs(x) < 0.1);
   }
-  assert.ok(upper.cordWhite(by('UA-CORD-R').centre) > 0.9, 'on the white of the cord');
+  const { cords } = upper.folds, [, p, x] = local('UA-CORD-L'), in_ = x - cords.half[0] * cords.shape(p); assert.ok(in_ > 0.5 && in_ < 2, `on the pale part of the cord, ${in_} mm from its edge`);
   assert.equal(upper.regionAt(by('UA-PIRI-L').centre).id, 'piriform-L'); assert.equal(upper.regionAt(by('UA-VALL-R').centre).id, 'vallecula'); assert.equal(upper.regionAt(by('UA-OES').centre).id, 'oesophagus');
   assert.equal(landmarksOf(sdf), marks, 'worked out once'); assert.deepEqual(landmarksOf(anatomy().sdf), [], 'none without the mouth');
 });
@@ -42,13 +42,13 @@ test('the run: rings nearest the centre first, four at most, choices from its ne
   const d = make(); const at = upper.W(20, 6), to = upper.W(0, -1), v = to.map((c, k) => c - at[k]), l = Math.hypot(...v);
   Object.defineProperty(d, 'lens', { get: () => ({ pos: at, fwd: v.map((x) => x / l), up: [0, -1, 0] }) });
   let c = d.aimCandidates(); assert.ok(c.length > 1 && c.length <= 4); assert.ok(c[0].branch.startsWith('UA-CORD')); for (let i = 1; i < c.length; i++) assert.ok(c[i].angleDeg >= c[i - 1].angleDeg);
-  assert.deepEqual(d.nameOptions('UA-CORD-L').map((o) => o.label), ['Right vocal cord', 'Left vocal cord', 'Anterior commissure']);
-  for (const m of marks) { const o = d.nameOptions(m.id); assert.ok(o.length >= 3 && o.length <= 4 && o.some((x) => x.id === m.id)); }
+  assert.deepEqual(d.nameOptions('UA-CORD-L').map((o) => o.label), ['Right vocal cord', 'Left vocal cord', 'Right false cord', 'Left false cord', 'Anterior commissure']);
+  for (const m of marks) { const o = d.nameOptions(m.id); assert.ok(o.length >= 3 && o.length <= 5 && o.some((x) => x.id === m.id)); }
   assert.equal(d.nameOf('UA-EPI'), 'Epiglottis'); assert.equal(d.nameOf('RMB'), 'Right main bronchus');
   assert.equal(d.name('UA-CORD-L', 'UA-CORD-R').correct, false); assert.equal(d.name('UA-CORD-L', 'UA-CORD-L').correct, true); assert.equal(d.name('UA-EPI', 'UA-EPI').correct, true); assert.equal(d.name('UA-NONE', 'UA-EPI'), null);
   c = d.aimCandidates(); assert.equal(c[c.length - 1].branch, 'UA-CORD-L', 'the named one last');
   d.finish(); const s = d.summary;
-  assert.equal(s.landmarks.of, 14); assert.equal(s.landmarks.named, 2); assert.equal(s.landmarks.right, 1, 'the first answer counts');
+  assert.equal(s.landmarks.of, 16); assert.equal(s.landmarks.named, 2); assert.equal(s.landmarks.right, 1, 'the first answer counts');
   assert.deepEqual(s.landmarks.list.find((x) => x.id === 'UA-CORD-L'), { id: 'UA-CORD-L', label: 'Left vocal cord', status: 'wrong', given: 'Right vocal cord' });
   assert.equal(s.checklist.named, 0); assert.equal(s.checklist.wrong.length, 0); assert.equal(s.checklist.stepsAvailable, 10);
 });

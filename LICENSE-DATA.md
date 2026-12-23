@@ -1,7 +1,7 @@
 # Licence for the data and documentation
 
 Copyright (c) 2026 QuarkStack. The files in `data/` (the airway table, scope presets and scoring settings), this
-repository's documentation (`README.md`, `NOTICE.md`) and the in-app help text are licensed under the
+repository's documentation (`README.md`, `docs/`, `NOTICE.md`) and the in-app help text are licensed under the
 **Creative Commons Attribution-NonCommercial 4.0 International** licence (CC BY-NC 4.0):
 <https://creativecommons.org/licenses/by-nc/4.0/>. The full legal code follows.
 

@@ -19,6 +19,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
 import { WAVES, TURN, waveAt } from './waves.js';
 import { CLOUD } from './cloud.js';
+import { upload } from './buffers.js';
 import { Mucus } from './mucus.js';
 import { clamp, smoothstep } from '../math.js';
 
@@ -253,9 +254,7 @@ export class WaterSurface {
     this.mesh.visible = this.ni > 0;
     if (!this.ni) return;
     if (eye) this._sort();
-    for (const k of ['position', 'normal', 'aFlow', 'aBody', 'aEnds']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.nv * a.itemSize); a.needsUpdate = true; }
-    g.index.clearUpdateRanges(); g.index.addUpdateRange(0, this.ni); g.index.needsUpdate = true;
-    g.setDrawRange(0, this.ni);
+    upload(g, this.nv, this.ni);
   }
 
   /** One strip or face is done: how far from the lens its middle lies, and which of the triangles are its own. */
@@ -361,7 +360,7 @@ export class WaterSurface {
       } else {
         T[o] = 0; T[o + 1] = 1; T[o + 2] = 0; T[o + 3] = -Math.max(this.at[i], foot - (c.c[1] + c.low[1] * wall));
       }
-      const all = Math.max(v, 1e-6), m = i * 3;
+      const m = i * 3;
       T[o + 4] = 1 - Math.exp(-v / c.h / 2.5); T[o + 5] = this.speed[i]; T[o + 6] = this.trail[i]; T[o + 7] = this.pool[i];
       T[o + 8] = F.v[i] > 0.01 ? clamp(F.mix[m + 1] / F.v[i], 0, 1) : 0; T[o + 9] = F.v[i] > 0.01 ? clamp(F.mix[m + 2] / F.v[i], 0, 1) : 0; T[o + 10] = this.pool[i] * (!this.faced[i] ? 1 - smoothstep(0.8, 0.97, f) : c.steep ? 0 : 1 - smoothstep(0.3, 0.5, f)); // (a face has an edge of its own)
       T[o + 11] = this.faced[i] ? 0 : this.high[i];

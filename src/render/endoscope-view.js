@@ -4,8 +4,9 @@
 // round blown highlights, vignette and the circular mask, and everything that lies on the lens or against it: drops
 // (out of focus, each a blurred, flipped image of what lies behind it with a milky, brighter rim where the scope's own
 // light catches it), mucus, blood and fog, the water of a saline flush, and the wall itself when the lens rests on
-// it. What there is of each comes from the run (lens-care.js, through setCare). Nothing is mirrored: the picture
-// follows the scope.
+// it; a squirt of lignocaine going past, and a cough, which flings the wall across the view. What there is of each comes
+// from the run (lens-care.js and patient.js, through setCare and setPatient). Nothing is mirrored: the picture follows
+// the scope.
 // The name-as-you-go marker (a ring in the opening's mouth and an arrow down the bronchus) is drawn in the same
 // scene, so the airway walls hide whatever part of it lies behind them.
 // How much is drawn (points per screen point, edge smoothing, wall detail, glare) comes from the graphics settings
@@ -18,7 +19,7 @@ import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
 import { DrawUpView } from './draw-up-view.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
-import { smoothstep } from '../math.js';
+import { cross, dot, norm, smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
@@ -60,6 +61,8 @@ uniform vec2 uRush;    // a number that changes with each pass, and how fast it 
 uniform float uMilk;
 uniform vec3 uTint;  // blood in the water: what is left of red, green and blue in the pale things in it
 uniform float uClot; // how much of what the lens sticks in is clot
+uniform vec2 uSpray; // a squirt of lignocaine: how plain, and a number that changes with each flash of it
+uniform vec3 uCough; // how much of the view a cough has taken, a number that changes with each flash, and which kind it is (patient.js)
 vec3 tinted(vec3 c) { return c * uTint + vec3(0.30, 0.012, 0.010) * (1.0 - uTint); }
 varying vec2 vUv;
 
@@ -107,6 +110,15 @@ void main() {
   }
   if (uSwirl.x > 0.01) bend += 0.09 * uSwirl.x * (vec2(n2(q * 2.7 + uSwirl.w * 1.9), n2(q * 2.7 + uSwirl.w * 1.9 + 60.0)) - 0.5);
   vec3 c = at(q);
+  // a cough: what was in view, smeared up or down
+  if (uCough.x > 0.01) {
+    vec2 way = vec2(0.5 * (h21(vec2(uCough.y, 1.7)) - 0.5), 1.0) * (0.03 + 0.06 * h21(vec2(uCough.y, 4.9))) * uCough.x;
+    // (each point starts a little further along than the next, or a glint would be drawn nine times over in a row)
+    float from = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 4.5;
+    vec3 s = vec3(0.0);
+    for (int i = 0; i < 9; i++) s += min(at(q + way * (from + float(i))), vec3(0.5));
+    c = mix(c, s / 9.0, min(1.0, 2.0 * uCough.x));
+  }
   float mucus = max(uMucus.w, uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0);
   float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
   // cloudy water: thickest over the depth of the view, clearing from the rim inward, in slow clouds
@@ -240,6 +252,39 @@ void main() {
     c = min(c + pale * uArc.w * gone, vec3(1.0));
     c = mix(c, vec3(1.0, 0.99, 0.97), min(1.0, uArc.w * hot) * gone);
   }
+  // a squirt of lignocaine, caught for a frame or two: tapered strokes from the channel (3 o'clock) down the airway, thick
+  // and clipped to white at this end, faint at the other, and on the far side short wavy hairs of it blown away from the jet
+  if (uSpray.x > 0.01) {
+    float hot = 0.0, haze = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float k = float(i), h = h21(vec2(k + 0.7, uSpray.y + 3.1)), g = h21(vec2(uSpray.y + 7.3, k + 1.9)), e = h21(vec2(k * 3.1 + 5.0, uSpray.y + 0.6));
+      float a = 1.9 * (h - 0.5), s0, s1, wide, wavy = 0.0;
+      vec2 near, far;
+      if (i < 6) { near = 1.06 * vec2(cos(a), sin(a)); far = vec2(0.05, 0.03) + 0.2 * (vec2(g, e) - 0.5); s0 = 0.75 * g * g; s1 = min(s0 + 0.12 + 0.45 * e, 0.97); wide = 0.060 * (0.3 + e * e); }
+      else { a = 3.1416 + 1.25 * a; far = vec2(cos(a), sin(a)); near = (0.22 + 0.28 * g) * far; far = near + (0.07 + 0.11 * e) * normalize(far + 0.7 * (vec2(e, h) - 0.5)); s0 = 0.0; s1 = 0.92; wide = 0.0065; wavy = 0.007 + 0.022 * g; }
+      vec2 A = mix(near, far, s0), w = mix(near, far, s1) - A, d = q - A;
+      float t = clamp(dot(d, w) / max(dot(w, w), 1e-5), 0.0, 1.0), r = wide * mix(1.0, 0.10, mix(s0, s1, t)) + 0.0015;
+      d -= w * t + wavy * sin((3.0 + 5.0 * e) * t * (0.7 + 0.6 * t) + 6.2832 * h) * normalize(vec2(-w.y, w.x));
+      float l = length(d), blur = i < 6 ? smoothstep(0.55, 1.0, length(q)) : 0.0, on_ = (1.0 - smoothstep(0.25 * r * (1.0 - blur), r * (1.0 + blur), l)) * mix(1.0, 0.45, t) * (i < 6 ? 1.0 : 0.75);
+      hot = max(hot, on_); haze += exp(-l * l / (7.0 * r * r)) * mix(1.0, 0.3, t);
+    }
+    c = mix(min(c + vec3(0.13, 0.11, 0.10) * haze * uSpray.x, vec3(1.0)), vec3(1.0, 0.98, 0.955), hot * uSpray.x);
+  }
+  // a cough: the back wall flung across the lens, too near and too fast to make out. Pale and blown out on one side, grey
+  // where it is further off, with the dark of the airway showing now and then; another picture every one or two frames
+  if (uCough.x > 0.01) {
+    float n = uCough.y, a = h21(vec2(n, 5.1)), b = h21(vec2(n, 8.3)), e = h21(vec2(n, 2.2));
+    vec2 k = q + 0.30 * (vec2(n2(q * 1.7 + n * 3.1), n2(q * 1.7 + n * 3.1 + 40.0)) - 0.5);
+    float cloud = n2(vec2(k.x * 1.3 + n, k.y * 3.4)) * 0.6 + n2(k * 4.1 + n * 1.3) * 0.4;
+    vec3 wall = mix(vec3(0.15, 0.115, 0.115), vec3(0.62, 0.47, 0.42), smoothstep(0.15, 0.85, cloud)) * (uCough.z > 2.5 ? 0.65 : 1.0);
+    float side = dot(k, normalize(vec2(0.9 * (a - 0.35), -1.0))), lit = uCough.z < 0.5 ? 0.75 : uCough.z < 1.5 ? -0.05 : -0.25; // (from below, where the wall comes from)
+    wall = mix(wall, vec3(1.0, 0.95, 0.88), smoothstep(-0.05 - lit, 0.75 - lit, side + 0.5 * (cloud - 0.5)));
+    if (uCough.z > 1.5) { // the airway beyond, for a moment
+      vec2 o = (k - vec2(0.7 * (b - 0.5), 0.12 + 0.35 * e)) / vec2(0.62, 0.17 + 0.16 * a);
+      wall = mix(wall, vec3(0.028, 0.012, 0.012), 0.92 * (1.0 - smoothstep(0.25, 1.25, length(o))));
+    }
+    c = mix(c, wall, 0.92 * smoothstep(0.1, 0.95, uCough.x) * (0.55 + 0.45 * uCough.x));
+  }
   // lens vignette, less where the wall lies on the lens
   c *= 1.0 - 0.28 * smoothstep(0.6, 1.0, rho) * (1.0 - 0.7 * min(1.0, on));
   c = toSRGB(c) * edge + vec3(0.02, 0.02, 0.025) * (1.0 - edge);
@@ -273,11 +318,12 @@ export class EndoscopeView {
         uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
         uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
+        uSpray: { value: new THREE.Vector2() }, uCough: { value: new THREE.Vector3() },
       },
       depthTest: false, depthWrite: false,
     });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
-    this.exposure = 1;
+    this.exposure = 1; this.dim = 1; // dim: the picture comes back dark from a cough
     this.red = 0;
     this.fold = 0;            // how far suction has shut the airway (0..1), for the exposure
     this.near = [0.35, 0.1];  // the side of the view where the wall is nearest
@@ -315,7 +361,7 @@ export class EndoscopeView {
       this.scene.remove(mk.group); disposeGroup(mk.group); this.markers.delete(key);
     }
     for (const [key, m] of want) {
-      if (this.markers.has(key)) continue;
+      if (this.markers.has(key)) { this.markers.get(key).group.position.set(...m.centre); continue; } // (those on the cords move)
       const mk = buildMarker(m, st, this.material.uniforms.uHalf);
       this.scene.add(mk.group);
       this.markers.set(key, mk);
@@ -347,6 +393,24 @@ export class EndoscopeView {
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
     this._define('UPPER', this.mesh.geometry.attributes.aTis.array.some((t) => t > 0) ? 1 : 0);
+  }
+
+  /**
+   * Make the shaders ready before the first picture, without holding up the page. onStep(share ready, 0 to 1). What is
+   * ready stays so: called again, it only makes what has changed. upper: with the mouth and larynx, if the airway is
+   * not built yet.
+   */
+  async prepare(onStep, upper = false) {
+    if (!this.mesh) this._define('UPPER', upper ? 1 : 0);
+    const r = this.renderer, wall = this.mesh || new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+    const all = [wall, ...this.scene.children.filter((o) => o !== wall && o.isMesh)];
+    let ready = 0;
+    const one = () => { ready++; if (onStep) onStep(ready / (all.length + 1)); };
+    this._ensureTarget(this.target ? this.target.width : 256);
+    r.setRenderTarget(this.target);
+    const wait = all.map((o) => r.compileAsync(o, this.camera, this.scene).then(one));
+    r.setRenderTarget(null);
+    await Promise.all([...wait, r.compileAsync(this.postScene, this.postCam).then(one)]);
   }
 
   /** Set one of the wall shader's switches (or another's); it is compiled again only if that changes it. */
@@ -418,21 +482,41 @@ export class EndoscopeView {
     u.uRush.value.set(care.arc.n, care.arc.v);
     u.uMilk.value = care.milk * seen;
     u.uTint.value.set(...tinge(care.tinge, 1)); u.uClot.value = care.inClot;
+    // a squirt: plainest as it starts, a new flash of it every 40 ms or so
+    u.uSpray.value.set(care.sprayS < 0.09 ? 1 : 0.7 * (1 - smoothstep(0.09, 0.33, care.sprayS)), care.sprayN * 8 + Math.floor(care.sprayS / 0.042));
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;
     w.uCloud.value.set(care.cloud, care.over, (MILKY * care.fluid.set.clouds) / FLUID.clouds.value, glow(care.cloud));
     w.uStain.value = care.stain; w.uTinge.value = care.tinge;
   }
 
-  /** The laryngeal frame of the upper airway (glottis centre G and up axis A), for its regional colour. */
-  setLarynxFrame(G, A) {
-    const u = this.material.uniforms;
-    if (G) u.uGlottis.value.set(G[0], G[1], G[2]);
-    if (A) u.uLarynxUp.value.set(A[0], A[1], A[2]);
+  /** The upper airway drawn (upper.js): the laryngeal frame, for its regional colour and to place the cords in, and the cords' shape. */
+  setLarynx(upper) {
+    const u = this.material.uniforms, { cords, falseCords } = upper.folds;
+    u.uGlottis.value.set(...upper.G); u.uLarynxUp.value.set(...upper.A); u.uLarynxBack.value.set(...upper.Pv);
+    [cords, falseCords].forEach((f, k) => u.uCordAt.value[k].set(f.front, f.reach, f.height, f.lateral));
+    u.uCordRest.value.set(cords.rest, falseCords.rest);
+    this.setCords(upper);
   }
 
-  /** Lens pose: position, forward (d3) and up (d2) in the LPS mm frame. */
-  setPose(pos, fwd, up) {
+  /** Where the cords stand now. */
+  setCords({ folds: { cords, falseCords } }) { this.material.uniforms.uCordHalf.value.set(...cords.half, ...falseCords.half); }
+
+  /** What the patient does to the view (patient.js): where the cords stand, and a cough. */
+  setPatient({ look, upper }) {
+    if (upper) this.setCords(upper);
+    this.postMat.uniforms.uCough.value.set(look.lost, look.seed, look.kind);
+    this.material.uniforms.uCollapse.value = look.bulge;
+    this.dim = look.dim;
+  }
+
+  /** Lens pose: position, forward (d3) and up (d2) in the LPS mm frame. jolt: turned this much by a cough (rad: right, up, round). */
+  setPose(pos, fwd, up, jolt = [0, 0, 0]) {
+    const [jx, jy, jz] = jolt;
+    if (jx || jy || jz) {
+      const r = cross(fwd, up), f = norm(fwd.map((c, k) => c + jx * r[k] + jy * up[k])), u = up.map((c, k) => c + jz * r[k]), l = dot(u, f);
+      fwd = f; up = norm(u.map((c, k) => c - l * f[k]));
+    }
     this.pose = { pos, fwd, up, right: [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]] };
     this.camera.position.set(pos[0], pos[1], pos[2]);
     this.camera.up.set(up[0], up[1], up[2]);
@@ -474,7 +558,7 @@ export class EndoscopeView {
     u.uRes.value.set(side, side);
     u.uCenter.value.set(circle.cx - x0, cy - y0);
     u.uRadius.value = circle.r;
-    u.uExposure.value = this.exposure;
+    u.uExposure.value = this.exposure * this.dim;
     u.uRed.value = this.red;
     u.uTime.value += ran;
     r.setClearColor(SURROUND, 1);
@@ -561,7 +645,7 @@ function buildMarker(m, st, uHalf) {
   });
   const group = new THREE.Group();
   if (m.rings) { // a landmark: a ring laid on the wall, and for the one asked about a faint patch inside it; no arrow
-    const [outer, inner] = m.rings.map((l) => l.map((p) => new THREE.Vector3(p[0] - m.centre[0], p[1] - m.centre[1], p[2] - m.centre[2])));
+    const [outer, inner] = m.rings.map((l) => l.map((p) => new THREE.Vector3(p[0] - m.laid[0], p[1] - m.laid[1], p[2] - m.laid[2])));
     const line = Math.min(0.32, Math.max(0.09, 2 * lv.tube * (m.across || r)));
     group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outer, true), 96, line, 8, true), mat(lv.ring)));
     if (lv.arrow > 0 && !m.open) group.add(new THREE.Mesh(patchGeometry(outer, inner), mat(0.4 * lv.arrow)));

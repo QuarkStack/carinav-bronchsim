@@ -7,6 +7,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE, NOISE } from './airway-material.js';
 import { CLOUD } from './cloud.js';
+import { upload } from './buffers.js';
 import { FROTH } from './froth.js';
 import { FACES, SHEETS, DROPS, across } from '../scope/draw-up.js';
 
@@ -163,10 +164,7 @@ export class DrawUpView {
     const far = (f) => Math.hypot(f.pos[0] - e[0], f.pos[1] - e[1], f.pos[2] - e[2]);
     for (const f of [...drawn.faces, ...drawn.sheets].sort((a, b) => far(b) - far(a))) if (f.k > 0.01) this._face(f, port || e);
     for (const q of drawn.drops) this._drop(q, e);
-    const g = this.geometry;
-    for (const k in g.attributes) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.nv * a.itemSize); a.needsUpdate = true; }
-    g.index.clearUpdateRanges(); g.index.addUpdateRange(0, this.ni); g.index.needsUpdate = true;
-    g.setDrawRange(0, this.ni);
+    upload(this.geometry, this.nv, this.ni);
   }
 
   _put(p, x, y, froth, hole, k, n, share, r, face, side, blood) {

@@ -1,0 +1,195 @@
+# Saline, secretions, blood and suction
+
+How fluid moves in the airways, what it does to the view, and where the numbers come from.
+
+## Saline flush and suction (0.10.0)
+
+**Saline flush** (F, or R2): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
+for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
+wall glints. A segment holds the water for several seconds; in the trachea it runs on down (next section).
+
+The suction button goes down further the longer the key is held: a light touch at first, right down after 1.2 s (0 to 3 s in Controls; with Shift, four times as slow).
+On the controller it follows L2. The panel shows how far down it is, beside the insertion length, in amber when the channel is blocked.
+
+**Suction** (hold Q, or L2), with the channel in the water, draws it off in pale streaks, faster through a wider channel, and air comes back past
+the lens: the last of the water is pulled toward the channel in a few quick passes, with the scope's light on its uneven
+edge and on the bubbles in it, and the view bends through it. With suction during the flush or within a second of it the lens is left clean; without it,
+drops stay behind.
+
+What clears what:
+
+| On the lens | Looks like | Clears with |
+| --- | --- | --- |
+| Drops, fog | Out-of-focus discs; an even milky haze | The wipe, or a flush. Fog comes at a mouth start and goes by itself as the lens warms |
+| Thin mucus | A whitish, streaked film over one side | The wipe, or a flush with brief suction |
+| Fresh blood | A red film | A flush with brief suction. The wipe only spreads it |
+| Thick mucus, clot | The same, and part of it stays | Halves with each flush and suction |
+| Anything, after two or three tries | | Gauze: take the scope right out and keep withdrawing for a moment. The clock runs on |
+
+**Suction on the wall** pulls the wall in. A segment shuts over the lens in under half a second and springs open in a
+tenth when you let go. In a larger airway it happens when the channel's side of the tip (3 o'clock in the view) is
+against the wall, and the wall covers more of the view the longer you hold on, all of it after about 4 s. A short pull
+leaves the wall a little redder; from 1.5 s there are petechiae, from 3 s blood on the lens. The times for the airway
+shutting and opening are read from a published clip. **The 1.5 s and 3 s are estimates**: animal studies show the damage
+growing with the pressure and the time (Sackner 1973, Czarnik 1991), but no published time was found.
+
+The flow through each scope's channel comes from a bench measurement (Lamb 2022, doi 10.1186/s12890-022-01982-4), scaled
+from its 360 mmHg to about 150 mmHg. The panel shows the state of the lens, the saline given and the suction time;
+the results add the time on the wall, the marks left, and what cleared the lens. None of these has a pass mark.
+
+The lens, the water and the suction never move the scope and change no other measure, except that a wipe is a wall contact
+like any other (see the known limits). A replay repeats all of it. The debug panel's View section puts drops, mucus, blood
+or fog on the lens to practise on.
+
+The view is from the head end (anterior at 12 o'clock, the patient's right on your right). Labels (L), the clock
+ring (C), the outside view (O), the segment tracker (T) and the tip position (P) are training aids you can turn
+off, with the keys or the buttons under Training aids on the panel.
+
+The outside view has its own buttons: turn it, zoom out and in (also - and =), Fit, Auto and a size button
+(S, M, L, XL; remembered). With Auto on, it frames the part of the tree ahead of the tip and closes in one level
+each time the tip goes a level deeper: the whole tree from the trachea, one lung, a lobe, a segment, a
+subsegment. Zoomed in past that framing, it centres on the tip. Fit goes back to the framing. The letters at its
+left and right edges (R, L, A or P) turn with it and say which side of the patient is there, and the caption under
+it says where you are looking from (the front, the left, behind, the right).
+
+## Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1)
+
+The patient lies flat on their back, so fluid runs toward the back. The airway is cut into about 700 slices, each about
+4 mm long. Each has a level, worked out from the airway's own shape, and passes fluid to a neighbour whose level is lower.
+
+- Saline given in the trachea runs down the membranous wall, over the carina into both main bronchi, and ends mostly in
+  the segments that point backward: the superior segments of both lower lobes (RB6, LB6), the posterior basal segments
+  (RB10, LB10) and RB2. Saline given in the middle lobe or lingula runs back out of it unless the scope is wedged.
+- A flooded segment backs up into the airway above it. The more goes in, the further it backs up and the more there is to
+  suck out.
+- **The lens** goes under when it is below the surface, and picks up drops when it only touches it.
+- **Suction** draws fluid only while the channel (3 o'clock in the view) is in it or within about 2 mm. Above that it
+  draws air. Dip the tip into the pool, and follow it down as it falls.
+- **The return is partial.** Past the smallest airways drawn, part of the fluid is lost to the lung for the rest of the
+  run. Suction can return the rest, quickly with the scope wedged and slowly without. When the flow stops, the
+  airway shuts over the lens as it does when dry: let go.
+- **An airway holds what it has room for.** Saline pushed into a full one goes on to the nearest that has room or, with
+  the scope wedged, out into the small airways.
+
+What it looks like:
+
+- **A stream** runs down the lower wall as a clear, glossy coat, turns over the edge of the carina into the
+  bronchus that lies lower, and leaves the wall wetter behind it for about half a minute.
+- **The last film** (under about 1.5 mL, and what clings to the wall) is that same coat. Since 0.13.6 it is seen only by
+  what it mirrors: small sharp reflections of the scope's light on swells whose slopes are worked out in the shader. Up
+  to 0.13.5 lines were painted on, which looked chalky, and slopes were taken from one point of the picture to the
+  next, which broke the highlights into dots on a real graphics card. Right beside the lens it is only a faint sheen.
+- **A pool** has a level surface that mirrors the airway, with a bright, broken line where it meets the wall, which is a
+  deeper red under it. Where airways meet, their pools meet at one height, and each slopes from there into its own
+  bronchus. Seen from inside, the surface is a dark mirror overhead.
+- **Waves.** A pool rocks and sloshes in a few smooth waves about as long as the airway is wide. They are highest where the
+  fluid has just been stirred by a flush, by suction, by the scope or by its level falling. Its edge on the wall moves with them,
+  the wall under it wavers, and they throw moving bands of light on it.
+- **It settles.** The movement is fast for the first seconds of a flush or of suction, slower while the level is still
+  falling, and slow once the fluid lies still. Everything stands still while the run is paused.
+- **A plug**: fluid that fills a small or a steep airway ends in a face across it (a meniscus), level where the airway is
+  wide and drawn up round the wall where it is narrow, as water stands in a straw. A full bronchus holds it at the lip of
+  its own opening.
+- **Bubbles** come with a flush, where a stream falls into a pool, and where suction takes air along with the fluid. They
+  ride the stream, gather at the edge of a pool and burst after a few seconds. Suction churns the pool up: a hollow
+  and rings form round the channel, and larger bubbles swell up, jostle and run in to it. Waves and bubbles are for the
+  look only and move neither the fluid nor the scope.
+- **Drawn up out of the small airways** (0.13.4). An airway that looks empty can still give fluid back from further down.
+  With suction on and the scope in a segment, it comes up through the openings ahead: a white froth that fills an opening and is combed along the
+  wall to the channel at 3 o'clock, a dark hole that opens through it where air breaks past, clear water that wells up and sweeps over the
+  carina and the lens as a sheet with rings of light, bubbles, and drops that fly at the lens. From 0.13.5 the froth seethes with
+  bubbles, up to about 150 new ones a second, and a pool under suction does the same, the more so the more comes up. With less than about 1 mL
+  left beyond the tip air breaks through: the openings stand empty, and only specks of spray come, a few at a time. About 0.25 mL stays on
+  the walls of each segment as a film (an estimate: some 100 cm2 of wall with 25 micrometres on it). The wall takes fluid up as well,
+  but at about 5 microlitres an hour for each cm2 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC1570918/)), too slowly to matter in a run. Let go, and the froth clears and the level sinks back down the opening. When nothing is left
+  the openings are empty, and the wall comes in over the lens. What fills the airways ahead is the fluid itself, on its way; the
+  froth, sheets and drops are for the look only, apart from the drops they leave on the lens.
+
+### How much the airways hold, and how much comes back
+
+| | In the sim | Published |
+| --- | --- | --- |
+| All airways drawn, trachea to two generations past the subsegments | 54 mL | 51 to 57 mL, worked out from the dimensions of Weibel's classic model (1963) to generation 4 to 6 |
+| One segment with its branches | 0.6 to 1.5 mL | worked out from the diameters in [Montaudon 2007](https://doi.org/10.1111/j.1469-7580.2007.00811.x): the same order |
+| Wedged, first 50 mL | 17 mL on average | median 15.5 mL, middle half 13 to 18 ([Levy 2018](https://doi.org/10.1186/s12931-018-0786-z)) |
+| Wedged, second 50 mL | 26 mL | median 25 mL, 21 to 30 (the same) |
+| Wedged, 150 mL in all | 50% | mean 52%, 9 to 86% ([Shikano 2021](https://doi.org/10.1111/crj.13462)); median 51%, 39 to 60% ([Shimoda 2022](https://doi.org/10.1371/journal.pone.0275377)) |
+
+The first saline to reach a segment mostly stays there, and of what follows more and more comes back; each segment keeps its own
+tally. How much comes back also differs from run to run and between segments, and is a little higher in the middle lobe and lingula. The
+small airways take up what stays in them slowly, 53% in an hour, the rate measured after
+[whole lung lavage](https://doi.org/10.1378/chest.120.1.271). **No published figure was found for a flush without wedging**, nor for how
+fast a pool drains out of sight: what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
+
+The panel shows the saline instilled and the volume returned by suction, each to 0.1 mL. What is returned is all the fluid that came up,
+whether saline, mucus or blood, since a suction trap cannot tell them apart; with secretions there from the start it can be more
+than was instilled. The results add it as a percentage of the saline volume, and the balance of the two. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
+in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
+and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
+the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
+before), so a speed set in an earlier version goes back to the starting value.
+
+## Mucus (0.13.3)
+
+Start screen, **Secretions**: none (the default), dilute, mucoid, thick, or mixed. Where they lie differs from run to run, mostly in the
+segments that point backward, and a replay puts them back in the same places. The debug panel (Fluid) can also put some
+ahead of the lens. The page address takes `secretions=dilute`, `secretions=thin` (mucoid), `secretions=thick` or
+`secretions=mixed`.
+
+- **Dilute and mucoid secretions** are fluid with mucus in it, as much as 3.5 and 32 mL of thick mucus in each litre. About 10 mL lie in the airways drawn: they
+  fill four to six segments, so that the lens goes under, and stand in pools in the wider airways. They run and pool like saline, only slower: with 20 mL of thick mucus a litre at half
+  the speed, with 32 at about a quarter. They come up the channel more slowly as well.
+- **How cloudy fluid is** is worked out for every 4 mm of airway as the run goes: the mucus in the fluid there over the volume it has at that
+  moment, in mL of thick mucus a litre, without steps. So saline clears it and thick mucus washed into it clouds it. The lung takes up
+  saline but no mucus, so fluid that waits gets cloudier: 1 mL of mucus in 50 mL is 20 mL/L, and 33 once 20 mL of the saline is gone.
+  Suction takes both and leaves it as cloudy as it was. Stirring mixes it with what lies next to it, breathing mixes it slowly, and
+  what suction brings up from beyond the tip passes the lens and clouds what is in front of it. Each mm takes a share of the light on the way out and back
+  and sends some straight back as a pale veil. At 32 mL/L the lens under the surface sees 2 to 3 cm ahead, at 10 about 8 cm; at 3.5 it is almost clear.
+  From above, a mucoid pool is cream-coloured and hides what is under it. The debug panel shows the cloudiness and the sight at the lens, and
+  how much mucus is stuck, in the fluid and returned; it has a slider for how cloudy mucus makes the fluid.
+- **Debris**: specks of 0.1 to 0.5 mm and see-through fluff of 1 to 4 mm float in any fluid with some mucus in it. They hang and
+  drift while it is still, whirl round the airway for a few seconds after a flush, and are drawn in to the channel by suction. They are
+  for the look only and change nothing in the run; there are fewer of them at lower wall detail (Graphics).
+- **Thick mucus** stays where it lies, as patches on the back wall and as heaps or plugs in three to five segments. It
+  gives way only when enough of it lies on a steep enough slope, and it holds up any fluid that runs down to it.
+- **Mixed** has a heap of about 0.5 to 1 mL in the bronchus intermedius and in the left main bronchus, two plugs and one or two segments of dilute
+  fluid on each side, and dilute pools between them.
+- **Saline** loosens it: what rushes over it takes some up, so a flush with suction clears about half of a small plug, and
+  it takes two or three. What is taken up swells with the saline to 10 times its volume of cloudy mucus. Saline lying still on it does next to nothing.
+- **Suction** draws thick mucus only where the channel touches it, or from up to about 1 cm on in a bronchus the scope fills, at
+  about 3% of the speed of saline and in slugs. Thick mucus drawn up without saline collects in the channel. After about 0.5 mL
+  (standard scope; 1.1 mL therapeutic, 0.2 mL ultrathin) the channel is **blocked**, and nothing comes up until it is flushed.
+- **The lens** is smeared where it meets mucus, or where mucus is drawn past it; a flush with suction clears it.
+- The results say how many of the segments that held mucus were cleared (less than 15% of it left), and how often the
+  channel was blocked. How much is left in mL is only in the debug panel.
+
+How thick it is (its yield stress, 25 Pa, on a slider in the debug panel) lies within the published range for sputum: 1 to 40 Pa
+in COPD, 0.1 to 100 Pa in cystic fibrosis and under about 3 Pa in health
+([Abrami 2024](https://doi.org/10.3390/ijms25031933), [a 2025 review](https://arxiv.org/abs/2510.15562)). At 25 Pa a layer 2.5 mm thick
+stays on an upright wall. **No published figure was found for how fast saline loosens mucus, how fast it comes up a scope's
+channel or how cloudy it makes the fluid**: those, the amounts and when the channel blocks are estimates.
+
+It is drawn as one lumpy surface over the lower wall of each airway that holds some, with fibres, pinhole bubbles and
+threads on the wall round it, after published clips of mucus being suctioned (looked at, not copied).
+
+## Blood (0.14.0)
+
+Start screen, **Secretions**: blood-stained, blood, or bleeding (page address `secretions=stained`, `blood` or `bleeding`). Like the others,
+where it lies differs from run to run and a replay repeats it.
+
+- **Blood-stained** is about 10 mL of fluid with 1% of blood in it. It reddens what is under it, and the lens in it still sees 1 to 2 cm.
+- **Blood** is undiluted: about 10 mL in pools and in a few segments, part of it clotted. With the lens in it there is nothing to see.
+- **Bleeding** has one segment that bleeds, a different one each time. About 12 mL has run down before the start and more follows, 5 mL a minute
+  at first. It slows by half about every 4 minutes and stops by itself after about 20 minutes; with the tip wedged in that segment, after 2 to 3. Nothing on screen
+  says which segment it is until the results: suck out what lies in the way and look for the one it keeps coming from.
+- **Colour** is worked out from what blood does to light: haemoglobin takes out green and blue over 30 times as fast as red
+  ([tabulated absorption](https://omlc.org/spectra/hemoglobin/summary.html)), so a thin or diluted layer is red and clear, and a thick one is dark and hides the wall. Blood leaves a
+  stain on the wall where it ran, which saline washes off.
+- **Clotting**: blood that stands still, less than about three times diluted, clots after 5 minutes (whole blood in a glass tube takes 2 to 15, by method). Stirring puts it off.
+  Clot sticks to the wall harder than thick mucus, washes away more slowly and gives its blood back to the saline as it goes. It
+  comes up in lumps, half as easily as mucus, and blocks the channel in the same way: flush.
+- **The lens** gets a film of blood where it dips in blood. A flush with brief suction clears it; a wipe only spreads it.
+- Suction held on the wall until it bleeds now also leaves a trace of blood in the airway, at most 0.1 mL.
+
+**How fast the segment bleeds, how soon it stops, how long wedging takes to stop it, and how clot washes and comes up are estimates**, and there
+is no cold saline, adrenaline or blocker yet. This is a way to practise clearing blood and finding where it comes from, not a haemoptysis protocol. The debug panel has sliders for how fast it bleeds and when it clots.

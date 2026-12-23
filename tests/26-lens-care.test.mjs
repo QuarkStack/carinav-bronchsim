@@ -243,28 +243,36 @@ test('saline and suction never move the scope, and a replay re-runs them to the 
   assert.deepEqual(again.care.fx.drops, care.care.fx.drops);
 });
 
-test('replay files carry the flush; the top bit of an older file (the clock ring) is dropped', () => {
-  assert.equal(REPLAY_VERSION, 2);
+test('replay files carry the flush and the lignocaine; what older files had in those bits is dropped', () => {
+  assert.equal(REPLAY_VERSION, 3);
   const frame = { advance: 0.5, roll: 0, lever: 0, suction: 1, buttons: BTN.flush | BTN.fine };
   const rec = new ReplayRecorder({ sim: 'x' });
   assert.equal(rec.push(frame).buttons, BTN.flush | BTN.fine);
   assert.equal(readReplay(rec.toBuffer()).runs[0][1].buttons, BTN.flush | BTN.fine);
   assert.equal(readReplay(rec.toBuffer({ version: 1 })).runs[0][1].buttons, BTN.fine);
-  assert.equal(rec.push({ ...frame, buttons: BTN.clock | BTN.tracker }).buttons, 0, 'the aids are not part of a run');
+  const sprays = new ReplayRecorder({ sim: 'x' }); // and the lignocaine, in the bit that was the labels button's
+  assert.equal(sprays.push({ ...frame, buttons: BTN.spray }).buttons, BTN.spray);
+  assert.equal(readReplay(sprays.toBuffer()).runs[0][1].buttons, BTN.spray); assert.equal(readReplay(sprays.toBuffer({ version: 2 })).runs[0][1].buttons, 0);
+  assert.equal(rec.push({ ...frame, buttons: BTN.clock | BTN.tracker | BTN.labels }).buttons, 0, 'the aids are not part of a run');
 });
 
-test('controls: F and R2 flush, older saves gain them unless they were in use', () => {
+test('controls: F and R2 flush, G and Create give lignocaine; older saves gain them unless they were in use', () => {
   const d = defaultSettings();
   assert.deepEqual([d.keys.flush, d.keys.suction, d.buttons.r2, d.buttons.l2], [['KeyF'], ['KeyQ'], 'flush', 'suction']);
-  assert.ok(ACTIONS.flush.held && KEY_ACTIONS.includes('flush'));
-  const old = (o) => { const s = defaultSettings(); s.version = 5; delete s.keys.flush; s.buttons.r2 = 'none'; return mergeSettings(o(s) || s); };
+  assert.deepEqual([d.keys.spray, d.buttons.create], [['KeyG'], 'spray']);
+  assert.ok(ACTIONS.flush.held && !ACTIONS.spray.held && KEY_ACTIONS.includes('flush') && KEY_ACTIONS.includes('spray'));
+  const old = (o, version = 5) => { const s = defaultSettings(); s.version = version; delete s.keys.spray; s.buttons.create = 'none'; if (version < 6) { delete s.keys.flush; s.buttons.r2 = 'none'; } return mergeSettings(o(s) || s); };
   const plain = old(() => {});
-  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 6);
+  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 7);
+  assert.equal(plain.buttons.create, 'spray'); assert.deepEqual(plain.keys.spray, ['KeyG']);
   const used = old((s) => { s.buttons.r2 = 'where'; s.keys.labels = ['KeyF']; });
   assert.equal(used.buttons.r2, 'where'); assert.deepEqual(used.keys.flush, []); assert.deepEqual(used.keys.labels, ['KeyF']);
+  const six = old((s) => { s.buttons.create = 'clock'; s.keys.recentre = ['KeyG']; s.buttons.r2 = 'none'; }, 6);
+  assert.deepEqual([six.buttons.create, six.buttons.r2, six.keys.spray, six.keys.recentre], ['clock', 'none', [], ['KeyG']], 'only what is new since that save');
   const freed = mergeSettings({ ...defaultSettings(), buttons: { ...defaultSettings().buttons, r2: 'none' } });
   assert.equal(freed.buttons.r2, 'none', 'cleared on purpose since then');
   assert.ok(mapButtons(d, { r2: true }, {}, BTN).held & BTN.flush);
+  assert.equal(mapButtons(d, { create: true }, {}, BTN).pressed, BTN.spray); assert.equal(mapButtons(d, { create: true }, { create: true }, BTN).pressed, 0, 'one dose a press');
 });
 
 test('the legend shows the last device, as its controls are set, and the naming drill its own', () => {
@@ -272,7 +280,7 @@ test('the legend shows the last device, as its controls are set, and the naming 
   const find = (items, text) => items.find((x) => x.text === text);
   const caps = (it) => it.caps.map((c) => c.icon || c.text).join(' ');
   const keys = legendItems(s, { kind: 'keys' });
-  assert.equal(caps(find(keys, 'Suction')), 'Q'); assert.equal(caps(find(keys, 'Saline flush')), 'F');
+  assert.equal(caps(find(keys, 'Suction')), 'Q'); assert.equal(caps(find(keys, 'Saline flush')), 'F'); assert.equal(caps(find(keys, 'Lignocaine')), 'G');
   assert.equal(caps(find(keys, 'Tip up, down')), 'S W', 'the key that goes down flexes the tip up');
   assert.equal(caps(find(keys, 'Fine')), 'Shift');
   assert.ok(!keys.some((x) => x.caps.some((c) => c.icon)), 'no controller icons beside keys');
@@ -282,7 +290,7 @@ test('the legend shows the last device, as its controls are set, and the naming 
   s.keys.flush = [];
   assert.equal(find(legendItems(s), 'Saline flush'), undefined, 'nothing for an action with no key');
   const pad = legendItems(s, { kind: 'pad', gyro: true });
-  assert.equal(caps(find(pad, 'Suction')), 'L2'); assert.equal(caps(find(pad, 'Saline flush')), 'R2');
+  assert.equal(caps(find(pad, 'Suction')), 'L2'); assert.equal(caps(find(pad, 'Saline flush')), 'R2'); assert.equal(caps(find(pad, 'Lignocaine')), 'Create');
   assert.equal(caps(find(pad, 'Recentre')), 'Cross'); assert.equal(caps(find(pad, 'Tilt to rotate')), 'Tilt');
   assert.equal(caps(find(pad, 'Lever (down = tip up)')), 'StickV Dpad'); assert.equal(caps(find(pad, 'Freeze rotation')), 'L1');
   const plain = legendItems(s, { kind: 'pad' });

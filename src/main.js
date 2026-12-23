@@ -4,44 +4,47 @@
 // drill, with its choices card), saved runs and replays.
 
 import * as THREE from '../vendor/three.module.js';
-import { airwayFromTable, applicableVariants, drawAnatomy, SLOTS, RIGHT_SLOTS, LEFT_SLOTS, TABLE_FILE } from './anatomy/tree.js';
+import { airwayFromTable, applicableVariants, drawAnatomy, SLOTS, TABLE_FILE } from './anatomy/tree.js';
 import { AirwaySDF } from './anatomy/sdf.js';
 import { UpperAirway, UPPER_FILE } from './anatomy/upper.js';
 import { readPresetText, PRESET_STORE_KEY } from './anatomy/preset-file.js';
 import { buildAirwayMesh } from './anatomy/mesh.js';
 import { EndoscopeView } from './render/endoscope-view.js';
 import { OverviewView } from './render/overview.js';
-import { Hud, fmtTime, AIDS } from './render/hud.js';
+import { Hud, AIDS } from './render/hud.js';
 import { arrange, isTall, loadPanel, savePanel, keysOpen } from './ui/layout.js';
-import { ResultsMap, drawOrientation, slotStatus } from './render/results-map.js';
+import { ResultsMap, drawOrientation } from './render/results-map.js';
 import { ControlComposer, BTN, quant } from './input/control-frame.js';
 import { KeyboardMouse } from './input/keyboard-mouse.js';
 import { TouchControls } from './input/touch.js';
 import { GamepadInput } from './input/gamepad.js';
 import { DualSenseHID } from './input/dualsense-hid.js';
-import { ReachDrill, LOST_STARTS, LOST_SKIP, LOST_NAMES, ReplaySource, rerunReplay, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
-import { readReplay, saveRun, loadReplay, loadRunSummaries } from './debug/replay.js';
+import { ReachDrill, LOST_STARTS, LOST_SKIP, ReplaySource, rerunReplay, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
+import { readReplay, saveRun, loadReplay } from './debug/replay.js';
 import { saveTargetRun } from './drills/segment-stats.js';
-import { learningFor } from './ui/learning.js';
+import { learningFor, upperLearning } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
-import { SECRETIONS, BLOODY } from './scope/secretions.js';
+import { SECRETIONS } from './scope/secretions.js';
+import { COUGHS } from './scope/patient.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
-import { shortName, NEUTRAL_DEG, openingMark, NAME_AIM } from './drills/naming.js';
+import { openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
 import { ControlsDialog } from './ui/controls-dialog.js';
 import { GraphicsDialog } from './ui/graphics-dialog.js';
 import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
+import { fillResults } from './ui/results.js';
+import { buildStart, readStart } from './ui/start-screen.js';
+import { loading } from './ui/loading.js';
+import { $, el, lowerFirst } from './ui/dom.js';
 import { PadMenu } from './ui/pad-menu.js';
 import { Legend } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
 
 const STEP = 1 / 120;
 const DEG = Math.PI / 180;
-const $ = (id) => document.getElementById(id);
 const v = (o) => (o && typeof o === 'object' && 'value' in o ? o.value : o);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 const app = {
   data: null, airway: null, sdf: null, variants: [], meshReady: false,
@@ -107,7 +110,7 @@ function applySettings() {
   for (const dev of [kbm, touch, pad, ds]) dev.applySettings(settings, composer.lever);
   if (!settings.gyro.signs && ds.gyro.known) ds.gyro.relearn();
   overview.autoZoom = !!settings.map.autoZoom;
-  hud.setNameKeys(nameKeysLabel());
+  hud.setNameKeys(controlsFor('name'));
   showLegend();
 }
 
@@ -116,11 +119,11 @@ const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') 
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
 function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled })) fitLegend(); }
 
-/** The keys and controller buttons for Name, as the side panel shows them (feedback 19/12/2026): "N, or Square". */
-function nameKeysLabel() {
-  const keys = (settings.keys.name || []).map(keyName);
-  const pads = PAD_BUTTONS.filter(([k]) => settings.buttons[k] === 'name').map(([, label]) => label);
-  return { keys, pads }; // the side panel shows the set for the device used last
+/** The keys and controller buttons an action has now (feedback 19/12/2026), as { keys: ['N'], pads: ['Square'] }. */
+function controlsFor(action) {
+  const keys = (settings.keys[action] || []).map(keyName);
+  const pads = PAD_BUTTONS.filter(([k]) => settings.buttons[k] === action).map(([, label]) => label);
+  return { keys, pads }; // the page shows the set for the device used last
 }
 
 /** The device used last (feedback 20/12/2026): keys and mouse ('keys') and touch here, the controller ('pad') in the tick. */
@@ -180,6 +183,7 @@ function applyGraphics(picture = gfx) {
 const graphics = new GraphicsDialog($('graphics'), {
   onChange: () => { saveGraphics(gfx); applyGraphics(); },
   onTest: async (onStep) => {
+    if (!app.meshReady) { await rebuildAnatomy(app.variants); newRun(); } // from the first menu: something to draw
     const gl = renderer.getContext(), px = new Uint8Array(4);
     app.testing = true; // the frame loop stands still meanwhile
     try {
@@ -255,7 +259,7 @@ function refreshDevices() {
   const p = pad._pad && pad._pad();
   if (p && !pad.suppressed) list.push({ name: 'Gamepad', state: 'on', detail: p.id });
   if (DualSenseHID.supported()) list.push({ name: 'DualSense', state: ds.connected && !ds.stale ? (ds.status.startsWith('connected (USB)') ? 'on' : 'warn') : ds.connected ? 'warn' : 'off', detail: ds.status });
-  let note = '';
+  let note;
   if (!DualSenseHID.supported()) note = 'Gyro roll needs Chrome or Edge (WebHID). This browser uses the gamepad fallback: right stick rotates.';
   else if (ds.connected && !ds.stale) note = ds.status === 'connected (USB)' ? `Gyro ${ds.gyroEnabled ? 'on' : 'off'} (${settings.gyro.grip === 'upright' ? 'upright grip' : 'wheel grip'}), gain ${ds.gain.toFixed(1)}, clutch ${settings.clutchMode === 'steer' ? 'held to steer' : 'held to freeze'}. Buttons and inversion: Controls.` : ds.status;
   else if (ds.connected) note = `DualSense: ${ds.status}.`;
@@ -287,7 +291,7 @@ async function getJSON(path) {
 }
 
 let meshWorker = null, meshSeq = 0;
-function buildMesh(table, variants, upperData = null) {
+function buildMesh(table, variants, upperData, onStep) {
   const local = () => {
     const airway = airwayFromTable(table, variants);
     return buildAirwayMesh(new AirwaySDF(airway, { upper: upperData ? new UpperAirway(airway, upperData) : null, membraneEase: 6 }), { cell: 0.5, split: true });
@@ -300,6 +304,7 @@ function buildMesh(table, variants, upperData = null) {
     const id = ++meshSeq;
     const done = (ev) => {
       if (!ev.data || ev.data.id !== id) return;
+      if (ev.data.share != null) { onStep(ev.data.share); return; }
       meshWorker.removeEventListener('message', done);
       if (ev.data.ok) resolve(ev.data.mesh);
       else { console.warn('mesh worker failed, building here:', ev.data.error); resolve(local()); }
@@ -351,26 +356,28 @@ async function rebuildAnatomy(variants, withUpper = app.startWhere === 'mouth') 
   const table = activeTable();
   if (table !== app.data.table) variants = [];
   app.meshReady = false;
-  setLoading(withUpper ? 'Building the airway, mouth to the lungs' : 'Building the airway');
+  loading.start(withUpper ? 'Building the airway, mouth to the lungs' : 'Building the airway');
   app.variants = variants.slice();
   app.builtTable = table;
   app.airway = airwayFromTable(table, app.variants);
   app.builtUpper = !!(withUpper && app.data.upper);
   app.upper = app.builtUpper ? new UpperAirway(app.airway, app.data.upper) : null;
   app.sdf = new AirwaySDF(app.airway, { upper: app.upper });
-  if (app.upper) scopeView.setLarynxFrame(app.upper.G, app.upper.A);
+  if (app.upper) scopeView.setLarynx(app.upper);
   overview.setAirway(app.airway);
   const t0 = performance.now();
-  const mesh = await buildMesh(table, app.variants, app.builtUpper ? app.data.upper : null);
+  const mesh = await buildMesh(table, app.variants, app.builtUpper ? app.data.upper : null, (k) => loading.at(0.8 * k));
   scopeView.setMesh(mesh);
+  loading.at(0.8, 'Preparing the picture');
+  await scopeView.prepare((k) => loading.at(0.8 + 0.2 * k));
   app.meshStats = { ...mesh.stats, browserMs: Math.round(performance.now() - t0) };
   app.meshReady = true;
-  setLoading(null);
+  loading.done();
 }
 
 function versions() {
-  const { scopes, scoring } = app.data;
-  return { anatomy: activeTable().version, scopes: scopes.version, scoring: scoring.version };
+  const { scopes, scoring, upper } = app.data;
+  return { anatomy: activeTable().version, scopes: scopes.version, scoring: scoring.version, ...(app.builtUpper ? { upper: upper.version } : {}) };
 }
 
 /** Replay header entry for a private preset: which file (by fingerprint), never its contents. */
@@ -382,6 +389,7 @@ function presetTag() {
 
 // ---------------------------------------------------------------- runs
 function newRun() {
+  if (!app.sdf) return; // nothing built yet: Start does it
   // secretions lie somewhere else in every run (random anatomy draws a new seed by itself)
   if (app.secretions !== 'none' && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
   const { scopes, scoring } = app.data;
@@ -391,7 +399,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(lostStart ? { lostStart } : {}),
-    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions,
+    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs,
   });
   if (app.startWhere === 'lost') {
     // lost-scope start: a random airway this scope can be placed in; if the placement fails, another (at most 3)
@@ -478,11 +486,11 @@ function rebuildDebug() {
 async function onFinished() {
   const d = app.drill;
   if (app.mode === 'replay') {
-    showSummary(d.summary, { replay: true, original: app.replayHeader && app.replayHeader.summary });
+    showSummary(d.summary, app.replayHeader && app.replayHeader.summary);
     return;
   }
   app.last = { buffer: d.replay, summary: d.summary, header: d.header, hash: d.rod.stateHash() };
-  showSummary(d.summary, {});
+  showSummary(d.summary);
   if (d.summary.started) {
     if (d.summary.targets) saveTargetRun(d.summary);
     try { await saveRun(`run-${Date.now().toString(36)}`, d.summary, d.header, d.replay); }
@@ -589,7 +597,6 @@ function closeNamer() {
 }
 
 /** A name in the middle of a sentence: Right main bronchus loses its capital, RB6 keeps it. */
-const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 /** The answer: recorded on the run; practice says at once whether it was right, training waits for the results. */
 function commitName(i) {
@@ -625,100 +632,6 @@ function namerInput(f) {
   if (edge) { n.sel = (n.sel + (a > 0 ? -1 : 1) + n.options.length) % n.options.length; renderNamer(); }
 }
 
-/** Checklist section of the results (name-as-you-go). */
-/** Target drill results: one row per target, in order (milestone 3 part 2b). */
-function targetSection(s) {
-  const T = s.targets, sec = el('section', 'sum-checklist');
-  sec.append(el('h3', null, T.allReached ? `Targets: all ${T.list.length} reached in ${fmtTime(T.doneS || 0)}` : `Targets: ${T.reached.length} of ${T.list.length} reached`));
-  const t = el('table', 'sum-table');
-  const head = el('tr'); for (const h of ['Target', 'Time', 'Wrong turns', 'Peak frontal tip force']) head.append(el('th', null, h)); t.append(head);
-  T.list.forEach((slot, i) => {
-    const r = T.reached[i], tr = el('tr');
-    tr.append(el('td', null, slot), el('td', null, r ? `${r.s.toFixed(1)} s` : 'not reached'),
-      el('td', null, r ? (r.wrong.length ? r.wrong.map((w) => (typeof w === 'string' ? w : `${w.slot} (${w.mm.toFixed(1)} mm)`)).join(', ') : 'none') : '-'), el('td', null, r ? `${r.maxN.toFixed(2)} N` : '-'));
-    t.append(tr);
-  });
-  sec.append(t);
-  sec.append(el('p', 'sum-note', `A wrong turn is any other segment the tip went ${T.wrongTurnMm ?? 1} mm or more past the mouth of while looking for the target; the brackets give the deepest it went. A target counts when the tip is 1 mm past its mouth for 0.3 s. The time runs from the previous target (the first from your first move).`));
-  return sec;
-}
-
-function checklistSection(s) {
-  const c = s.checklist;
-  const sec = el('section', 'sum-check');
-  sec.append(el('h3', null, `Checklist steps ${c.fromMouth ? 1 : 4} to 10: ${c.passed ? 'all passed' : `${c.stepsPassed} of ${c.stepsAvailable} passed`}`));
-  if (c.fromMouth && s.upper) sec.append(el('p', 'sum-order', upperLine(s.upper)));
-  const side = (x) => (x === 'L' ? 'left' : 'right');
-  const firstSeg = (s.order || [])[0];
-  const began = firstSeg ? (RIGHT_SLOTS.includes(firstSeg) ? 'R' : 'L') : null;
-  sec.append(el('p', 'sum-order', `Openings named: ${c.named}, right first time: ${c.rightFirstTime}. Planned first: the ${side(c.sideFirst)} lung${began ? `; first segment entered on the ${side(began)}${began === c.sideFirst ? '' : ' (the other side)'}` : ''}.`));
-  const text = (it) => ({
-    right: it.label, entered: it.label,
-    wrong: `${it.label}: you said ${it.given}`,
-    'not named': `${it.label}: not named`,
-    'not entered': `${it.label}: not entered`,
-    'handle not neutral': `${it.label}: handle at ${Math.round(it.rollDeg)}° (neutral is within ${NEUTRAL_DEG}°)`,
-  }[it.status] || it.label);
-  const list = el('ol', 'sum-check-list');
-  for (const st of c.steps) {
-    if (!st.available) continue;
-    if (st.upper) { list.append(upperStepItem(st)); continue; }
-    const li = el('li', st.pass ? 'pass' : 'fail');
-    li.value = st.n;
-    li.append(el('div', 'sum-check-title', `${st.pass ? '✓' : '✗'} ${st.title}`));
-    const items = el('div', 'sum-check-items');
-    for (const it of st.items) items.append(el('span', `chk ${it.pass ? 'ok' : 'no'}`, text(it)));
-    li.append(items);
-    list.append(li);
-  }
-  sec.append(list);
-  if (s.landmarks) {
-    const L = s.landmarks;
-    sec.append(el('h3', null, `Upper airway landmarks: ${L.named} of ${L.of} named, ${L.right} right first time`));
-    const items = el('div', 'sum-check-items');
-    for (const it of L.list) items.append(el('span', `chk ${it.status === 'right' ? 'ok' : it.status === 'wrong' ? 'no' : ''}`, it.status === 'wrong' ? `${it.label}: you said ${lowerFirst(it.given)}` : it.status === 'right' ? it.label : `${it.label}: not named`));
-    sec.append(items, el('p', 'sum-note', 'The landmarks are not part of the checklist, so they do not change its steps.'));
-  }
-  sec.append(el('p', 'sum-note', c.fromMouth
-    ? `Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. ${UPPER_NOTE} A step needs every item, and the first answer for each opening is the one that counts.`
-    : 'Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. Steps 1 to 3, from the nose to the carina, come before the start pose. A step needs every item, and the first answer for each opening is the one that counts.'));
-  return sec;
-}
-
-const UPPER_NOTE = 'Steps 1 to 3 start at the mouth here (the published checklist starts at the nose), and a cord touch is any press of the tip on a vocal fold.';
-
-/** One of checklist steps 1 to 3 (mouth start) as a list item. */
-function upperStepItem(st) {
-  const li = el('li', st.pass ? 'pass' : 'fail');
-  li.value = st.n;
-  li.append(el('div', 'sum-check-title', `${st.pass ? '✓' : '✗'} ${st.title}`));
-  const items = el('div', 'sum-check-items');
-  for (const it of st.items) items.append(el('span', `chk ${it.pass ? 'ok' : 'no'}`, it.status));
-  li.append(items);
-  return li;
-}
-
-/** Times and events of steps 1 to 3, one line. */
-function upperLine(u) {
-  const t = (x) => (x == null ? 'not reached' : `${x.toFixed(1)} s`);
-  const where = { 'piriform-L': 'left piriform fossa', 'piriform-R': 'right piriform fossa', oesophagus: 'oesophageal inlet' };
-  const wrong = u.wrong.length ? u.wrong.map((w) => `${where[w.where] || w.where} at ${w.atS.toFixed(1)} s`).join(', ') : 'none';
-  return `Larynx ${t(u.toLarynxS)}, through the cords ${t(u.toCordsS)}, carina ${t(u.toCarinaS)}. Cord touches: ${u.cordTouches}. Wrong turns: ${wrong}.`;
-}
-
-/** Checklist steps 1 to 3 for a mouth start in the drills without the naming checklist. */
-function upperSection(s) {
-  const u = s.upper, sec = el('section', 'sum-check');
-  const n = u.steps.filter((st) => st.pass).length;
-  sec.append(el('h3', null, `Checklist steps 1 to 3, mouth to carina: ${u.passed ? 'all passed' : `${n} of 3 passed`}`));
-  sec.append(el('p', 'sum-order', upperLine(u)));
-  const list = el('ol', 'sum-check-list');
-  for (const st of u.steps) list.append(upperStepItem(st));
-  sec.append(list);
-  sec.append(el('p', 'sum-note', `Steps after a published step-by-step inspection checklist (Colt, Bronchoscopy International, 2010), in this sim’s own words. ${UPPER_NOTE}`));
-  return sec;
-}
-
 function startReplay(buffer) {
   let rp;
   try { rp = readReplay(buffer); } catch (err) { toast('Not a replay file from this simulator'); return; }
@@ -729,7 +642,7 @@ function startReplay(buffer) {
       airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: h.preset, overrides: h.overrides || {},
       approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
       drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-      start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges,
+      start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs,
     });
     app.shownTarget = undefined;
     hud.setTarget(null);
@@ -754,12 +667,13 @@ function startReplay(buffer) {
   const wasPrivate = app.anatomy.mode === 'private';
   const mouth = h.start === 'mouth';
   if (mouth && !app.data.upper) { toast('This replay starts at the mouth, and the upper airway file did not load: reload the page and try again.'); return; }
-  const same = !!tag === wasPrivate && JSON.stringify(h.variants || []) === JSON.stringify(app.variants) && mouth === !!app.builtUpper;
+  const same = app.meshReady && !!tag === wasPrivate && JSON.stringify(h.variants || []) === JSON.stringify(app.variants) && mouth === !!app.builtUpper;
   if (tag) app.anatomy = { mode: 'private', used: true };
   else if (!same) app.anatomy = { mode: (h.variants || []).length ? 'custom' : 'reference', used: true };
   const thisAnatomy = activeTable().version;
   if (h.versions && h.versions.scopes && h.versions.scopes !== app.data.scopes.version) toast(`Replay made with scopes ${h.versions.scopes}; this build has ${app.data.scopes.version}, so it may differ`);
   else if (h.versions && h.versions.anatomy && h.versions.anatomy !== thisAnatomy) toast(`Replay made with anatomy ${h.versions.anatomy}; this build has ${thisAnatomy}, so it may differ`);
+  else if (mouth && (h.versions || {}).upper !== app.data.upper.version) toast(`Replay made with upper airway ${(h.versions || {}).upper || '0.1.0'}; this build has ${app.data.upper.version}, so it may differ`);
   if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
 
@@ -775,107 +689,16 @@ function showOverlay(name) {
   for (const id of ['start', 'pause', 'summary']) $(id).hidden = id !== name;
 }
 
-function buildStart() {
-  const sel = $('start-scope');
-  sel.textContent = '';
-  for (const p of app.data.scopes.presets) {
-    const o = el('option', null, `${p.name} (${v(p.distal_od_mm)} mm tip)`);
-    o.value = p.id;
-    sel.append(o);
-  }
-  sel.value = app.presetId;
-  $('start-approach').value = app.approach;
-  const modeSel = $('start-mode'), drillSel = $('start-drill'), sideSel = $('start-side'), tgtSel = $('start-targets');
-  modeSel.value = app.runMode;
-  drillSel.value = app.drillType;
-  sideSel.value = app.sideFirst;
-  if (tgtSel.options.length === 4) for (const s of SLOTS) tgtSel.append(new Option(`${s} only`, s));
-  tgtSel.value = app.targetChoice;
-  const mouthOpt = $('start-where').querySelector('option[value="mouth"]');
-  if (mouthOpt) mouthOpt.disabled = !app.data.upper;
-  $('start-where').value = app.startWhere || 'trachea';
-  $('start-secretions').value = app.secretions || 'none';
-  const fromNote = $('start-from');
-  if (fromNote && app.from === 'bubblesheet' && SLOTS.includes(app.targetChoice) && !app.fromShown) {
-    fromNote.hidden = false;
-    fromNote.textContent = `From your Bubblesheet route question: reach ${app.targetChoice}. The result is kept in this browser and shows in the Bubblesheet CT segment tiles.`;
-    app.fromShown = true;
-  } else if (fromNote) fromNote.hidden = true;
-  if (!tgtSel.value) tgtSel.value = 'random3';
-  const modeNote = () => {
-    const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target';
-    $('start-side-row').hidden = !naming;
-    $('start-targets-row').hidden = !target;
-    if (target) {
-      $('start-intro').textContent = 'Reach each segment named at the top of the view, one after another. A target counts when the tip is 1 mm past its mouth for 0.3 s; any other segment entered on the way counts as a wrong turn. The results give the time, the wrong turns and the peak tip force for each target.';
-      $('start-mode-note').textContent = modeSel.value === 'training'
-        ? 'Training: every aid starts hidden (each has its own button and key, and the results list what you used). The run ends when the last target is reached, or Esc, then Finish.'
-        : 'Practice: every aid on. The run ends when the last target is reached, or Esc, then Finish.';
-      return;
-    }
-    $('start-intro').textContent = naming
-      ? 'Work down from the main carina (or from the mouth, where the landmarks above the cords are named too) and name each opening as it comes into view: aim the centre of the view at it and press Name (N, Square on the controller, or the button on the side panel), then pick its name from the openings at that carina. Scored on the steps of a published inspection checklist (steps 4 to 10): the main carina with the handle in neutral, both main bronchi, the lobar bronchi, then each lung, the side you choose first going first. Aids that show names stay off while you name.'
-      : 'Enter all 18 segmental bronchi (RB1 to RB10, LB1+2 to LB10) in any order. The clock starts with your first move. A segment counts as entered when the tip is 1 mm past its mouth for 0.3 s.';
-    $('start-mode-note').textContent = naming
-      ? (modeSel.value === 'training'
-        ? 'Training: every aid starts hidden and your answers are kept until the results. Press Esc, then Finish, when you are done.'
-        : 'Practice: every aid starts hidden, and each answer tells you at once whether it was right. Press Esc, then Finish, when you are done.')
-      : modeSel.value === 'training'
-        ? 'Training: labels, the clock ring, the outside view, the segment tracker and the tip position start hidden. Each has its own button and key if you need it, and the results list what you used. The run goes on until you choose Finish (Esc, then Finish), then the results show where you went.'
-        : 'Practice: every aid on. The run ends by itself when all 18 segments are entered and the tip is back in the trachea.';
-  };
-  modeSel.onchange = modeNote;
-  drillSel.onchange = modeNote;
-  modeNote();
-  const ana = $('start-anatomy');
-  for (const o of [...ana.options]) if (o.value === 'custom') o.remove();
-  if (app.anatomy.mode === 'custom' && app.variants.length) {
-    const o = el('option', null, 'As chosen in the debug panel or the replay');
-    o.value = 'custom';
-    ana.append(o);
-  }
-  ana.value = app.anatomy.mode;
-  const note = () => {
-    const pv = ana.value === 'private';
-    $('start-private').hidden = !pv;
-    $('start-private-forget').hidden = !app.privatePreset;
-    $('start-anatomy-note').textContent = ana.value === 'random'
-      ? 'A new airway each time you start from this menu, drawn from published variant frequencies; New run keeps the same one. The summary names any variant you had.'
-      : ana.value === 'custom' ? describeAnatomy(app.variants)
-      : pv ? (app.privatePreset
-        ? `Loaded: ${app.privatePreset.name || 'airway file'}, ${app.privatePreset.info.branches} branches, ${describePrivate(app.privatePreset.info).replace(/^Private /, '')}. It was read on this computer and is kept only in this browser; nothing is uploaded.`
-        : 'Load an airway file (.json) from this computer. It is read here and kept only in this browser; nothing is uploaded.')
-      : '';
-  };
-  ana.onchange = note;
-  app.refreshStartNote = note;
-  note();
-  setConnectButton($('start-connect'));
-  $('start-hid-note').textContent = DualSenseHID.supported()
-    ? 'DualSense: plug in by USB and press Connect. Gyro roll works in Chrome and Edge.'
-    : 'This browser has no WebHID, so a DualSense works through the gamepad fallback (no gyro). Use Chrome or Edge for gyro roll.';
-  // recent runs
-  const list = $('start-runs');
-  list.textContent = '';
-  const runs = loadRunSummaries().slice(-6).reverse();
-  if (!runs.length) list.append(el('li', 'muted', 'No runs yet.'));
-  for (const r of runs) {
-    const li = el('li');
-    const when = new Date(r.date);
-    const dstr = `${String(when.getDate()).padStart(2, '0')}/${String(when.getMonth() + 1).padStart(2, '0')}/${when.getFullYear()} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
-    const s = r.summary || {};
-    const chk = s.checklist ? `name as you go · steps ${s.checklist.stepsPassed}/${s.checklist.stepsAvailable} · `
-      : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : '';
-    const lostTag = s.lostStart ? 'lost start · ' : s.upper ? `from the mouth · steps 1-3 ${s.upper.steps.filter((st) => st.pass).length}/3 · ` : '';
-    li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · ${fmtTime(s.procedureS || 0)}`));
-    const w = el('button', 'btn small ghost', 'Watch');
-    w.addEventListener('click', async () => {
-      const buf = await loadReplay(r.id).catch(() => null);
+/** Open the start screen, filled in with the choices as they stand. */
+function openStart() {
+  buildStart(app, {
+    describeAnatomy, describePrivate, connectButton: setConnectButton,
+    watch: async (id) => {
+      const buf = await loadReplay(id).catch(() => null);
       if (buf) startReplay(buf); else toast('That replay is no longer stored (the last 50 are kept)');
-    });
-    li.append(w);
-    list.append(li);
-  }
+    },
+  });
+  showOverlay('start');
 }
 
 /** A fresh seed for the next random airway (the clock, never Math.random, so runs stay reproducible from it). */
@@ -893,20 +716,11 @@ async function startFromMenu() {
   if (starting) return;
   starting = true;
   try {
-    const preset = $('start-scope').value, approach = $('start-approach').value, mode = $('start-anatomy').value;
-    const runMode = $('start-mode').value === 'training' ? 'training' : 'practice';
-    const dv = $('start-drill').value;
-    const drillType = dv === 'name-as-you-go' || dv === 'target' ? dv : 'segment-reach';
-    const sideFirst = $('start-side').value === 'L' ? 'L' : 'R';
-    const targetChoice = $('start-targets').value || 'random3';
-    const sw = $('start-where').value;
-    const startWhere = sw === 'lost' || (sw === 'mouth' && app.data.upper) ? sw : 'trachea';
-    const secretions = SECRETIONS.includes($('start-secretions').value) ? $('start-secretions').value : 'none';
+    const set = readStart(!!app.data.upper), mode = $('start-anatomy').value, { startWhere } = set;
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
-    let changed = preset !== app.presetId || approach !== app.approach || runMode !== app.runMode || drillType !== app.drillType || sideFirst !== app.sideFirst
-      || targetChoice !== app.targetChoice || startWhere !== app.startWhere || startWhere === 'lost' || secretions !== app.secretions || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
-    app.presetId = preset; app.approach = approach; app.runMode = runMode; app.drillType = drillType; app.sideFirst = sideFirst; app.targetChoice = targetChoice; app.startWhere = startWhere; app.secretions = secretions;
-    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: preset, approach, mode: runMode, drill: drillType, sideFirst, targets: targetChoice, startWhere, secretions, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
+    let changed = Object.keys(set).some((k) => set[k] !== app[k]) || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
+    Object.assign(app, set);
+    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
     let variants = app.variants;
     if (mode === 'reference' || mode === 'private') variants = [];
     else if (mode === 'random' && (app.anatomy.mode !== 'random' || app.anatomy.used)) {
@@ -924,128 +738,14 @@ async function startFromMenu() {
   } finally { starting = false; }
 }
 
-/** Aid use for the results: one line per aid that was shown. */
-function describeAidUse(use) {
-  const names = Object.fromEntries(AIDS.map(([n, text]) => [n, text]));
-  const lines = Object.entries(use || {}).map(([n, u]) => `${names[n] || n}: shown for ${fmtTime(u.s)}${u.on ? `, switched on ${u.on === 1 ? 'once' : `${u.on} times`}` : ''}`);
-  return lines.length ? lines : ['None: every aid stayed hidden.'];
-}
-
-/** Results: each segment as a tile (entered with its place in the order, seen only, or missed), then the map. */
-function showResults(s, opts) {
-  const status = slotStatus(s, SLOTS);
-  const tiles = $('sum-tiles');
-  tiles.textContent = '';
-  for (const [title, list] of [['Right', RIGHT_SLOTS], ['Left', LEFT_SLOTS]]) {
-    const col = el('div', 'slot-col');
-    col.append(el('h3', null, title));
-    const grid = el('div', 'slot-grid');
-    for (const slot of list) {
-      const st = status[slot];
-      const t = el('div', `slot res-${st}`, slot);
-      const n = (s.order || []).indexOf(slot);
-      if (n >= 0) t.append(el('span', 'slot-n', String(n + 1)));
-      t.title = { entered: `${slot}: entered${n >= 0 ? `, ${n + 1} of ${s.order.length}` : ''}`, seen: `${slot}: seen, not entered`, missed: `${slot}: not entered`, absent: `${slot}: not in this airway` }[st];
-      grid.append(t);
-    }
-    col.append(grid);
-    tiles.append(col);
-  }
-  const training = s.mode === 'training';
-  $('sum-results-title').textContent = training ? 'Results' : 'Where you went';
-  $('sum-complete').textContent = s.completeS != null
-    ? `All ${s.available ?? 18} segments entered and back in the trachea at ${fmtTime(s.completeS)}.`
-    : `${s.completeness} of ${s.available ?? 18} segments entered${training ? '; the run was finished before all of them were entered and the tip was back in the trachea' : ''}.`;
-  const aidBox = $('sum-aids');
-  aidBox.textContent = '';
-  aidBox.hidden = !training;
-  if (training) {
-    aidBox.append(el('h3', null, 'Training aids shown'));
-    const use = s.aidUse || (opts.original && opts.original.aidUse);
-    const ul = el('ul', 'sum-aid-list');
-    for (const line of describeAidUse(use)) ul.append(el('li', null, line));
-    aidBox.append(ul);
-  }
-  // the map is drawn once the card is on screen, so the canvas has its size
-  requestAnimationFrame(() => { resultsMap.angle = 0; resultsMap.set(app.airway, app.drill ? app.drill.path : [], status); });
-}
-
-/** The results' rows on the lens and the suction (runs recorded before v0.10.0 have none). */
-function lensRows(c) {
-  if (!c) return [];
-  const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
-  return [
-    ['Saline instilled', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
-    // (runs recorded before v0.11.0 have no account of where it went)
-    // All that came up, saline or not, since a suction trap cannot tell them apart: it can be more than was instilled.
-    ...((c.flushes || c.suckedMl) && c.suckedMl !== undefined ? [
-      ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${c.salineMl ? ` (${Math.round((100 * c.suckedMl) / c.salineMl)}% of the saline volume)` : ''}`],
-      ...(c.flushes ? [['Fluid balance', `${Math.abs(c.salineMl - c.suckedMl).toFixed(1)} mL ${c.salineMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
-    ] : []),
-    ...(c.bleeding ? [['Bleeding from', `${LOST_NAMES[c.bleeding.slot] || c.bleeding.slot}: ${c.bleeding.lostMl.toFixed(0)} mL so far, ${c.bleeding.stopped ? 'stopped' : 'still oozing at the end'}`]] : []),
-    ...(c.secretions ? [
-      [`Segments with ${BLOODY.includes(c.secretions.kind) ? 'blood' : 'mucus'} cleared`, c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],
-      ...(c.secretions.blocks ? [[`Channel blocked with ${BLOODY.includes(c.secretions.kind) ? 'clot' : 'mucus'}`, c.secretions.blocks === 1 ? 'Once' : `${c.secretions.blocks} times`]] : []),
-    ] : []),
-    ['Suction', c.suctionS ? `${c.suctionS.toFixed(1)} s, ${c.wallS ? `${c.wallS.toFixed(1)} s of it on the wall (longest ${c.longestWallS.toFixed(1)} s)` : 'none on the wall'}` : 'None'],
-    ['Suction marks left on the wall (estimate: from 1.5 s in one place)', String(c.marks)],
-    ...(gfx.drops ? [['Lens cleared', by.length ? by.join(', ') : c.dirtyS ? 'Not cleared' : '-'], ['Time with the lens dirty', `${c.dirtyS.toFixed(1)} s`]] : []),
-  ];
-}
-
-function showSummary(s, opts) {
-  const box = $('summary-body');
-  box.textContent = '';
-  showResults(s, opts);
-  const lost = s.lostStart, lostName = (id) => LOST_NAMES[id] || id || 'unknown';
-  const rows = [
-    ...(lost ? [['Start', `Lost scope: in the ${lostName(lost.at)}${lost.at !== lost.branch ? ` (aimed for the ${lostName(lost.branch)})` : ''}`]] : []),
-    ['Segments entered (completeness, Cold 2020)', `${s.completeness} / ${s.available ?? 18}`],
-    ['Structured progress (Cold 2020)', `${s.structuredProgress} / ${s.available ?? 18}`],
-    ['Mean time between segments (Cold 2020)', s.intersegmentalS == null ? '-' : `${s.intersegmentalS.toFixed(1)} s`],
-    ['Procedure time (Ost 2001)', fmtTime(s.procedureS)],
-    ['Segments seen (Ost 2001)', `${s.seen} / ${s.available ?? 18}`],
-    ['Red-out time (Ost 2001)', `${s.redOutS.toFixed(1)} s`],
-    ['Tip wall contacts (Ost 2001)', String(s.tipContacts)],
-    ['Carina contacts', String(s.carinaContacts)],
-    ['Excess force events', String(s.excessForce)],
-    ['Peak frontal tip force', s.frontalMaxN == null ? '-' : `${s.frontalMaxN.toFixed(2)} N`],
-    [`Time with the frontal tip force over ${s.traumaN ?? 0.8} N (the range reported for mucosal trauma)`, s.frontalOverS == null ? '-' : `${s.frontalOverS.toFixed(1)} s`],
-    ...lensRows(s.lensCare),
-    ['Centred while moving (central half of the lumen)', s.centringGoodPct == null ? '-' : `${s.centringGoodPct.toFixed(0)}% of moving time`],
-    ['Mean angle between view and bronchus', s.axisAngleDeg == null ? '-' : `${s.axisAngleDeg.toFixed(0)}°`],
-    ['View steadiness while holding still', s.stabilityDegS == null ? '-' : `${s.stabilityDegS.toFixed(1)}°/s RMS`],
-    ['Handle rolled beyond 90°', `${s.postureS.toFixed(1)} s`],
-    ['Deepest airway reached (generation, main bronchi = 1)', s.deepestBranch ? `${s.deepestBranch} (${s.deepestGeneration})` : '-'],
-    ['Anatomy', (opts.replay ? (app.replayHeader && app.replayHeader.anatomyPreset ? describePrivate(app.privatePreset && app.privatePreset.info) : describeAnatomy(app.replayHeader && app.replayHeader.variants))
-      : app.anatomy.mode === 'private' ? describePrivate(app.privatePreset && app.privatePreset.info)
-      : `${app.anatomy.mode === 'random' ? `Random (seed ${app.seed}): ` : app.anatomy.mode === 'custom' ? 'Chosen: ' : ''}${describeAnatomy(app.variants)}`)],
-  ];
-  if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
-  if (s.checklist) box.append(checklistSection(s));
-  if (s.targets) box.append(targetSection(s));
-  const t = el('table', 'sum-table');
-  for (const [k, val] of rows) { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); }
-  box.append(t);
-  box.append(el('p', 'sum-order', s.order.length ? `Order: ${s.order.join(' → ')}` : 'No segment entered.'));
-  if (s.standardOrder && s.standardOrder.standard !== null) {
-    const so = s.standardOrder, first = so.firstSide === 'R' ? 'right' : 'left';
-    box.append(el('p', `sum-order ${so.standard ? 'order-ok' : 'order-off'}`, so.standard
-      ? `Standard order: yes. One lung at a time (${first} first), and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments.`
-      : `Standard order: no. ${so.issues.slice(0, 4).join('; ')}${so.issues.length > 4 ? `; and ${so.issues.length - 4} more` : ''}. The usual sequence is one lung at a time, and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments (checklist steps 7 and 8).`));
-  }
-  const missing = SLOTS.filter((x) => !s.entered.includes(x) && !(s.missing || []).includes(x));
-  if (missing.length && missing.length < (s.available ?? 18)) box.append(el('p', 'sum-order', `Not entered: ${missing.join(', ')}`));
-  box.append(el('p', 'sum-note', 'Raw measures only: no combined score and no pass mark. Contact and force thresholds are estimates until they are checked against real procedures.'));
-  if (opts.replay && opts.original) {
-    const o = opts.original;
-    const same = ['completeness', 'structuredProgress', 'tipContacts', 'excessForce'].every((k) => o[k] === s[k]) && Math.abs((o.procedureS || 0) - s.procedureS) < 1e-6
-      && (!o.checklist || (s.checklist && o.checklist.stepsPassed === s.checklist.stepsPassed && o.checklist.rightFirstTime === s.checklist.rightFirstTime));
-    box.append(el('p', same ? 'sum-ok' : 'sum-warn', same ? 'Replay matches the recorded run.' : 'Replay differs from the recorded run (made with different data or code).'));
-  }
-  $('summary-title').textContent = opts.replay ? 'Replay finished' : s.drill === 'name-as-you-go' ? 'Name-as-you-go run finished' : s.mode === 'training' ? 'Training run finished' : 'Run finished';
-  $('sum-download').hidden = !!opts.replay;
-  $('sum-watch').hidden = !!opts.replay || !app.last;
+/** Open the results page on a run's summary. original: the summary kept in the replay just watched, if it was one. */
+function showSummary(s, original = null) {
+  const replay = app.mode === 'replay', h = app.replayHeader, mode = app.anatomy.mode, info = app.privatePreset && app.privatePreset.info;
+  fillResults(s, {
+    map: resultsMap, airway: app.airway, path: app.drill ? app.drill.path : [], drops: gfx.drops, replay, original, last: !!app.last,
+    anatomy: replay ? (h && h.anatomyPreset ? describePrivate(info) : describeAnatomy(h && h.variants)) : mode === 'private' ? describePrivate(info)
+      : `${mode === 'random' ? `Random (seed ${app.seed}): ` : mode === 'custom' ? 'Chosen: ' : ''}${describeAnatomy(app.variants)}`,
+  });
   showOverlay('summary');
   // open at the top (it kept the last run's scroll position, feedback 21/12/2026)
   const card = $('summary').querySelector('.card');
@@ -1110,7 +810,7 @@ function wireOverlays() {
   });
   $('start-private-forget').addEventListener('click', () => {
     forgetPreset();
-    if (app.anatomy.mode === 'private') { app.anatomy = { mode: 'reference', used: false }; rebuildAnatomy([]).then(newRun); }
+    if (app.anatomy.mode === 'private') app.anatomy = { mode: 'reference', used: false }; // the next start builds it
     $('start-anatomy').value = 'reference';
     toast('This browser no longer keeps the airway file');
     if (app.refreshStartNote) app.refreshStartNote();
@@ -1121,11 +821,11 @@ function wireOverlays() {
   $('sum-map-left').addEventListener('click', () => resultsMap.turn(-30));
   $('sum-map-right').addEventListener('click', () => resultsMap.turn(30));
   $('pause-restart').addEventListener('click', () => confirmLeave(() => { newRun(); showOverlay(null); }, 'restart'));
-  $('pause-menu').addEventListener('click', () => confirmLeave(() => { newRun(); buildStart(); showOverlay('start'); }));
+  $('pause-menu').addEventListener('click', () => confirmLeave(() => { newRun(); openStart(); }));
   $('pause-controls').addEventListener('click', openControls);
   $('pause-graphics').addEventListener('click', openGraphics);
   $('sum-new').addEventListener('click', () => { newRun(); showOverlay(null); });
-  $('sum-menu').addEventListener('click', () => { newRun(); buildStart(); showOverlay('start'); });
+  $('sum-menu').addEventListener('click', () => { newRun(); openStart(); });
   $('sum-download').addEventListener('click', () => app.last && download(`bronchsim-run-${stamp()}.bsrp`, app.last.buffer, 'application/octet-stream'));
   $('sum-watch').addEventListener('click', () => app.last && startReplay(app.last.buffer));
   for (const b of document.querySelectorAll('#replay-bar [data-speed]')) b.addEventListener('click', () => setReplaySpeed(Number(b.dataset.speed)));
@@ -1133,8 +833,8 @@ function wireOverlays() {
   $('btn-menu').addEventListener('click', () => {
     if (app.dialog) return;
     if (app.drill && app.drill.phase === 'running') togglePause(true);
-    else if (app.overlay === 'pause') confirmLeave(() => { newRun(); buildStart(); showOverlay('start'); });
-    else { buildStart(); showOverlay('start'); }
+    else if (app.overlay === 'pause') confirmLeave(() => { newRun(); openStart(); });
+    else { openStart(); }
   });
   $('btn-help').addEventListener('click', () => $('help').toggleAttribute('hidden'));
   $('start-help').addEventListener('click', () => $('help').toggleAttribute('hidden'));
@@ -1205,6 +905,7 @@ function wireDebug() {
     };
     app.approach = o.approach;
     newRun();
+    if (!app.drill) return; // nothing built yet
     toast(`Scope: rigid tip ${v(app.drill.preset.rigid_tip_mm)} mm, bending section ${v(app.drill.preset.bending_section_mm)} mm, ${app.approach === 'head' ? 'head end' : 'front'} approach`);
   });
   debug.on('gyro', (o) => {
@@ -1353,6 +1054,7 @@ function tick() {
   gateTick(d, frame);
   targetTick(d);
   lensNotes(d);
+  coughNotes(d);
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
   if (injected && !app.inject.length) {
     app.injectDone = { hash: d.rod.stateHash(), ticks: d.ticks };
@@ -1417,7 +1119,8 @@ function draw(dt) {
   octx.clearRect(0, 0, overlay.width, overlay.height);
   if (!d || !app.meshReady) { renderer.setClearColor(0x0b0d10, 1); renderer.clear(); return; }
   const lens = smoothedLens(d.lens, dt);
-  scopeView.setPose(lens.pos, lens.fwd, lens.up);
+  scopeView.setPose(lens.pos, lens.fwd, lens.up, d.patient.look.jolt);
+  scopeView.setPatient(d.patient);
   scopeView.setCare(d.care, gfx.drops); // the saline, the suction and what is on the lens
   scopeView.updateExposure(app.sdf, lens.pos, lens.fwd, lens.up, dt);
   scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
@@ -1437,7 +1140,7 @@ function draw(dt) {
   hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
   const ro = d.readout();
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
-  if (app.ui.learn && app.learning) hud.setLearn(learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
+  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
@@ -1519,6 +1222,23 @@ function lensNotes(d) {
   }
 }
 
+const COUGHED_AT = {
+  cords: 'the vocal cords', subglottis: 'the wall just below the cords', larynx: 'the larynx', carina: 'the carina', trachea: 'the wall of the trachea',
+  main: 'the wall of a main bronchus', lobar: 'the wall of a lobar bronchus', segment: 'the wall of a segment',
+};
+/** In practice, what set off a cough, each cause and place once a run. Training keeps them for the results. */
+function coughNotes(d) {
+  const told = (d.coughsTold ||= new Set());
+  for (const { by, where } of d.patient.take()) {
+    if (d.mode === 'training' || told.has(by + where)) continue;
+    told.add(by + where);
+    const { keys, pads } = controlsFor('spray'), how = (app.inputKind === 'pad' ? pads : app.inputKind === 'touch' ? [] : keys)[0];
+    toast(by === 'touch' ? `A cough: the scope touched ${COUGHED_AT[where] || 'the wall'}. Lignocaine${how ? ` (${how})` : ''} numbs it, within about half a minute.`
+      : by === 'lignocaine' ? 'A cough: the squirt itself set it off. It numbs this part of the airway within about half a minute.'
+      : 'A cough: the saline set it off. Lignocaine first makes that less likely.', 6000);
+  }
+}
+
 /** One running tick for the rumble's movement gate. */
 function gateTick(d, frame) {
   if (d.phase !== 'running') return;
@@ -1593,11 +1313,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------------------------------------------------------------- small UI helpers
-function setLoading(text) {
-  const e = $('loading');
-  e.hidden = !text;
-  if (text) $('loading-text').textContent = text;
-}
 let toastTimer = null;
 function toast(text, ms = 3500) {
   const t = $('toast');
@@ -1606,14 +1321,10 @@ function toast(text, ms = 3500) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
-function fatal(text) {
-  const e = document.getElementById('loading');
-  if (e) { e.hidden = false; document.getElementById('loading-text').textContent = text; }
-}
+function fatal(text) { loading.start(text); document.body.classList.add('fatal'); }
 
 // ---------------------------------------------------------------- start
 async function main() {
-  setLoading('Loading data');
   const [table, scopes, scoring] = await Promise.all([
     getJSON(TABLE_FILE), getJSON('data/scopes.json'), getJSON('data/scoring.json'),
   ]);
@@ -1646,6 +1357,8 @@ async function main() {
   app.startWhere = swPref === 'lost' || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
   const secPref = params.get('secretions') || prefs.secretions;
   app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
+  const coughPref = params.get('coughs') || prefs.coughs;
+  app.coughs = COUGHS.includes(coughPref) ? coughPref : 'usual';
   app.seedAsked = !!params.get('seed');
   app.sideFirst = (params.get('side') || prefs.sideFirst) === 'L' ? 'L' : 'R';
   try {
@@ -1671,11 +1384,12 @@ async function main() {
   wireDebug();
   refreshDevices();
   ds.reconnectKnown().then((ok) => { if (ok) { pad.suppressed = true; refreshDevices(); } }).catch(() => {});
-  await rebuildAnatomy(app.anatomy.mode === 'random' ? drawAnatomy(table, app.seed).variants : [], app.startWhere === 'mouth');
-  newRun();
-  buildStart();
-  showOverlay(params.has('autostart') ? null : 'start');
+  app.variants = app.anatomy.mode === 'random' ? drawAnatomy(table, app.seed).variants : [];
   app.renderer = renderer; app.scopeView = scopeView; app.overviewView = overview;
+  // the menu comes first: the airway is built when Start is pressed, for what was chosen there (asked for 23/12/2026).
+  // The shaders are the same for every airway, so they are made ready meanwhile
+  if (params.has('autostart')) { await rebuildAnatomy(app.variants); newRun(); showOverlay(null); }
+  else { rebuildDebug(); openStart(); loading.done(); scopeView.prepare(null, app.startWhere === 'mouth'); }
   window.__sim = app; // for the console and the headless browser check
   requestAnimationFrame((t) => { lastT = t; loop(t); });
 }

@@ -108,7 +108,7 @@ export class PadMenu {
       this.prev = pm;
       const hit = (k) => pm[k] && !was[k];
       const dir = this.rep.step(heldDir(pm), dt);
-      if (dir) this._move(dir, list, ctx);
+      if (dir) this._move(dir, list);
       if (hit('select') && this.sel) this._press(this.sel);
       else if (hit('close')) { if (ctx.onClose) ctx.onClose(); else if (ctx.close && !ctx.close.disabled) ctx.close.click(); }
       const v = scrollRate(pm.ry);
@@ -124,7 +124,7 @@ export class PadMenu {
     if (el) el.classList.add('pad-sel');
   }
 
-  _move(dir, list, ctx) {
+  _move(dir, list) {
     const s = this.sel;
     const side = dir === 'left' || dir === 'right', step = dir === 'up' || dir === 'left' ? -1 : 1;
     if (side && s && s.tagName === 'SELECT') { stepSelect(s, step, false); return; }
@@ -141,8 +141,7 @@ export class PadMenu {
 
   _press(el) {
     if (el.tagName === 'SELECT') stepSelect(el, 1, true);
-    else if (el.type === 'range') return;
-    else el.click();
+    else if (el.type !== 'range') el.click();
   }
 
   /**

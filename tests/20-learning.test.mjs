@@ -1,10 +1,11 @@
 // Learning points: every airway in the table above subsegments has points; subsegments and deeper airways
-// climb to their parent and add the note on subsegment letters.
+// climb to their parent and add the note on subsegment letters. Every part of the upper airway has points of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readJSON } from './helpers.mjs';
 import { TABLE_FILE } from '../src/anatomy/tree.js';
-import { learningFor } from '../src/ui/learning.js';
+import { learningFor, upperLearning } from '../src/ui/learning.js';
+import { UPPER_REGIONS } from '../src/anatomy/upper.js';
 
 const lp = readJSON('data/learning-points.json');
 const table = readJSON(TABLE_FILE);
@@ -32,4 +33,20 @@ test('a subsegment and a deeper airway climb to the segment and explain the lett
   assert.ok(d && d.points.some((t) => /Yamashita/.test(t)));
   assert.equal(learningFor(lp, byId, null), null);
   assert.equal(learningFor(lp, byId, 'nope'), null);
+});
+
+test('every part of the upper airway has points: what to look for, and when to refer', () => {
+  for (const [id, name] of Object.entries(UPPER_REGIONS)) {
+    const r = upperLearning(lp, id);
+    assert.ok(r && r.points.length >= 2, id);
+    assert.ok(id === 'outside' ? r.title : r.title === name, r.title);
+    for (const t of r.points) assert.ok(t.length < 330, `${id}: ${t.length} letters`); // it stands beside the picture
+  }
+  assert.deepEqual(upperLearning(lp, 'piriform-L').points, upperLearning(lp, 'piriform-R').points);
+  for (const [id, e] of Object.entries(lp.upper)) {
+    assert.ok(UPPER_REGIONS[id] || UPPER_REGIONS[`${id}-L`], id);
+    for (const ref of e.refs) assert.ok(lp.refs[ref], `${id}: ${ref}`);
+  }
+  for (const id of ['oral', 'oropharynx', 'hypopharynx', 'vallecula', 'piriform', 'oesophagus', 'larynx', 'subglottis']) assert.ok(lp.upper[id].points.some((t) => /ENT/.test(t)), id);
+  for (const none of [null, undefined, 'RUL']) assert.equal(upperLearning(lp, none), null);
 });

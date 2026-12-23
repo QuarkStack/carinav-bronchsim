@@ -10,6 +10,7 @@ import { sub, dot, norm, cross, perp, smoothstep } from '../math.js';
 import { hyp3 } from '../dmath.js';
 
 const CELL = 8; // mm, spatial hash cell
+const PACK = 13; // numbers per branch in _pack
 
 export class AirwaySDF {
   constructor(airway, opts = {}) {
@@ -51,6 +52,14 @@ export class AirwaySDF {
       this.sisters[i] = parent ? parent.children.filter((c) => c !== b.id).map((c) => idx[c]) : [];
     });
     this.index = idx;
+    // the same numbers side by side for capsule(), the most called function of the physics: start, axis, length
+    // squared, start radius, end radius less start radius, whether it is flattened, posterior direction
+    this._pack = new Float64Array(this.n * PACK);
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 3, q = i * PACK;
+      for (let k = 0; k < 3; k++) { this._pack[q + k] = this.a[o + k]; this._pack[q + 3 + k] = this.ba[o + k]; this._pack[q + 10 + k] = this.post[o + k]; }
+      this._pack[q + 6] = this.baLen2[i]; this._pack[q + 7] = this.r0[i]; this._pack[q + 8] = this.r1[i] - this.r0[i]; this._pack[q + 9] = this.flat[i];
+    }
     this.upper = opts.upper || null;
     this.lastUpper = false;
     this._ug = [0, 0, 0];
@@ -81,6 +90,16 @@ export class AirwaySDF {
             list.push(i);
           }
     }
+    // which of a cell's branches have their parent in it too, and which sisters: child, parent, number of sisters, sisters
+    for (const list of this.hash.values()) {
+      const fam = list.fam = [];
+      for (const c of list) {
+        const par = this.parentIdx[c];
+        if (par < 0 || !list.includes(par)) continue;
+        const sis = this.sisters[c].filter((s) => list.includes(s));
+        fam.push(c, par, sis.length, ...sis);
+      }
+    }
     this.bounds = { lo, hi };
   }
   _key(x, y, z) { return (x + 512) + (y + 512) * 1024 + (z + 512) * 1048576; }
@@ -90,21 +109,21 @@ export class AirwaySDF {
 
   /** Capsule distance for branch i (negative inside). Also stores t (0..1 along the axis). */
   capsule(i, p) {
-    const o = i * 3;
-    const pax = p[0] - this.a[o], pay = p[1] - this.a[o + 1], paz = p[2] - this.a[o + 2];
-    const bx = this.ba[o], by = this.ba[o + 1], bz = this.ba[o + 2];
-    let t = (pax * bx + pay * by + paz * bz) / this.baLen2[i];
+    const C = this._pack, o = i * PACK;
+    const pax = p[0] - C[o], pay = p[1] - C[o + 1], paz = p[2] - C[o + 2];
+    const bx = C[o + 3], by = C[o + 4], bz = C[o + 5];
+    let t = (pax * bx + pay * by + paz * bz) / C[o + 6];
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     const dx = pax - bx * t, dy = pay - by * t, dz = paz - bz * t;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     // lumen keeps its own calibre for the first half of the branch, then narrows smoothly to the end radius
-    const u = t <= 0.5 ? 0 : (t - 0.5) * 2;
-    let r = this.r0[i] + (this.r1[i] - this.r0[i]) * u * u * (3 - 2 * u);
-    if (this.flat[i] && d > 1e-6 && t > 0 && t < 1) {
-      const c = (dx * this.post[o] + dy * this.post[o + 1] + dz * this.post[o + 2]) / d;
+    let r = C[o + 7];
+    if (t > 0.5) { const u = (t - 0.5) * 2; r += C[o + 8] * u * u * (3 - 2 * u); }
+    if (C[o + 9] && d > 1e-6 && t > 0 && t < 1) {
+      const c = (dx * C[o + 10] + dy * C[o + 11] + dz * C[o + 12]) / d;
       if (c > 0) {
         let f = this.membrane * c * c;
-        if (this.membraneEase > 0) f *= smoothstep(0, this.membraneEase, Math.min(t, 1 - t) * Math.sqrt(this.baLen2[i]));
+        if (this.membraneEase > 0) f *= smoothstep(0, this.membraneEase, Math.min(t, 1 - t) * Math.sqrt(C[o + 6]));
         r *= 1 - f;
       }
     }
@@ -141,21 +160,17 @@ export class AirwaySDF {
     }
     this.lastBest = best;
     // fillets between each daughter and its parent, faded to sharp near sister ridges
-    for (let j = 0; j < cand.length; j++) {
-      const c = cand[j], par = this.parentIdx[c];
-      if (par < 0 || !cand.includes(par)) continue;
-      const a = ph[par], b = ph[c];
-      if (Math.abs(a - b) >= this.kBlend) continue;
+    const fam = cand.fam;
+    for (let j = 0; j < fam.length; j += 3 + fam[j + 2]) {
+      const a = ph[fam[j + 1]], b = ph[fam[j]], gap = Math.abs(a - b);
+      if (gap >= this.kBlend) continue;
       let f = 1;
-      const sis = this.sisters[c];
-      for (let s = 0; s < sis.length; s++) {
-        const si = sis[s];
-        if (!cand.includes(si)) continue;
-        const g = smoothstep(0, this.ridgeWidth, Math.abs(b - ph[si]));
+      for (let s = j + 3, end = s + fam[j + 2]; s < end; s++) {
+        const g = smoothstep(0, this.ridgeWidth, Math.abs(b - ph[fam[s]]));
         if (g < f) f = g;
       }
       const k = this.kSister + (this.kBlend - this.kSister) * f;
-      const h = Math.max(k - Math.abs(a - b), 0) / k;
+      const h = Math.max(k - gap, 0) / k;
       const sm = Math.min(a, b) - h * h * k * 0.25;
       if (sm < m) m = sm;
     }
@@ -182,9 +197,6 @@ export class AirwaySDF {
     out[0] = dx / l; out[1] = dy / l; out[2] = dz / l;
     return v;
   }
-
-  /** Distance from p to the wall, positive inside the lumen. */
-  wallDist(p) { return -this.phi(p); }
 
   /** Unit gradient of phi (points out of the lumen, into the wall). Central differences. */
   grad(p, h = 0.05) {

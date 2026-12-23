@@ -26,7 +26,7 @@ const CLEARED = 0.15;            // an airway counts as cleared with less than t
 
 /** The airways named as segments, first branch of each, with how readily secretions gather there. */
 function segments(fluid) {
-  const { cells, first, count } = fluid.grid, B = fluid.sdf.airway.branches, seen = new Set(), out = [];
+  const { cells, first } = fluid.grid, B = fluid.sdf.airway.branches, seen = new Set(), out = [];
   B.forEach((b, i) => {
     if (!b.slot || seen.has(b.slot)) return;
     seen.add(b.slot);

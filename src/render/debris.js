@@ -12,6 +12,7 @@
 // they move as a camera's shutter shows them, soft where the lens cannot focus. The wall hides what lies behind it.
 
 import * as THREE from '../../vendor/three.module.js';
+import { makeRng } from '../rng.js';
 import { FISHEYE } from './airway-material.js';
 import { CLOUD } from './cloud.js';
 import { clamp, smoothstep } from '../math.js';
@@ -85,10 +86,6 @@ void main() {
 /** How full of debris fluid with this share of mucus is, 0..1: a little mucus makes a lot of it. */
 const laden = (share) => (share > 3e-4 ? share / (share + 0.004) : 0);
 
-/** A generator of numbers 0..1 (mulberry32). */
-function numbers(s) {
-  return () => { let t = (s = (s + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -125,7 +122,7 @@ export class Debris {
 
   step(care, dt, pose) {
     const F = care.fluid;
-    if (this._of !== F) { this._of = F; this.list.length = 0; this.rand = numbers(0x3c6ef372); this.full = new Float32Array(F.v.length); this.whirl = new Float32Array(F.v.length); }
+    if (this._of !== F) { this._of = F; this.list.length = 0; this.rand = makeRng(0x3c6ef372); this.full = new Float32Array(F.v.length); this.whirl = new Float32Array(F.v.length); }
     if (!F.wet) { this.list.length = 0; this.near = 0; return; }
     const { full, whirl } = this, calm = Math.exp(-dt / CALMS_S), come = 1 - Math.exp(-dt / 0.2), go = 1 - Math.exp(-dt / RINSES_S);
     for (let i = 0; i < full.length; i++) {
@@ -171,7 +168,7 @@ export class Debris {
   }
 
   _move(care, dt, { pos, fwd }) {
-    const F = care.fluid, { cells, first, count, links } = F.grid, port = care.port, L = this.list, to = [0, 0, 0];
+    const F = care.fluid, { cells, first, count } = F.grid, port = care.port, L = this.list, to = [0, 0, 0];
     const jet = care.pushing ? 1 : 0, pull = port ? care.churn : 0, k = 1 - Math.exp(-dt / 0.06);
     for (let n = L.length - 1; n >= 0; n--) {
       const q = L[n], { p, v } = q;

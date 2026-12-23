@@ -2,8 +2,8 @@
 // are flat, so a mark is a ring laid on the mucosa, with no arrow; the valleculae, the piriform fossae and the
 // oesophageal inlet are spaces, and get a ring across them. Each is given in the laryngeal frame of upper.js (a up the larynx,
 // p towards the back, x to the patient's left) as a point in the lumen and the way to look from there; the ring is
-// then laid on whatever wall is met, so it follows the model. Only what the model has is listed: it has no uvula,
-// false cords or tonsils. Pure: no DOM.
+// then laid on whatever wall is met, so it follows the model; those on the vocal cords move with them. Only what the
+// model has is listed: it has no uvula or tonsils. Pure: no DOM.
 
 import { cross, dot, norm } from '../math.js';
 
@@ -13,7 +13,7 @@ const both = (id, name, group, at) => [['R', 'Right', -1], ['L', 'Left', 1]].map
  * from: [a, p, x] in the lumen; to: the way to the wall; r: [along x or the edge, across] half-widths of the ring (mm);
  * along: the direction of the first. face: the way the wall faces, where it is an edge. epi: from and to are in the epiglottis's own frame instead (along it, forward,
  * left). open: a ring across a space at `from`, facing back along `to`. group: the landmarks offered together on the
- * card, those that lie side by side and are mixed up with each other.
+ * card, those that lie side by side and are mixed up with each other. cord: it lies on that vocal cord (1 left, -1 right), at p.
  */
 const LANDMARKS = [
   { id: 'UA-TONGUE', name: 'Base of the tongue', group: 'above', from: [47, 4, 0], to: [-0.2, -1, 0], r: [4.5, 3] },
@@ -23,7 +23,8 @@ const LANDMARKS = [
   ...both('UA-ARY', 'arytenoid', 'rim', (s) => ({ from: [22, 13.1, 6.7 * s], to: [-1, 0, 0], r: [2.4, 1.3] })),
   ...both('UA-PIRI', 'piriform fossa', 'beside', (s) => ({ open: true, from: [15, 9, 17 * s], to: [-1, 0, 0], r: [4.2, 4.2] })),
   { id: 'UA-OES', name: 'Oesophageal inlet', group: 'beside', open: true, from: [5, 18, 0], to: [-1, 0, 0], r: [5, 1.9] },
-  ...both('UA-CORD', 'vocal cord', 'glottis', (s) => ({ from: [10, -1, 4.3 * s], to: [-1, 0, 0], r: [3.4, 1.3], along: [0, 16, 5 * s] })),
+  ...both('UA-CORD', 'vocal cord', 'glottis', (s) => ({ from: [4, -1, 3.2 * s], to: [-1, 0, 0], r: [3.4, 0.9], along: [0, 16, 4 * s], cord: s, p: -1 })),
+  ...both('UA-FALSE', 'false cord', 'glottis', (s) => ({ from: [14, -3, 5.6 * s], to: [-1, 0, 0.15 * s], r: [3, 1.6], along: [0, 15.5, 7.2 * s] })),
   { id: 'UA-AC', name: 'Anterior commissure', group: 'glottis', from: [10, -8, 0], to: [-1, -0.12, 0], r: [1.7, 1.2] },
 ];
 
@@ -54,13 +55,29 @@ function lay(sdf, m) {
     const s0 = go(p, n, top), d = Math.min(sdf.raycast(s0, down, top + most), top + most);
     return go(s0, down, d - LIFT);
   });
-  return { id: m.id, name: m.name, group: m.group, open: !!m.open, centre: go(centre, n, m.open ? 0 : LIFT), normal: n, radius: Math.max(...m.r), across: Math.min(...m.r), rings: [ring(1), ring(0.5)] };
+  const middle = go(centre, n, m.open ? 0 : LIFT);
+  return { id: m.id, name: m.name, group: m.group, open: !!m.open, centre: middle, laid: [...middle], cord: m.cord, p: m.p, normal: n, radius: Math.max(...m.r), across: Math.min(...m.r), rings: [ring(1), ring(0.5)] };
 }
 
 const made = new WeakMap();
-/** The landmarks of a mouth start's airway, in a fixed order, or none without an upper airway. */
+/**
+ * The landmarks of a mouth start's airway, in a fixed order, or none without an upper airway. The same marks each time,
+ * with the `centre` of those on the vocal cords brought to where the cords are now (`laid`: where the rings were laid).
+ */
 export function landmarksOf(sdf) {
   if (!sdf || !sdf.upper) return [];
-  if (!made.has(sdf)) made.set(sdf, LANDMARKS.map((m) => lay(sdf, m)));
-  return made.get(sdf);
+  const { cords, falseCords } = sdf.upper.folds, L = sdf.upper.L;
+  if (!made.has(sdf)) { // laid with both pairs at rest
+    const now = [cords.half, falseCords.half];
+    cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest];
+    made.set(sdf, LANDMARKS.map((m) => lay(sdf, m)));
+    [cords.half, falseCords.half] = now;
+  }
+  const marks = made.get(sdf);
+  for (const m of marks) {
+    if (!m.cord) continue;
+    const out = m.cord * (cords.half[m.cord > 0 ? 0 : 1] - cords.rest) * cords.shape(m.p);
+    for (let k = 0; k < 3; k++) m.centre[k] = m.laid[k] + out * L[k];
+  }
+  return marks;
 }

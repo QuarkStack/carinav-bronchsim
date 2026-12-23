@@ -1,7 +1,7 @@
 {
   "schema": "carinav/upper-airway",
-  "version": "0.1.0",
-  "built": "2026-12-21",
+  "version": "0.2.0",
+  "built": "2026-12-23",
   "description": "Upper airway for the mouth start (milestone 4 step 1b): a low-detail analytic model from the bite block to the top of the trachea, joined to the anatomy table's trachea. Pooled adult sizes from published studies where they exist (basis literature), estimates where none was found (basis estimate). Own wording; sources in refs and NOTICE.md. No meshes and no patient images were used.",
   "frame": "Laryngeal frame tied to the trachea: origin at the centre of the glottis, the subglottis length above the top of the trachea; a = up the larynx (opposite the trachea's direction), p = posterior, perpendicular to a in the sagittal plane; x = patient left. Millimetres and degrees.",
   "sizes": {
@@ -51,7 +51,7 @@
       "refs": [
         "brancatisano1983"
       ],
-      "note": "glottic width 10.1 mm at its widest on a quiet breath in (area 126 mm2), 12 adults. Step 1b holds the cords at this width."
+      "note": "glottic width 10.1 mm at its widest on a quiet breath in (area 126 mm2), 12 adults."
     },
     "glottic_width_out_mm": {
       "value": 6,
@@ -59,7 +59,7 @@
       "refs": [
         "brancatisano1983"
       ],
-      "note": "5.7 mm at its narrowest on a quiet breath out (area 70 mm2); used when the cords move (step 1c)"
+      "note": "5.7 mm at its narrowest on a quiet breath out (area 70 mm2)"
     },
     "cord_abduction_max_deg": {
       "value": 51,
@@ -441,14 +441,27 @@
       }
     },
     "glottis": {
-      "anterior_commissure_p_mm": -9,
-      "vocal_process_p_mm": 7,
+      "note": "the vocal cords (folds.js): each free edge runs straight from the front corner to the vocal process, then parallel to the midline to the back wall, which gives openings of about 130 and 78 mm2 at the two widths above (126 and 70 measured); the rounding and slopes are estimates",
+      "front_p_mm": -9,
+      "process_p_mm": 7,
       "back_p_mm": 12.5,
-      "edge_half_above_mm": 1,
+      "height_a_mm": 0,
+      "round_mm": 1.3,
       "slope_above": 0.4,
-      "edge_half_below_mm": 1.2,
       "slope_below": 0.9,
       "lateral_limit_mm": 9.5
+    },
+    "false_cords": {
+      "note": "the false cords above them, which keep still while breathing: estimates by eye from published views, where they cover most of the true cords and leave about 2 to 3 mm of each in sight",
+      "front_p_mm": -10.5,
+      "process_p_mm": 5,
+      "back_p_mm": 12.5,
+      "height_a_mm": 6.2,
+      "round_mm": 1.8,
+      "slope_above": 1.2,
+      "slope_below": 0.2,
+      "lateral_limit_mm": 10,
+      "half_mm": 7.2
     },
     "ae_folds": {
       "x_mm": [

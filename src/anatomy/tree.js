@@ -233,7 +233,6 @@ export function airwayFromTable(table, variantIds = [], opts = {}) {
 }
 
 /** Default variant set: the reference tree is already the commonest pattern, so nothing to apply. */
-export const DEFAULT_VARIANTS = [];
 
 /**
  * Draw one airway from the published frequencies: one pattern from each exclusive group (they cover everyone), each

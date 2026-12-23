@@ -19,6 +19,7 @@
 
 import { clamp, smoothstep } from '../math.js';
 import { slicesAlong } from './slices.js';
+import { foldMesh, leanToFolds, FOLD_TISSUE } from './folds.js';
 
 const BLOCK = 8; // cells per block side
 // how strongly the cartilage shows through: rings in the trachea, plates that fade out toward the segments
@@ -27,8 +28,31 @@ const RINGS = { trachea: 1, main: 0.8, intermediate: 0.55, lobar: 0.4, trunk: 0.
 // into the intermediate bronchus and fading outward
 const FOLDS = { trachea: 1, main: 1, intermediate: 0.9, lobar: 0.7, trunk: 0.6, accessory: 0.5, segmental: 0.5 };
 
+/** opts: cell (mm), split (see above; the vocal cords, which move, then come as surfaces of their own), onStep(share done, 0 to 1). */
 export function buildAirwayMesh(sdf, opts = {}) {
+  if (!opts.split || !sdf.upper) return meshOf(sdf, opts);
+  sdf.upper.bare = true;
+  try {
+    const m = meshOf(sdf, opts);
+    leanToFolds(sdf.upper, m);
+    return withFolds(m, foldMesh(sdf.upper));
+  } finally { sdf.upper.bare = false; }
+}
+
+/** The airway's arrays with those of the cords (foldMesh) after them. */
+function withFolds(m, f) {
+  const fill = { aTis: [FOLD_TISSUE], aBranch: [-1], aCarina: [0, 0, 0], aSlice: [-1, 0, 0, 0], aSeam: [0] }, nv = m.position.length / 3, out = { ...m };
+  for (const k of ['position', 'normal', 'aAround', 'aWall']) { out[k] = new Float32Array(m[k].length + f[k].length); out[k].set(m[k]); out[k].set(f[k], m[k].length); }
+  for (const [k, v] of Object.entries(fill)) { out[k] = new Float32Array(m[k].length + f.n * v.length); out[k].set(m[k]); for (let i = 0; i < f.n; i++) out[k].set(v, m[k].length + i * v.length); }
+  out.index = new Uint32Array(m.index.length + f.index.length);
+  out.index.set(m.index); out.index.set(f.index.map((i) => i + nv), m.index.length);
+  return out;
+}
+
+function meshOf(sdf, opts) {
   const h = opts.cell ?? 0.5;
+  // the parts' shares of the build's time, as measured: sampling to 0.45, vertices to 0.7, normals to 0.95
+  const step = (n, of, from, to, every) => { if (opts.onStep && n % every === 0) opts.onStep(from + ((to - from) * n) / of); };
   const airway = sdf.airway;
   const bs = BLOCK * h;
   const lo = sdf.bounds.lo, hi = sdf.bounds.hi;
@@ -51,7 +75,9 @@ export function buildAirwayMesh(sdf, opts = {}) {
   const N1 = BLOCK + 1;
   const lattice = new Map();
   const bkey = (bx, by, bz) => (bx + 4096) + (by + 4096) * 8192 + (bz + 4096) * 67108864;
+  let done = 0;
   for (const [bx, by, bz] of blocks) {
+    step(done++, blocks.length, 0.02, 0.45, 300);
     const f = new Float32Array(N1 * N1 * N1);
     let n = 0;
     for (let k = 0; k < N1; k++)
@@ -63,7 +89,8 @@ export function buildAirwayMesh(sdf, opts = {}) {
     lattice.set(bkey(bx, by, bz), f);
   }
 
-  // field value at a global lattice point, from a sampled block when there is one
+  // field value at a global lattice point, from a sampled block when there is one (inside a block, read its lattice
+  // straight from the array: a look-up here for every point took most of the build's time)
   const extra = new Map();
   const pkey = (i, j, k) => (i + 4096) + (j + 4096) * 8192 + (k + 4096) * 67108864;
   function F(i, j, k) {
@@ -81,17 +108,27 @@ export function buildAirwayMesh(sdf, opts = {}) {
   const edge = [], web = [], margin = [], next = [], margin2 = [], next2 = [], owner = []; // per vertex, see AirwaySDF.surface (web: across, up, share)
   const surf = {};
   const cells = []; // per vertex: its cell
-  const vIndex = new Map();
+  const vIndex = new Map(); // vertex of a cell outside the sampled blocks
+  const inBlock = new Map(); // and those of a block's own cells: -1 where the wall does not pass
   const corner = new Float64Array(8);
   const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const CO = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+  const AT = CO.map(([i, j, k]) => i + j * N1 + k * N1 * N1); // a cell's corners in a block's lattice
   function cellVertex(ci, cj, ck) {
+    const bx = Math.floor(ci / BLOCK), by = Math.floor(cj / BLOCK), bz = Math.floor(ck / BLOCK), own = inBlock.get(bkey(bx, by, bz));
+    if (own) return own[(ci - bx * BLOCK) + (cj - by * BLOCK) * BLOCK + (ck - bz * BLOCK) * BLOCK * BLOCK];
     const key = pkey(ci, cj, ck);
-    const got = vIndex.get(key);
-    if (got !== undefined) return got;
-    let neg = 0;
-    for (let c = 0; c < 8; c++) { const v = F(ci + CO[c][0], cj + CO[c][1], ck + CO[c][2]); corner[c] = v; if (v < 0) neg++; }
-    if (neg === 0 || neg === 8) { vIndex.set(key, -1); return -1; }
+    let got = vIndex.get(key);
+    if (got === undefined) {
+      let neg = 0;
+      for (let c = 0; c < 8; c++) { const v = F(ci + CO[c][0], cj + CO[c][1], ck + CO[c][2]); corner[c] = v; if (v < 0) neg++; }
+      got = neg === 0 || neg === 8 ? -1 : newVertex(ci, cj, ck);
+      vIndex.set(key, got);
+    }
+    return got;
+  }
+  // the vertex of a cell the wall passes through, from the field at its corners (corner[])
+  function newVertex(ci, cj, ck) {
     let sx = 0, sy = 0, sz = 0, cnt = 0;
     for (const [a, b] of EDGES) {
       const fa = corner[a], fb = corner[b];
@@ -108,7 +145,6 @@ export function buildAirwayMesh(sdf, opts = {}) {
     if (surf.edge < 2 * h && onEdge(ci, cj, ck)) sdf.surface(p, surf);
     pos.push(p[0], p[1], p[2]); cells.push(ci, cj, ck);
     edge.push(surf.edge); web.push(surf.across, surf.up, webShare(surf)); margin.push(surf.margin); next.push(surf.next); margin2.push(surf.margin2); next2.push(surf.next2); owner.push(surf.index);
-    vIndex.set(key, idx);
     return idx;
   }
   // Move p from the mean of this cell's crossings to where their tangent planes meet, if that is inside the cell
@@ -136,10 +172,20 @@ export function buildAirwayMesh(sdf, opts = {}) {
     p[0] = x; p[1] = y; p[2] = z;
     return true;
   }
-  for (const [bx, by, bz] of blocks)
-    for (let k = 0; k < BLOCK; k++)
+  done = 0;
+  for (const [bx, by, bz] of blocks) {
+    step(done++, blocks.length, 0.45, 0.7, 600);
+    const f = lattice.get(bkey(bx, by, bz)), own = new Int32Array(BLOCK ** 3).fill(-1);
+    for (let k = 0, n = 0; k < BLOCK; k++)
       for (let j = 0; j < BLOCK; j++)
-        for (let i = 0; i < BLOCK; i++) cellVertex(bx * BLOCK + i, by * BLOCK + j, bz * BLOCK + k);
+        for (let i = 0; i < BLOCK; i++, n++) {
+          const o = i + j * N1 + k * N1 * N1;
+          let neg = 0;
+          for (let c = 0; c < 8; c++) if ((corner[c] = f[o + AT[c]]) < 0) neg++;
+          if (neg > 0 && neg < 8) own[n] = newVertex(bx * BLOCK + i, by * BLOCK + j, bz * BLOCK + k);
+        }
+    inBlock.set(bkey(bx, by, bz), own);
+  }
 
   // 4. quads across every crossing edge (each edge owned by the cell at its lower corner)
   const idx = [];
@@ -151,30 +197,27 @@ export function buildAirwayMesh(sdf, opts = {}) {
       if (flip) idx.push(b, c, d, b, d, a); else idx.push(b, d, c, b, a, d);
     } else if (flip) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
   };
-  for (const [bx, by, bz] of blocks)
+  for (const [bx, by, bz] of blocks) {
+    const f = lattice.get(bkey(bx, by, bz));
     for (let k = 0; k < BLOCK; k++)
       for (let j = 0; j < BLOCK; j++)
         for (let i = 0; i < BLOCK; i++) {
-          const gi = bx * BLOCK + i, gj = by * BLOCK + j, gk = bz * BLOCK + k;
-          const f0 = F(gi, gj, gk);
-          const in0 = f0 < 0;
-          // x edge
-          const fx = F(gi + 1, gj, gk);
-          if (in0 !== (fx < 0))
+          const gi = bx * BLOCK + i, gj = by * BLOCK + j, gk = bz * BLOCK + k, o = i + j * N1 + k * N1 * N1;
+          const in0 = f[o] < 0;
+          if (in0 !== (f[o + 1] < 0))
             quad(cellVertex(gi, gj - 1, gk - 1), cellVertex(gi, gj, gk - 1), cellVertex(gi, gj, gk), cellVertex(gi, gj - 1, gk), !in0);
-          const fy = F(gi, gj + 1, gk);
-          if (in0 !== (fy < 0))
+          if (in0 !== (f[o + N1] < 0))
             quad(cellVertex(gi - 1, gj, gk - 1), cellVertex(gi - 1, gj, gk), cellVertex(gi, gj, gk), cellVertex(gi, gj, gk - 1), !in0);
-          const fz = F(gi, gj, gk + 1);
-          if (in0 !== (fz < 0))
+          if (in0 !== (f[o + N1 * N1] < 0))
             quad(cellVertex(gi - 1, gj - 1, gk), cellVertex(gi, gj - 1, gk), cellVertex(gi, gj, gk), cellVertex(gi - 1, gj, gk), !in0);
         }
+  }
 
   // 5. normals (into the lumen) and per-vertex anatomy attributes
   const nv = pos.length / 3;
   const position = new Float32Array(pos);
   const normal = new Float32Array(nv * 3);
-  // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, up to 2 the white of a vocal fold, 3 epiglottis
+  // tissue: 0 bronchial tree, 1 mouth/pharynx/larynx mucosa, 3 epiglottis (and 5 the cords, folds.js)
   // (mouth start only)
   const aTis = new Float32Array(nv);
   const upper = sdf.upper || null;
@@ -191,6 +234,7 @@ export function buildAirwayMesh(sdf, opts = {}) {
     normal[v * 3] = g[0] / l; normal[v * 3 + 1] = g[1] / l; normal[v * 3 + 2] = g[2] / l;
   };
   for (let v = 0; v < nv; v++) {
+    step(v, nv, 0.72, 0.95, 20000);
     // on the edge of a carina the normal is taken over a wider span, so the edge is lit as a rounded cord and not
     // as two walls whose shading flips from one triangle to the next
     setNormal(v, 0.05 + 0.4 * (1 - smoothstep(0.1, 1.0, edge[v])));
@@ -199,12 +243,12 @@ export function buildAirwayMesh(sdf, opts = {}) {
       if (pu < sdf._phiTree(p) + 0.5) {
         // under the cricoid the larynx tube and the trachea share a wall: fade into the trachea's look there
         const w = piece === 'larynx' ? upper.styleWeight(p) : 1;
-        aTis[v] = w < 1 ? w : piece === 'vocal fold' ? 1 + upper.cordWhite(p) : piece === 'epiglottis' ? 3 : 1;
+        aTis[v] = w < 1 ? w : piece === 'epiglottis' ? 3 : 1;
         if (w >= 1) owner[v] = -1;
       }
     }
   }
-  // the upper airway's own sharp edges (cords, epiglottis, folds), found where neighbouring normals part: the same
+  // the upper airway's own sharp edges (epiglottis, folds), found where neighbouring normals part: the same
   // treatment, or they too are drawn as steps
   if (upper) {
     const sharp = new Set();

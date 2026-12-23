@@ -1,29 +1,30 @@
 // Binary replays: one quantised control frame per tick (8 bytes), run-length encoded because most ticks repeat
 // the last one. Layout: 'BSRP', uint32 header length, UTF-8 JSON header, then runs of [uint16 count, frame].
 // Frame: int16 advance*1024, int16 roll*1024 (rad), int16 lever*1024, uint8 suction*255, uint8 buttons (the low seven
-// BTN bits, and in the top one the saline flush). Version 1 files (before 22/12/2026) had the clock ring's button in
-// that top bit, which did nothing in a run: it is dropped when they are read.
+// BTN bits, with the lignocaine in place of the labels button, and in the top one the saline flush). Older files had
+// buttons there that did nothing in a run, which are dropped when they are read: the clock ring's in the top bit up to
+// version 1 (22/12/2026), the labels button up to version 2 (23/12/2026).
 // IndexedDB keeps the last 50 replays; run summaries live in localStorage ("bronchsim.runs").
 
 import { BTN } from '../input/control-frame.js';
 
 const MAGIC = [0x42, 0x53, 0x52, 0x50];
 const FRAME = 8, RUN = 2 + FRAME;
-export const REPLAY_VERSION = 2;
-const LOW = 0x7f, FLUSH = 0x80;
+export const REPLAY_VERSION = 3;
+const LOW = 0x7f & ~BTN.labels, SPRAY = BTN.labels, FLUSH = 0x80;
 
 function packFrame(f, dv, o) {
   dv.setInt16(o, Math.round(f.advance * 1024), true);
   dv.setInt16(o + 2, Math.round(f.roll * 1024), true);
   dv.setInt16(o + 4, Math.round(f.lever * 1024), true);
   dv.setUint8(o + 6, Math.round((f.suction || 0) * 255));
-  dv.setUint8(o + 7, (f.buttons & LOW) | (f.buttons & BTN.flush ? FLUSH : 0));
+  dv.setUint8(o + 7, (f.buttons & LOW) | (f.buttons & BTN.spray ? SPRAY : 0) | (f.buttons & BTN.flush ? FLUSH : 0));
 }
 function unpackFrame(dv, o, version = REPLAY_VERSION) {
   const b = dv.getUint8(o + 7);
   return {
     advance: dv.getInt16(o, true) / 1024, roll: dv.getInt16(o + 2, true) / 1024, lever: dv.getInt16(o + 4, true) / 1024,
-    suction: dv.getUint8(o + 6) / 255, buttons: (b & LOW) | (version >= 2 && b & FLUSH ? BTN.flush : 0),
+    suction: dv.getUint8(o + 6) / 255, buttons: (b & LOW) | (version >= 2 && b & FLUSH ? BTN.flush : 0) | (version >= 3 && b & SPRAY ? BTN.spray : 0),
   };
 }
 const SCRATCH = new DataView(new ArrayBuffer(FRAME));

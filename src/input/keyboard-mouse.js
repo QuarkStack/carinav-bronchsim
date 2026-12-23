@@ -1,6 +1,6 @@
 // Keyboard and mouse. Default keys: Up/Down advance (hold), Left/Right rotate, W/S move the lever and it stays,
-// Space eases it back to neutral, Shift = fine, Q = suction, F = saline flush, R = recentre roll, L labels,
-// O overview, Esc pause (all reassignable in Controls). The mouse wheel advances smoothly: each notch adds a distance that is played
+// Space eases it back to neutral, Shift = fine, Q = suction, F = saline flush, G = a dose of lignocaine, R = recentre
+// roll, L labels, O overview, Esc pause (all reassignable in Controls). The mouse wheel advances smoothly: each notch adds a distance that is played
 // out over the smoothing time, so several notches run together into one movement instead of pulsing. A sideways
 // left-drag rotates the scope; a right-drag up or down moves the lever.
 // Held keys move at the speeds set in Controls (a fraction of the fastest) and accelerate while held: a key starts
@@ -11,6 +11,7 @@ import { BTN } from './control-frame.js';
 import { defaultSettings, keyAction } from './settings.js';
 
 const DEG = Math.PI / 180;
+const PRESSED = ['recentre', 'spray', 'labels', 'overview', 'pause', 'name']; // act once, on the press
 const SUCTION_START = 0.2; // how far the first touch of the key presses the suction button
 
 export class KeyboardMouse {
@@ -74,9 +75,6 @@ export class KeyboardMouse {
     if (Math.abs(q) > this.advMax) this._wTarget = this._w2 + Math.sign(q) * this.advMax;
   }
 
-  /** Wheel distance still to play out (mm). */
-  get wheelPending() { return this._wTarget - this._w2; }
-
   attach(target, viewEl) {
     target.addEventListener('keydown', (e) => {
       if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
@@ -85,11 +83,7 @@ export class KeyboardMouse {
       const a = keyAction(this.settings, c);
       if (a || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
       if (!e.repeat) {
-        if (a === 'recentre') this.edges |= BTN.recentre;
-        if (a === 'labels') this.edges |= BTN.labels;
-        if (a === 'overview') this.edges |= BTN.overview;
-        if (a === 'pause') this.edges |= BTN.pause;
-        if (a === 'name') this.edges |= BTN.name;
+        if (PRESSED.includes(a)) this.edges |= BTN[a];
         if (a === 'leverNeutral') this._neutral = true;
         if (c === 'Backquote' && this.onToggle) this.onToggle('debug');
       }

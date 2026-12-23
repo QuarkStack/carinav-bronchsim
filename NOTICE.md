@@ -44,6 +44,29 @@ measurements are used; no text, figures or tables are reproduced.
 - Diaz AA, Rahaghi FN, Ross JC, et al. Understanding the contribution of native tracheobronchial structure to lung function: CT assessment of airway morphology in never smokers. Respir Res. 2015;16:23. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4335784>
 - Ichinose J, Matsuura Y, Nakao M, Mun M. Bilateral lung cancer resection with preservation of an accessory cardiac lobe. BMJ Case Rep. 2020;13(11):e239604. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7607584>
 
+## Published sources for the upper airway learning points
+
+What to look for from the mouth to just below the cords, and when to refer to ENT (`data/learning-points.json`, `upper`), in this sim's own words:
+
+- Optimal care pathway for people with head and neck cancers, 2nd edition (2021), quick reference guide. <https://cancer.org.au/assets/pdf/head-and-neck-cancers-quick-reference-guide>
+- State referral criteria for adult ENT clinics: voice disorders (<https://www.health.nsw.gov.au/outpatients/referrals/Pages/voice-disorders-adult.aspx>), hoarse voice (<https://health.vic.gov.au/statewide-referral-criteria/hoarse-voice-dysphonia>) and dysphagia (<https://health.vic.gov.au/statewide-referral-criteria/dysphagia-ent>)
+- Clinical practice guideline: hoarseness (dysphonia) (update). Otolaryngol Head Neck Surg. 2018. <https://doi.org/10.1177/0194599817751030>
+- Kim DH, Kang BH, Um SJ, Kim I. Diagnostic value of bronchoscopy in detecting laryngopharyngeal disorders: clinical utility and limitations. Medicina. 2025;61(9):1617. <https://doi.org/10.3390/medicina61091617>
+- Wong EYH, Berkowitz RG. Acute epiglottitis in adults (17 seen at one Australian hospital). ANZ J Surg. 2001;71:740-743.
+- Dankbaar JW, Pameijer FA. Vocal cord paralysis: anatomy, imaging and pathology. Insights Imaging. 2014. <https://doi.org/10.1007/s13244-014-0364-y>
+- Chen M, Li C, Yang Y, Cheng L, Wu H. A morphological classification for vocal fold leukoplakia. <https://doi.org/10.1016/j.bjorl.2018.04.014>
+- Yao A, Bates TJ, Pearson J, et al. Laryngeal candidiasis: our experience from sixty biopsy specimens. Clin Otolaryngol. 2018;43:729-732. <https://doi.org/10.1111/coa.13034>
+- Leong P, Gibson PG, Vertigan AE, Hew M, McDonald VM, Bardin PG. Vocal cord dysfunction/inducible laryngeal obstruction: 2022 roundtable report. Respirology. 2023;28:615-626. <https://doi.org/10.1111/resp.14518>
+- Leong P, Lee J, Avram A, Vertigan AE, Bardin PG. Inducible laryngeal obstruction. Respiratory Medicine Today. 2026;11(1):13-19.
+- Nunn AC, Nouraei SAR, George PJ, Sandhu GS, Nouraei SAR. Not always asthma: clinical and legal consequences of delayed diagnosis of laryngotracheal stenosis. Case Rep Otolaryngol. 2014:325048. <https://doi.org/10.1155/2014/325048>
+- Simon SR, Florie M, Pilz W, et al. Association between pharyngeal pooling and aspiration using fiberoptic endoscopic evaluation of swallowing in head and neck cancer patients with dysphagia. Dysphagia. 2020;35:42-51. <https://doi.org/10.1007/s00455-019-09992-x>
+- National Cancer Institute. Hypopharyngeal cancer treatment (PDQ), health professional version. <https://www.cancer.gov/types/head-and-neck/hp/adult/hypopharyngeal-treatment-pdq>
+
+## Published sources for lignocaine and cough
+
+- Du Rand IA, Blaikley J, Booton R, et al. British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults. Thorax. 2013;68 Suppl 1:i1-i44, and its appendix 8 (doses, onset, symptoms of toxicity). <https://thorax.bmj.com/content/68/Suppl_1/i1.long>
+- Ahmad I, El-Boghdadly K, Bhagrath R, et al. Difficult Airway Society guidelines for awake tracheal intubation (ATI) in adults. Anaesthesia. 2020;75:509-528 (9 mg/kg of lean body weight). <https://pubmed.ncbi.nlm.nih.gov/31729018/>
+
 ## Published sources for the upper airway model
 
 The mouth start's upper airway (`data/anatomy/upper-airway.v0.1.json`) is built from analytic shapes sized from
@@ -75,5 +98,5 @@ these published measurements, cited in the file by each value. No mesh, scan or 
   ultrathin scopes), Sakaguchi T, Slebos DJ. Int J Chron Obstruct Pulmon Dis 2025 (angulation and reach), and
   PMID 32243275 (lateral force in rigid bronchoscopy).
 
-Full references for these are given where each is used in README.md. Segment names follow Jackson and Huber (1943) and Boyden (1955). Every physical value not tied to a source above
+Full references for these are given where each is used in `docs/`. Segment names follow Jackson and Huber (1943) and Boyden (1955). Every physical value not tied to a source above
 is an estimate and is marked so in the data files.

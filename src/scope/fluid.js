@@ -104,6 +104,7 @@ const LAST_SHARE = 0.45;    // and then at this share of the rate, during each s
 const LENDS_S = 15;       // s after which what came up out of the small airways counts as new when it runs down again
 const TOPS = 1.3;         // fluid pushed into a slice that is this many times full goes on to the nearest that has room
 const LIFT = 1.8;         // mm: suction lifts the surface this far to the channel, about the channel's own width
+const BLOWS = 45;         // slices a second that a hard cough moves fluid up the trachea (some 180 mm/s; mucus is seen to move a few cm with each)
 const CALMS_S = 2.2;      // s, in which most of the stir in it dies down
 const DRY = 0.5;          // mm3 (half a microlitre) left in a slice counts as dry
 const STORE_MM = 8;       // the store's floor lies this far on from the end of the last airway drawn
@@ -238,6 +239,7 @@ export class AirwayFluid {
     this._seen = new Int32Array(n); this._mark = 0;
     this.tune(tuning);
     this.gone = 0;     // mm3 that will not come back
+    this.coughed = 0;  // mm3 of that coughed out at the top
     this.wet = false;
     this.shut = false; // nothing runs on into the small airways (while old secretions settle)
     this.block = -1; this.blockBy = 1; // the slice the tip is in, and how much of it the scope leaves open
@@ -373,12 +375,13 @@ export class AirwayFluid {
   /** How easily thick mucus is drawn and washed away, against that of the usual thickness. */
   _soft() { return Math.min(4, Math.sqrt(FLUID.yieldPa.value / Math.max(0.5, this.set.yieldPa))); }
 
-  add(i, ml, kind = 0) {
+  /** Put ml of one kind into slice i; stirs: how much it stirs what is there (0..1). */
+  add(i, ml, kind = 0, stirs = 1) {
     if (i < 0 || ml <= 0) return;
     this.v[i] += ml * 1000; this.mix[i * NK + kind] += ml * 1000;
     this.lv[i] = this._level(i, this.v[i] + this.gel[i]);
     this.wet = true; this.version++;
-    this.stir[i] = 1;
+    this.stir[i] = Math.max(this.stir[i], stirs);
     if (kind === 2) this.bloody = true;
   }
   /** Blood that oozes into slice i, without stirring what is there. */
@@ -470,7 +473,7 @@ export class AirwayFluid {
    * past the scope only where the scope leaves room; and with the scope wedged and all beyond it full, into the small airways.
    */
   _spill() {
-    const { cells, links, stores } = this.grid, { v, gel } = this;
+    const { cells, links } = this.grid, { v, gel } = this;
     for (let i = 0; i < v.length; i++) {
       let left = Math.min(v[i] - DRY, v[i] + gel[i] - TOPS * cells[i].full);
       if (!(left > 0)) continue;
@@ -607,6 +610,30 @@ export class AirwayFluid {
     this.lv[from] = this._level(from, a + this.gel[from]); this.lv[to] = this._level(to, b + this.gel[to]);
   }
 
+  /**
+   * A cough: the air rushing out carries fluid back up the airways, k 0..1 of the way a hard one does; what reaches the
+   * top of the trachea is coughed out. Fastest in the wide airways, and past the scope only where it leaves room.
+   */
+  blow(k, dt) {
+    if (!this.wet) return;
+    const { cells, links } = this.grid, v = this.v, f = Math.min(0.5, BLOWS * k * dt), stop = this._behind();
+    const share = (i) => f * Math.min(1, (cells[i].r / 6) ** 2);
+    if (v[0] > DRY) this.coughed += this._loses(0, v[0] * share(0));
+    for (let l = 0; l < links.length; l++) { // from the top down, so that nothing goes further than one slice at a time
+      const { a, b } = links[l];
+      if (v[b] < DRY) continue;
+      this._pass(b, a, v[b] * share(b) * (l === stop ? this.blockBy : 1));
+      this.stir[a] = Math.max(this.stir[a], k); this.stir[b] = Math.max(this.stir[b], k);
+    }
+    this.version++;
+  }
+  _loses(i, q) {
+    const f = 1 - q / this.v[i];
+    for (let k = 0; k < NK; k++) this.mix[i * NK + k] *= f;
+    this.v[i] *= f; this.lv[i] = this._level(i, this.v[i] + this.gel[i]); this.gone += q;
+    return q;
+  }
+
   /** The link from the tip's slice back toward the trachea. */
   _behind() {
     const c = this.grid.cells[this.block];
@@ -699,7 +726,7 @@ export class AirwayFluid {
    * one and now from another, and through them to the tip. It is there to be seen on the way.
    */
   _raise(i, under, most, pull, dt) {
-    const { cells, stores, back } = this.grid, { v, gel, up } = this, ease = Math.min(1, dt / 0.08);
+    const { cells, back } = this.grid, { v, gel, up } = this, ease = Math.min(1, dt / 0.08);
     this._pull = Math.max(this._pull, smoothstep(0, 0.1, pull));
     this._pulled.fill(0); for (const j of under) this._pulled[j] = 1;
     this.comes = this.plenty < 1 && this.rest > 0.08 ? 600 : 0; // (the wall stays back until the last of it is up)

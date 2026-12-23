@@ -7,6 +7,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE, NOISE } from './airway-material.js';
 import { CLOUD } from './cloud.js';
+import { upload } from './buffers.js';
 import { NONE } from '../scope/fluid.js';
 import { clamp, smoothstep } from '../math.js';
 
@@ -160,9 +161,7 @@ export class Mucus {
     }
     const g = this.geometry;
     this.mesh.visible = this.ni > 0;
-    for (const k of ['position', 'normal', 'aLies']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.nv * a.itemSize); a.needsUpdate = true; }
-    g.index.clearUpdateRanges(); g.index.addUpdateRange(0, this.ni); g.index.needsUpdate = true;
-    g.setDrawRange(0, this.ni);
+    upload(g, this.nv, this.ni);
   }
 
   _branch(F, gel, b, J) {

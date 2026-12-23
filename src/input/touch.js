@@ -2,7 +2,7 @@
 // advancing never rotates the scope by accident. Lever slider on the left edge (stays where it is left),
 // advance slider on the right edge (springs to centre, sets speed), rotation dial at the bottom right (only
 // the angle around its centre counts), two-finger twist on the view, buttons to hold for suction and the saline
-// flush, and buttons for recentre, fine, labels, overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
+// flush, and buttons for a dose of lignocaine, recentre, fine, labels, overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
 // up meaning tip down).
 
 import { BTN } from './control-frame.js';
@@ -28,7 +28,7 @@ export class TouchControls {
       <div class="tc-advance" aria-label="Advance and withdraw"><div class="tc-track"></div><div class="tc-thumb"></div><span>Advance</span></div>
       <div class="tc-dial" aria-label="Rotate scope"><div class="tc-dial-mark"></div><span>Rotate</span></div>
       <div class="tc-buttons tc-hold">
-        <button data-hold="suction">Suction</button><button data-hold="flush">Flush</button>
+        <button data-hold="suction">Suction</button><button data-hold="flush">Flush</button><button data-b="spray">Lignocaine</button>
       </div>
       <div class="tc-buttons">
         <button data-b="recentre">Recentre</button><button data-b="fine">Fine</button>
@@ -121,7 +121,7 @@ export class TouchControls {
 
   show(on) { if (this.el) this.el.style.display = on ? '' : 'none'; }
 
-  contribute(acc, dt) {
+  contribute(acc) {
     this.currentLever = acc.lever;
     if (this.fine) acc.held |= BTN.fine;
     if (this.flush) acc.held |= BTN.flush;

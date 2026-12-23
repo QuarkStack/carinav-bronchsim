@@ -1,7 +1,7 @@
 // Heads-up display. The panel (HTML) keeps in view what is needed at every moment: the timer, where the tip is, and
 // the handle (lever gauge with the controller's hold-mode lock, roll against the soft and hard limits, insertion).
 // Everything else folds away below it: the 18-slot tracker, the training aids, the procedure data (contacts, red-out,
-// forces, saline) and the controls. A closed fold still shows its main figure. Folds the trainee has not set
+// forces, saline, lignocaine, coughs) and the controls. A closed fold still shows its main figure. Folds the trainee has not set
 // themselves open as far as the window has room (fit). The learning points stand beside the picture (ui/layout.js).
 // The overlay (2D canvas over the view) draws the
 // training aids: orifice labels and the clock ring that shows where anterior is. The aid buttons switch each
@@ -11,6 +11,7 @@
 import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
 import { UPPER_REGIONS } from '../anatomy/upper.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
+import { DOSE_MG } from '../scope/lens-care.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -38,7 +39,7 @@ export const AID_TITLES = {
   overview: 'Outside view of the tree with the scope in it',
   tracker: 'Segment tracker: which segments you have seen and entered, with the counts',
   where: 'Tip position: the airway the tip is in, and its segment on the tracker',
-  learn: 'Learning points: how to recognise the airway the tip is in, and tips for moving on from it',
+  learn: 'Learning points: how to recognise the airway the tip is in, and tips for moving on from it; down to the cords, what to look for and when to refer to ENT',
 };
 
 /** Where the tip is, in words, for the airways whose label is short. */
@@ -164,7 +165,7 @@ export class Hud {
     // run
     const run = el('section', 'hud-run');
     this.timer = el('div', 'hud-timer', '0:00.0');
-    this.status = el('div', 'hud-status', 'Loading');
+    this.status = el('div', 'hud-status', 'Not started');
     this.modeEl = el('div', 'hud-mode', 'Training: aids hidden. Esc, then Finish when you are done');
     this.modeEl.hidden = true;
     this.whereEl = el('div', 'hud-where', '');
@@ -236,7 +237,10 @@ export class Hud {
     const m4 = el('span', null, 'Lens '); m4.append(this.lensEl);
     const m5 = el('span', null, 'Fluid '); m5.append(this.salineEl);
     const m6 = el('span', null, 'Suction '); m6.append(this.suctionEl);
-    met.append(m1, m2, m3, m4, m5, m6);
+    this.doseEl = el('b', null, 'none'); this.coughEl = el('b', null, '0');
+    const m7 = el('span', null, 'Lignocaine '); m7.append(this.doseEl);
+    const m8 = el('span', null, 'Coughs '); m8.append(this.coughEl);
+    met.append(m1, m2, m3, m4, m5, m6, m7, m8);
     // handle gauges
     const g = el('section', 'hud-gauges');
     // lever: vertical track, fill from the centre, commanded position marker, hold lock
@@ -377,6 +381,8 @@ export class Hud {
     const { salineMl: gave = 0, suckedMl: back = 0 } = ro;
     this.salineEl.textContent = gave || back ? `${gave.toFixed(1)} mL instilled, ${back.toFixed(1)} mL returned` : '0.0 mL';
     this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
+    this.doseEl.textContent = ro.doses ? `${ro.doses * DOSE_MG} mg (${ro.doses} ${ro.doses === 1 ? 'dose' : 'doses'})` : 'none';
+    this.coughEl.textContent = String(ro.coughs);
     // lever: fill from the middle, + up; the scale is the larger of the two angulations
     const full = Math.max(ro.upMax, ro.downMax);
     const frac = ro.leverAngle / full;

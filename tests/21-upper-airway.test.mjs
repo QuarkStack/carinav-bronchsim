@@ -12,7 +12,8 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
  * A plain driver for the checks: aim at the front of the glottis until the tip is through it, then follow the
- * route down the trachea, steering with the lever only (no roll); advance slowly while the aim is off.
+ * route down the trachea, steering with the lever only (no roll); advance slowly while the aim is off. Just above the
+ * cords it waits for them to open with a breath in, as one does with a scope almost as wide as the gap.
  */
 function driver(d, up, airway) {
   const route = [...up.route], tr = airway.byId[airway.root];
@@ -42,7 +43,8 @@ function driver(d, up, airway) {
     const u = tgt.map((x, i) => x - tip[i]), l = Math.hypot(...u);
     const eUp = Math.atan2(dot3(u, fr.d2) / l, dot3(u, fr.d3) / l);
     lever += 0.06 * (Math.max(-1, Math.min(1, 2 * eUp)) - lever);
-    return { advance: Math.abs(eUp) > 0.4 ? 0.15 : 0.5, roll: 0, lever, suction: 0, buttons: 0 };
+    const [a, p] = up.local(tip), waits = !through && a < 9 && a > 3 && p < 10 && !(d.patient.open > 0.35 && d.patient.breath.t < 0.9);
+    return { advance: waits ? 0 : through && a > -8 ? 1 : Math.abs(eUp) > 0.4 ? 0.15 : 0.5, roll: 0, lever, suction: 0, buttons: 0 };
   };
 }
 
@@ -151,11 +153,10 @@ test('mouth start: a replay re-runs to the same state, and the naming checklist 
 test('upper airway mesh: closed enough to draw, with its own tissue codes', () => {
   const { airway, upper } = anatomy([], { upper: true });
   const m = buildAirwayMesh(new AirwaySDF(airway, { upper }), { cell: 0.5 });
-  const count = [0, 0, 0, 0];
+  const count = [0, 0, 0, 0, 0, 0];
   for (const t of m.aTis) count[Math.round(t)]++;
   assert.ok(count[0] > 100000, 'bronchial tree');
   assert.ok(count[1] > 20000, 'mouth, pharynx and larynx');
-  assert.ok(m.aTis.filter((t) => t > 1.5 && t < 2.5).length > 200, 'vocal folds');
   assert.ok(count[3] > 200, 'epiglottis');
   assert.equal(m.aTis.length, m.position.length / 3);
 });

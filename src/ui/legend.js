@@ -19,7 +19,7 @@ const PAD_CAPS = {
 
 /** What each action is called here (short; Controls has the full names). */
 const WORDS = {
-  fine: 'Fine', suction: 'Suction', flush: 'Saline flush', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
+  fine: 'Fine', suction: 'Suction', flush: 'Saline flush', spray: 'Lignocaine', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
   labels: 'Labels', clock: 'Clock', overview: 'Outside view', tracker: 'Segments', where: 'Tip position',
   leverHold: 'Lever hold', advance: 'Advance', withdraw: 'Withdraw', rollLeft: 'Rotate left', rollRight: 'Rotate right',
   tipUp: 'Tip up', tipDown: 'Tip down',
@@ -57,7 +57,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
     put([k('advance'), k('withdraw')], 'Advance', { or: 'wheel' });
     put([k('rollLeft'), k('rollRight')], 'Rotate', { or: 'drag' });
     put(flip ? [k('tipDown'), k('tipUp')] : [k('tipUp'), k('tipDown')], 'Tip up, down', { or: 'right drag' });
-    for (const a of ['suction', 'flush', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
+    for (const a of ['suction', 'flush', 'spray', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
     if (!naming) put([k('labels')], WORDS.labels);
     put([{ text: 'C' }], WORDS.clock);
     put([k('overview')], WORDS.overview);
@@ -76,7 +76,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
   put([stick(lever, 'StickV'), ...both('tipUp', 'tipDown')], settings.invertLever.stick ? 'Lever (up = tip up)' : 'Lever (down = tip up)');
   if (gyro) put(caps('clutch'), settings.clutchMode === 'steer' ? 'Rotate while held' : 'Freeze rotation', { held: settings.clutchMode !== 'steer' });
   const aids = naming ? ['clock', 'overview'] : ['labels', 'clock', 'overview', 'tracker', 'where'];
-  for (const a of ['suction', 'flush', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
+  for (const a of ['suction', 'flush', 'spray', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
   return out;
 }
 

@@ -1,7 +1,6 @@
 // Wall contact of the rod: clearance sampling, contact forces and readout, friction anchors and the hard limit,
 // split out of rod.js. Methods of ScopeRod, mixed into its prototype there.
 
-import { cross } from '../math.js';
 import { dsin, dcos, hyp3 } from '../dmath.js';
 import { N_PER_NEWTON } from './rod-units.js';
 
@@ -12,6 +11,7 @@ import { N_PER_NEWTON } from './rod-units.js';
 const RIM_N = 8;
 const RIM_C = new Float64Array(RIM_N), RIM_S = new Float64Array(RIM_N);
 for (let k = 0; k < RIM_N; k++) { const a = (2 * Math.PI * k) / RIM_N; RIM_C[k] = dcos(a); RIM_S[k] = dsin(a); }
+const CLEAR_MM = 0.4, CLEAR_RATE = 6, CLEAR_STEP = 1.5; // mm, see _wellClear
 const RIM_FRAC = 0.95; // the rim samples sit just inside the edge, which is rounded on a real scope
 
 export const contactMethods = {
@@ -82,13 +82,14 @@ export const contactMethods = {
    * Coulomb on the total normal force (both walls), so a wedged scope stays where it is left. Returns nothing;
    * fills this.contact, this._touch and the tip read-outs, and the axial resistance felt at the hand.
    */
-  _contacts(deferFriction) {
+  _contacts() {
     const x = this.x, n = this.n, dt2 = this.dt * this.dt, sdf = this.sdf;
     const g = this._g, touch = this._touch;
     touch.fill(0);
     this._distalF = 0; // largest wall force on the rigid tip and bending section this substep (N)
     const Sc = this._Sc, hasS = this._hasS, cf = this._cf, cn = this._cn;
-    if (deferFriction) { hasS.fill(0); cf.fill(0); }
+    hasS.fill(0); cf.fill(0);
+    this._xSeen.set(x); this._qSeen.set(this.q); // where each node was when its clearance was measured, for _hardLimit
     const addS = (i, kk, nx, ny, nz) => {
       const o9 = i * 9;
       if (!hasS[i]) { for (let t = 0; t < 9; t++) Sc[o9 + t] = 0; hasS[i] = 1; }
@@ -103,23 +104,10 @@ export const contactMethods = {
       if (!this.dynamic[i]) continue;
       const o = i * 3;
       const r = this.radius[i];
-      const cNear = this._nearClearance(i, g), cFar = this._farClearance(this._lastPhi, r);
+      const cNear = (this._seen[i] = this._nearClearance(i, g)), cFar = this._farClearance(this._lastPhi, r);
+      const bi = sdf.lastBest, t = bi >= 0 && sdf.flat[bi] ? sdf._t[bi] : -1;
+      this._seenEnd[i] = t < 0 ? Infinity : Math.min(t, 1 - t) * Math.sqrt(sdf.baLen2[bi]); // see _wellClear
       const cap = cs - this._hardAt(sdf.lastBest);
-      if (!deferFriction) {
-        // Gauss-Seidel path (kept for comparison): linear wall to the hard limit, friction after
-        const dn = cNear < cs ? Math.min(cs - cNear, cap) : 0, df = cFar < cs ? Math.min(cs - cFar, cap) : 0;
-        if (dn === 0 && df === 0) continue;
-        const k = this.kNode[i], wi = this.w[i];
-        const nx = -g[0], ny = -g[1], nz = -g[2];
-        const kAct = k * ((dn > 0 ? 1 : 0) + (df > 0 ? 1 : 0));
-        const push = (wi * ((k * (dn - df)) / kAct)) / (wi + 1 / (kAct * dt2));
-        x[o] += nx * push; x[o + 1] += ny * push; x[o + 2] += nz * push;
-        const fN = (k * dn) / N_PER_NEWTON, fTot = (k * (dn + df)) / N_PER_NEWTON;
-        const fric = this._friction(o, nx, ny, nz, fTot, wi, dt2);
-        this._contactReadout(i, nx, ny, nz, fN, fTot, (k * df) / N_PER_NEWTON, fric);
-        resist += this._lastResist;
-        continue;
-      }
       const dn = cNear < cs ? cs - cNear : 0, df = cFar < cs ? cs - cFar : 0;
       if (dn === 0 && df === 0) { this._hasAnc[i] = 0; continue; }
       const k = this.kNode[i], wi = this.w[i];
@@ -166,7 +154,7 @@ export const contactMethods = {
         const kv = Math.min(c / this.dt, wCap);
         addS(i, kv, 1, 0, 0); addS(i, kv, 0, 1, 0); addS(i, kv, 0, 0, 1); addS(i, -kv, nx, ny, nz);
       }
-      this._contactReadout(i, nx, ny, nz, fN, fTot, Ff / N_PER_NEWTON, 0);
+      this._contactReadout(i, nx, ny, nz, fN, fTot, Ff / N_PER_NEWTON);
       resist += this._lastResist;
       if (dn > cap * 0.999 && this.s[i] <= 10) this.tipHardThisTick++;
     }
@@ -179,23 +167,22 @@ export const contactMethods = {
       const r = this.radius[j + 1];
       const cNear = -phi - r, cFar = this._farClearance(phi, r);
       const cap = cs - this._hardAt(sdf.lastBest);
-      // the Gauss-Seidel path caps the depth at the hard limit; the direct path firms the wall up instead
-      const dn = cNear < cs ? (deferFriction ? cs - cNear : Math.min(cs - cNear, cap)) : 0;
-      const df = cFar < cs ? (deferFriction ? cs - cFar : Math.min(cs - cFar, cap)) : 0;
+      const dn = cNear < cs ? cs - cNear : 0, df = cFar < cs ? cs - cFar : 0;
       if (dn === 0 && df === 0) continue;
       const nx = -g[0], ny = -g[1], nz = -g[2];
       const w0 = this.w[j], w1 = this.w[j + 1];
       const W = 0.25 * (w0 + w1);
       if (W === 0) continue;
       const k = this.kMid[j];
-      const d1 = deferFriction ? this.stiffenAt * cap : Infinity, kH = k * this.hardMul;
+      const d1 = this.stiffenAt * cap, kH = k * this.hardMul;
       const Fn = dn <= d1 ? k * dn : k * d1 + kH * (dn - d1), Kn = dn === 0 ? 0 : dn <= d1 ? k : kH;
       const Ff = df <= d1 ? k * df : k * d1 + kH * (df - d1), Kf = df === 0 ? 0 : df <= d1 ? k : kH;
       const kAct = Kn + Kf;
       const dl = (Fn - Ff) / kAct / (W + 1 / (kAct * dt2));
       if (w0) { const a = 0.5 * w0 * dl; x[o0] += nx * a; x[o0 + 1] += ny * a; x[o0 + 2] += nz * a; }
       if (w1) { const a = 0.5 * w1 * dl; x[o1] += nx * a; x[o1 + 1] += ny * a; x[o1 + 2] += nz * a; }
-      if (deferFriction) { if (w0) addS(j, 0.5 * kAct, nx, ny, nz); if (w1) addS(j + 1, 0.5 * kAct, nx, ny, nz); }
+      if (w0) addS(j, 0.5 * kAct, nx, ny, nz);
+      if (w1) addS(j + 1, 0.5 * kAct, nx, ny, nz);
       const fN = Fn / N_PER_NEWTON, fTot = (Fn + Ff) / N_PER_NEWTON;
       const ex = x[o1] - x[o0], ey = x[o1 + 1] - x[o0 + 1], ez = x[o1 + 2] - x[o0 + 2];
       const el = hyp3(ex, ey, ez) || 1;
@@ -207,7 +194,7 @@ export const contactMethods = {
   },
 
   /** Read-outs for a touching node: force on the hand along the shaft, tip force, touch for twist friction. */
-  _contactReadout(i, nx, ny, nz, fN, fTot, fFar, fric) {
+  _contactReadout(i, nx, ny, nz, fN, fTot, fFar) {
     const x = this.x, n = this.n;
     // shaft direction at this node (toward the tip)
     const ia = i > 0 ? i - 1 : i, ib = i < n - 1 ? i + 1 : i;
@@ -215,7 +202,7 @@ export const contactMethods = {
     const sl = hyp3(sx, sy, sz) || 1;
     sx /= sl; sy /= sl; sz /= sl;
     const facing = -(nx * sx + ny * sy + nz * sz); // 1 = wall straight ahead, 0 = wall alongside
-    this._lastResist = (fN - fFar) * facing + fric;
+    this._lastResist = (fN - fFar) * facing;
     this.contact[i] = Math.max(this.contact[i], fN);
     this._touch[i] = fTot;
     if (this.s[i] <= this.rigidTip + this.bendLen && fN > this._distalF) this._distalF = fN;
@@ -274,41 +261,6 @@ export const contactMethods = {
     }
   },
 
-  /** Coulomb friction for the nodes the contact pass found touching, on the whole substep's motion. */
-  _frictionPass() {
-    const cf = this._cf, cn = this._cn, dt2 = this.dt * this.dt;
-    let fr = 0;
-    for (let i = 0; i < this.n; i++) {
-      if (!(cf[i] > 0) || !this.w[i]) continue;
-      const o = i * 3;
-      fr += this._friction(o, cn[o], cn[o + 1], cn[o + 2], cf[i], this.w[i], dt2);
-    }
-    this._axialSub += fr;
-  },
-
-  /**
-   * Coulomb friction on node o's motion this substep, from the total normal force fTot (N): static up to
-   * muS * fTot, sliding at muK * fTot. Applied as a position change limited by the impulse the force can give in one
-   * substep (w F dt^2). Returns the friction force used (N).
-   */
-  _friction(o, nx, ny, nz, fTot, wi, dt2) {
-    const x = this.x, xp = this.xPrev;
-    const dx = x[o] - xp[o], dy = x[o + 1] - xp[o + 1], dz = x[o + 2] - xp[o + 2];
-    const dn = dx * nx + dy * ny + dz * nz;
-    const tx = dx - dn * nx, ty = dy - dn * ny, tz = dz - dn * nz;
-    const tl = hyp3(tx, ty, tz);
-    if (tl < 1e-12) return 0;
-    const F = fTot * N_PER_NEWTON * dt2 * wi;
-    if (tl <= this.muS * F) { x[o] -= tx; x[o + 1] -= ty; x[o + 2] -= tz; return this.muS * fTot; }
-    // kinetic friction, then viscous drag of the mucus film (implicit, so it cannot overshoot): it takes the snap
-    // out of a tip that breaks free in a tight bronchus without adding much drag at normal speeds
-    const rem = tl - this.muK * F;
-    const visc = this.wallVisc > 0 ? 1 / (1 + this.wallVisc * wi * this.dt) : 1;
-    const f = 1 - (rem * visc) / tl;
-    x[o] -= tx * f; x[o + 1] -= ty * f; x[o + 2] -= tz * f;
-    return this.muK * fTot + (this.wallVisc * rem * visc) / this.dt / N_PER_NEWTON;
-  },
-
   /**
    * Hard limit: no node may sit deeper than cHard in the wall. First a projection along the true field gradient;
    * where that cannot work (a tube narrower than the scope, where the gradient flips across the axis) the node goes
@@ -316,14 +268,13 @@ export const contactMethods = {
    */
   _hardLimit() {
     const x = this.x, tol = 1e-4;
-    let blocked = 0, hit = 0;
+    let blocked = 0;
     // the rigid tip cannot bend, so it is moved as one piece first: the largest correction any of its nodes needs
     // is applied to all of them, and only what is left over is then fixed node by node. Shoving one of its nodes
     // on its own used to crook the tip by 15 degrees or more.
-    let rgx = 0, rgy = 0, rgz = 0, rgMax = -1, rigid = 0;
+    let rgx = 0, rgy = 0, rgz = 0, rgMax = -1;
     for (let i = 0; i < this.n; i++) {
-      if (!this.dynamic[i] || this.s[i] > this.rigidTip) continue;
-      rigid++;
+      if (!this.dynamic[i] || this.s[i] > this.rigidTip || this._wellClear(i)) continue;
       const o = i * 3;
       const r = this._needed(i, x[o], x[o + 1], x[o + 2], tol);
       if (!r) continue;
@@ -338,11 +289,11 @@ export const contactMethods = {
       }
     }
     for (let i = 0; i < this.n; i++) {
-      if (!this.dynamic[i]) continue;
+      if (!this.dynamic[i] || this._wellClear(i)) continue;
       const o = i * 3;
       const r = this._needed(i, x[o], x[o + 1], x[o + 2], tol);
       if (!r) continue;
-      hit++; this.hardThisTick++; this.stats.hardHits++;
+      this.hardThisTick++; this.stats.hardHits++;
       if (this.s[i] <= 10) this.tipHardThisTick++;
       if (r[3]) blocked++;
       x[o] += r[0]; x[o + 1] += r[1]; x[o + 2] += r[2];
@@ -350,6 +301,25 @@ export const contactMethods = {
     this.blockedNodes = blocked;
     // a node stopped dead is a hard stop for the hand: the scope slips rather than being forced on
     if (blocked) this._axialSub += 1.2 * this.slipForce / N_PER_NEWTON;
+  },
+
+  /**
+   * Whether node i is sure to be inside its hard limit without measuring again: the contact pass found it clear of the
+   * limit by more than it can have lost since. The field changes by little more than 1 mm per mm moved (more only in
+   * the middle of a wide flat airway, far from any wall), so CLEAR_RATE has room to spare; the one step in it is where
+   * the flat back wall of the trachea and main bronchi begins and ends (CLEAR_STEP). Saves over half of the field
+   * look-ups of a tick, and changes no result (checked against measuring every node, 23/12/2026).
+   */
+  _wellClear(i) {
+    const o = i * 3, x = this.x, a = this._xSeen;
+    const dx = x[o] - a[o], dy = x[o + 1] - a[o + 1], dz = x[o + 2] - a[o + 2];
+    let moved = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (this.s[i] < this.radius[i]) { // sampled as a ring, which turning moves too
+      const k = (i - 1) * 4, q = this.q, b = this._qSeen;
+      const e0 = q[k] - b[k], e1 = q[k + 1] - b[k + 1], e2 = q[k + 2] - b[k + 2], e3 = q[k + 3] - b[k + 3];
+      moved += 2.2 * this.radius[i] * Math.sqrt(e0 * e0 + e1 * e1 + e2 * e2 + e3 * e3);
+    }
+    return this._seen[i] - Math.max(this.cHardLarge, this.cHardSmall) > CLEAR_MM + CLEAR_RATE * moved + (this._seenEnd[i] > 2 * moved ? 0 : CLEAR_STEP);
   },
 
   /**

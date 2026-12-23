@@ -1,11 +1,24 @@
 {
   "schema": "carinav.learning-points",
-  "version": "0.1.0",
-  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md).",
+  "version": "0.2.0",
+  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any). For teaching; not a protocol.",
   "refs": {
     "nomenclature": "Jackson and Huber, Dis Chest 1943; Boyden, Segmental Anatomy of the Lungs, 1955; subsegment letters as in Yamashita 1978",
     "litfl": "Life in the Fast Lane, Bronchoscopic anatomy (educational review)",
-    "table": "Carinav anatomy table v0.3 (sizes and variant rates, with their sources)"
+    "table": "Carinav anatomy table v0.3 (sizes and variant rates, with their sources)",
+    "ocp": "Optimal care pathway for people with head and neck cancers, 2nd edition, 2021 (Cancer Council, Cancer Australia): quick reference guide",
+    "states": "State referral criteria for adult ENT clinics: voice disorders, hoarse voice, dysphagia (read 23/12/2026; links in NOTICE.md)",
+    "dysphonia": "Clinical practice guideline: hoarseness (dysphonia), update. Otolaryngol Head Neck Surg 2018, doi 10.1177/0194599817751030",
+    "seen": "Kim DH, Kang BH, Um SJ, Kim I. Medicina 2025;61(9):1617, doi 10.3390/medicina61091617",
+    "epiglottitis": "Wong EYH, Berkowitz RG. Acute epiglottitis in adults (17 seen at one Australian hospital). ANZ J Surg 2001;71:740-743",
+    "palsy": "Dankbaar JW, Pameijer FA. Vocal cord paralysis: anatomy, imaging and pathology. Insights Imaging 2014, doi 10.1007/s13244-014-0364-y",
+    "leukoplakia": "Chen M, Li C, Yang Y, Cheng L, Wu H. A morphological classification for vocal fold leukoplakia, doi 10.1016/j.bjorl.2018.04.014",
+    "candida": "Yao A, Bates TJ, Pearson J, et al. Laryngeal candidiasis. Clin Otolaryngol 2018;43:729-732, doi 10.1111/coa.13034",
+    "ilo": "Leong P, Gibson PG, Vertigan AE, Hew M, McDonald VM, Bardin PG. Vocal cord dysfunction/inducible laryngeal obstruction: 2022 roundtable report. Respirology 2023;28:615-626, doi 10.1111/resp.14518; and Leong P, Lee J, Avram A, Vertigan AE, Bardin PG. Respiratory Medicine Today 2026;11(1):13-19",
+    "stenosis": "Nunn AC, Nouraei SAR, George PJ, Sandhu GS, Nouraei SAR. Not always asthma. Case Rep Otolaryngol 2014:325048, doi 10.1155/2014/325048",
+    "pooling": "Simon SR, Florie M, Pilz W, et al. Pharyngeal pooling and aspiration. Dysphagia 2020;35:42-51, doi 10.1007/s00455-019-09992-x",
+    "hypopharynx": "National Cancer Institute PDQ: hypopharyngeal cancer treatment, health professional version",
+    "general": "Standard teaching, no single source"
   },
   "subsegment": {
     "title": "Subsegments and their letters",
@@ -15,6 +28,51 @@
       "A joined label such as RB6a+b means the two subsegments leave as one stem here, as they often do."
     ],
     "refs": ["nomenclature"]
+  },
+  "upper": {
+    "outside": { "title": "Before the scope goes in", "points": [
+      "Ask about a hoarse voice, pain or trouble with swallowing, a sore throat with earache, a neck lump, coughing up blood, smoking and alcohol. Any of these symptoms for more than 3 weeks needs looking into; suspected cancer should be seen within 2 weeks of referral.",
+      "Hoarse for 4 weeks: someone must look at the larynx before any scan, reflux tablets or steroids. Hoarse with stridor, trouble breathing or a neck injury: emergency department.",
+      "Stridor, drooling, or sitting forward to breathe is an airway problem first: do not start without anaesthetics and ENT."
+    ], "refs": ["ocp", "dysphonia", "states", "epiglottitis", "general"] },
+    "oral": { "points": [
+      "Keep to the midline over the tongue. The bite block protects the scope, so check that it stays between the teeth.",
+      "Look at the mouth first. An ulcer, a lump, a white or red patch, or a tooth that has come loose without reason, there for more than 3 weeks: refer to ENT or oral and maxillofacial surgery."
+    ], "refs": ["ocp", "general"] },
+    "oropharynx": { "points": [
+      "The base of the tongue is anterior, the back wall of the pharynx posterior. Follow the base of the tongue down, in the midline, to the tip of the epiglottis.",
+      "Look every time, on the way in. Of 2,229 bronchoscopies in one hospital, 3% showed something abnormal above the trachea, most often on the cords.",
+      "Compare the two sides. One large, ulcerated or firm tonsil, or a lump in the base of the tongue, is cancer until shown otherwise, also in people who never smoked: refer to ENT. A lump in the neck may be the only symptom."
+    ], "refs": ["seen", "ocp", "general"] },
+    "hypopharynx": { "points": [
+      "Pass behind the epiglottis in the midline and the larynx comes into view: the cords run from the front, where they meet, to the arytenoids at the back. A piriform fossa opens on each side, and the oesophagus lies behind.",
+      "A red, swollen epiglottis with a severe sore throat and painful swallowing: stop, do not pass it, sit the patient up, and call anaesthetics and ENT at once. In one Australian series one adult in three had no trouble breathing, which is why it is missed.",
+      "Swelling of the tongue, epiglottis or arytenoids without infection suggests angioedema: ask about ACE inhibitors."
+    ], "refs": ["epiglottitis", "general"] },
+    "vallecula": { "points": [
+      "A blind pocket between the base of the tongue and the epiglottis. If you see a smooth pocket and no cords, draw back and pass behind the epiglottis.",
+      "A smooth cyst here is usually harmless. Refer to ENT if it is large, if it affects the voice, swallowing or breathing, or if what you see is solid or ulcerated."
+    ], "refs": ["general"] },
+    "piriform": { "points": [
+      "A blind pocket beside the larynx: you are off the midline. Its wall is thin, so do not push. Draw back until you see the cords.",
+      "Saliva pooled here goes with unsafe swallowing. Ask about coughing at meals and chest infections, and involve speech pathology.",
+      "Cancers here are often silent early, and a neck lump may come first. Look into both sides on every procedure. Pooling on one side only, an ulcer, a lump, or trouble swallowing with earache: refer to ENT."
+    ], "refs": ["pooling", "hypopharynx", "general"] },
+    "oesophagus": { "points": [
+      "It lies behind the arytenoids, has no rings, and its walls close in on the scope. Draw back until you see the cords, then aim anteriorly.",
+      "Food or saliva standing here, or trouble swallowing that is getting worse: refer for endoscopy, or to ENT. Not able to swallow at all, or with stridor: emergency department."
+    ], "refs": ["states", "general"] },
+    "larynx": { "points": [
+      "Before numbing the cords, watch a few breaths and a long 'ee'. Do both open, then meet? Is each edge pale and straight?",
+      "One cord does not move: refer to ENT, and scan the whole nerve, skull base to aortic arch. The left one loops under the arch: think of the hilum and mediastinum. Causes: surgery 40%, cancer 14%, none found 20%.",
+      "A white or red patch, ulcer or lump cannot be told from cancer by eye: ENT within 2 weeks. White plaques with inhaled steroids may be candida: treat, then look again.",
+      "Cords that close by over half on breathing in: inducible laryngeal obstruction. Often taken for asthma, normal between attacks; speech pathology treats it."
+    ], "refs": ["ocp", "palsy", "leukoplakia", "candida", "ilo", "general"] },
+    "subglottis": { "points": [
+      "The cricoid is the only complete ring, and the narrowest fixed part of the airway. A touch just below the cords sets off a cough almost as readily as the cords do, so give lignocaine before you stay here.",
+      "Scar or red, swollen tissue narrowing this part is often treated as asthma, for years. Clues: no reply to inhalers, noise on breathing in, a flattened flow-volume loop, a past intubation, or granulomatosis with polyangiitis. Refer to an ENT or airway service.",
+      "Do not biopsy or push past a tight narrowing: bleeding or swelling can close it. Note how far below the cords it starts and how much lumen is left. Stridor at rest is an emergency."
+    ], "refs": ["stenosis", "general"] }
   },
   "airways": {
     "TR": { "points": [

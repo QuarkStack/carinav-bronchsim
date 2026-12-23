@@ -1,0 +1,48 @@
+# Known limits of this version
+
+- Each scope's stiffness (shaft, bending section, twist) and weight are scaled from the standard scope's by its
+  diameter (stiffness with the cube, as for a thin-walled tube whose layers are about as thick in every scope), so
+  the ultrathin is about a fifth as stiff and the therapeutic nearly twice. No published bronchoscope stiffness
+  was found, so these are estimates to judge by feel. The ultrathin now bows more in the trachea and the main
+  bronchi when its tip meets resistance (a tracheal tube is used in practice partly to reduce this, Oki and Saka
+  2020), and the autopilot, tuned on the standard scope, reaches fewer deep targets with it.
+- RB4, LB4 and LB5 (about 4.3 mm) are a little narrower than the standard 4.8 mm scope, so entering them is a light
+  wedge; the autopilot gets in at about 4.3 N at most at the tip. The 6.2 mm therapeutic scope cannot pass eight of
+  the 18 segments.
+- The autopilot still rolls the handle a long way (up to its limit of 229 degrees) rather than flexing down as a
+  bronchoscopist would. On the 0.2 airway that stopped it in the left basal trunk; on the 0.3 airway it enters all
+  18, and since the twist stiffness change in 0.5.3 it enters LB9 and LB10 with its default settings and both LB1+2
+  subsegments as well. A preference for flexing down was tried in 0.4 and left out: the largest rolls were no smaller
+  overall and LB1+2 took four times as long. On the way into the left upper lobe the shaft presses the left main
+  bronchus wall at up to about 11 N while the tip stays under 8 N.
+- The airway walls are firm and stay where they are. In a patient the bronchi give and the lobes move with the scope,
+  so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
+- Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
+  the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
+- Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
+  gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
+- Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices. The
+  threads, waves and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
+  from partly closing the airway at its tip. How fast it runs, how fast the small airways take it up and how fast suction
+  returns it are estimates. The speed was chosen by eye: plain water on a smooth slope would run faster.
+- Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
+  drawn out whole on the end of the scope. A cough moves fluid up the airway, but does not shift thick mucus that has stuck.
+- How readily the patient coughs, how long a cough lasts and how much a dose of lignocaine numbs are estimates, apart from the few
+  timings read from a reference clip. A cough does not move the scope. The patient does not gag, move or hold their breath, the
+  cords do not go into spasm, and lignocaine has no toxic effects here: the results only compare the dose with its limit.
+- The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
+  runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
+  over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.
+- The drawn back wall of the trachea and main bronchi is smoothed by up to about 1 mm near the ends of a branch; the
+  wall the scope feels is unchanged.
+- The graphics presets were set by the work they ask for and checked by eye, not timed on many computers: the speed test
+  in Graphics is the measure that counts. It times the view on screen, and a close look into a wet junction can take a
+  little longer than the open trachea.
+- The upper airway (mouth start) is a fixed, low-detail model: the tongue, jaw and epiglottis do not move, only the
+  cords do, and the walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
+  this table's trachea and subglottis), shorter than the 251 mm (women) and 271 mm (men) measured with a
+  bronchoscope by Pak 2010, because the table's trachea is on the short side.
+- Bluetooth DualSense is not supported yet; use a USB cable.
+- Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
+  waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
+  stiffness ratio is taken (conservatively) from a colonoscope measurement.

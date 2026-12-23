@@ -8,12 +8,13 @@
 // oropharynx and hypopharynx, ending blind as the closed oesophageal inlet), the laryngeal tube (vestibule,
 // glottis, subglottis, into the trachea), two piriform pockets and the valleculae. Tissue pieces (cut out): the
 // epiglottis, the aryepiglottic folds, the median glossoepiglottic fold, the wall between the larynx and the
-// post-cricoid hypopharynx, and the two vocal folds (a triangular glottic gap, widest at the back).
+// post-cricoid hypopharynx, and the vocal cords with the false cords above them (folds.js), which move.
 // phi(p) is negative inside, like the bronchial field, and leaves an approximate unit gradient (the leading
 // piece's) for the contact fast path. Deterministic: only + - * / and sqrt, and dmath for trig at build time.
 
 import { dsin, dcos } from '../dmath.js';
 import { dot, cross, norm, sub, smoothstep } from '../math.js';
+import { Fold } from './folds.js';
 
 const DEG = Math.PI / 180;
 
@@ -169,28 +170,28 @@ class SweptTube {
     }
     const i = this._eval(t), u = t - i;
     let tl = Math.sqrt(d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2]);
-    const T = [d1[0] / tl, d1[1] / tl, d1[2] / tl];
-    const La = this.lateral, lt = La[0] * T[0] + La[1] * T[1] + La[2] * T[2];
-    let X = [La[0] - T[0] * lt, La[1] - T[1] * lt, La[2] - T[2] * lt];
-    tl = Math.sqrt(X[0] * X[0] + X[1] * X[1] + X[2] * X[2]); X = [X[0] / tl, X[1] / tl, X[2] / tl];
-    const N = [T[1] * X[2] - T[2] * X[1], T[2] * X[0] - T[0] * X[2], T[0] * X[1] - T[1] * X[0]];
+    const Tx = d1[0] / tl, Ty = d1[1] / tl, Tz = d1[2] / tl;
+    const La = this.lateral, lt = La[0] * Tx + La[1] * Ty + La[2] * Tz;
+    let Xx = La[0] - Tx * lt, Xy = La[1] - Ty * lt, Xz = La[2] - Tz * lt;
+    tl = Math.sqrt(Xx * Xx + Xy * Xy + Xz * Xz); Xx /= tl; Xy /= tl; Xz /= tl;
+    const Nx = Ty * Xz - Tz * Xy, Ny = Tz * Xx - Tx * Xz, Nz = Tx * Xy - Ty * Xx;
     const rx = q[0] - c[0], ry = q[1] - c[1], rz = q[2] - c[2];
     let ax, ay;
     const arc = this._arc(t);
     if (this.sizeFn) { const z = this.sizeFn(arc + this.s0, this._sz); ax = z[0]; ay = z[1]; }
     else { const a0 = this.S[i], a1 = this.S[i + 1]; ax = a0[0] + (a1[0] - a0[0]) * u; ay = a0[1] + (a1[1] - a0[1]) * u; }
-    const lx = rx * X[0] + ry * X[1] + rz * X[2];
-    const ly = rx * N[0] + ry * N[1] + rz * N[2];
+    const lx = rx * Xx + ry * Xy + rz * Xz;
+    const ly = rx * Nx + ry * Ny + rz * Nz;
     // overshoot past either end (0 along the tube), so the ends are rounded caps
     let lz = 0, sgn = 0;
-    const along = rx * T[0] + ry * T[1] + rz * T[2];
+    const along = rx * Tx + ry * Ty + rz * Tz;
     if (t <= 0 && along < 0) { lz = -along; sgn = -1; }
     else if (t >= this.n - 1 && along > 0) { lz = along; sgn = 1; }
     const lg = this._g;
     const d = ellDist(lx, ly, lz, ax, ay, Math.min(ax, ay), lg);
-    g[0] = X[0] * lg[0] + N[0] * lg[1] + T[0] * lg[2] * sgn;
-    g[1] = X[1] * lg[0] + N[1] * lg[1] + T[1] * lg[2] * sgn;
-    g[2] = X[2] * lg[0] + N[2] * lg[1] + T[2] * lg[2] * sgn;
+    g[0] = Xx * lg[0] + Nx * lg[1] + Tx * lg[2] * sgn;
+    g[1] = Xy * lg[0] + Ny * lg[1] + Ty * lg[2] * sgn;
+    g[2] = Xz * lg[0] + Nz * lg[1] + Tz * lg[2] * sgn;
     this.lastS = arc;
     return d;
   }
@@ -245,21 +246,28 @@ class AxialTube {
     this.lo = [0, 1, 2].map((k) => Math.min(p0[k], p1[k]) - r);
     this.hi = [0, 1, 2].map((k) => Math.max(p0[k], p1[k]) + r);
     this.lastS = 0;
+    this.round = keys.every((k) => k[1] === keys[0][1] && k[2] === k[1] && k[3] === k[1]) ? keys[0][1] : 0; // the radius, if it is a plain cylinder
+    this.widest = r - 2;
   }
 
-  dist(q, g) {
+  /** Distance (negative inside) and world gradient in g. From limit upwards the caller does not need it: Infinity. */
+  dist(q, g, limit = Infinity) {
     const T = this.T, X = this.X, N = this.N, p0 = this.p0;
     const rx = q[0] - p0[0], ry = q[1] - p0[1], rz = q[2] - p0[2];
     const s = rx * T[0] + ry * T[1] + rz * T[2];
+    if (-s - this.widest > limit || s - this.len - this.widest > limit) return Infinity; // well past an end
     const sc = s < 0 ? 0 : s > this.len ? this.len : s;
-    const sz = this.size(sc, this._s);
     const lx = rx * X[0] + ry * X[1] + rz * X[2], ly = rx * N[0] + ry * N[1] + rz * N[2];
+    if (this.round && lx * lx + ly * ly > (limit + this.round) * (limit + this.round) * 1.0001 && limit > -this.round) return Infinity;
+    const sz = this.size(sc, this._s);
     const ay = ly >= 0 ? sz[1] : sz[2];
     let lz = 0, sgn = 0;
     if (s < 0) { lz = -s; sgn = -1; } else if (s > this.len) { lz = s - this.len; sgn = 1; }
     const lg = this._g;
     const d = ellDist(lx, ly, lz, sz[0], ay, Math.min(sz[0], ay), lg);
-    for (let k = 0; k < 3; k++) g[k] = X[k] * lg[0] + N[k] * lg[1] + T[k] * lg[2] * sgn;
+    g[0] = X[0] * lg[0] + N[0] * lg[1] + T[0] * lg[2] * sgn;
+    g[1] = X[1] * lg[0] + N[1] * lg[1] + T[1] * lg[2] * sgn;
+    g[2] = X[2] * lg[0] + N[2] * lg[1] + T[2] * lg[2] * sgn;
     this.lastS = sc;
     return d;
   }
@@ -428,7 +436,10 @@ export class UpperAirway {
     this.valle = M.vallecula;
 
     // ---- glottis
-    this.glottis = { width: val('glottic_width_in_mm'), foldLen: val('vocal_fold_length_mm'), ...M.glottis };
+    // the cords, at rest half-way between a quiet breath in and out, and the false cords above them
+    this.widths = { in: val('glottic_width_in_mm'), out: val('glottic_width_out_mm') };
+    this.folds = { cords: new Fold(M.glottis, (this.widths.in + this.widths.out) / 4), falseCords: new Fold(M.false_cords, M.false_cords.half_mm) };
+    this.bare = false; // true: the field without them, for the drawn airway, which has them apart (mesh.js)
     this.ae = M.ae_folds;
     this.wall = M.postcricoid_wall;
 
@@ -465,59 +476,75 @@ export class UpperAirway {
     return [dot(r, this.A), dot(r, this.Pv), dot(r, this.L)];
   }
 
-  /** Signed distance (negative in the lumen); g gets an approximate unit gradient (out of the lumen). */
+  /**
+   * Signed distance (negative in the lumen); g gets an approximate unit gradient (out of the lumen). A piece too far
+   * away to change the answer is left out as soon as that is certain (each takes the limit from which it cannot), which
+   * is most of them at most places.
+   */
   phi(p, g) {
-    const lg = this._g, h = this._h;
-    // lumen pieces
-    let d = this.U1.dist(p, lg), gx = lg[0], gy = lg[1], gz = lg[2], piece = 'pharynx';
-    const take = (v, name, k) => {
-      const m = smin(d, v, k);
-      if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = name; }
-      d = m;
-    };
-    take(this.U3.dist(p, h), 'larynx', 2);
-    for (const t of this.U4) take(t.dist(p, h), t.name, 1.5);
-    take(this._vallecula(p, h), 'vallecula', 1.5);
-    // tissue pieces: the lumen ends where any of them begins
-    let tis = Infinity, tx = 0, ty = 0, tz = 0, tname = '';
-    const cut = (v, name) => { if (v < tis) { tis = v; tx = h[0]; ty = h[1]; tz = h[2]; tname = name; } };
-    const [la, lp, lxx] = this.local(p);
-    cut(this._epiglottis(p, h), 'epiglottis');
-    cut(this._medianFold(p, h), 'epiglottis');
-    cut(this._aeFold(la, lp, lxx, h), 'aryepiglottic fold');
-    cut(this._wall(la, lp, lxx, h), 'arytenoid');
-    cut(this._cord(la, lp, lxx, 1, h), 'vocal fold');
-    cut(this._cord(la, lp, lxx, -1, h), 'vocal fold');
-    if (-tis > d) { d = -tis; gx = -tx; gy = -ty; gz = -tz; piece = tname; }
+    const lg = this._g, h = this._h, A = this.A, P = this.Pv, X = this.L, E = this.epi, G = this.G;
+    // lumen pieces, joined by smooth unions: one that is k or more farther out than the rest does nothing
+    let d = this.U1.dist(p, lg), gx = lg[0], gy = lg[1], gz = lg[2], piece = 'pharynx', v = this.U3.dist(p, h, d + 2);
+    if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = 'larynx'; }
+    if (v < Infinity) d = smin(d, v, 2);
+    for (let i = 0; i < 2; i++) {
+      const t = this.U4[i];
+      v = t.dist(p, h, d + 1.5);
+      if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = t.name; }
+      if (v < Infinity) d = smin(d, v, 1.5);
+    }
+    let rx = p[0] - E.B[0], ry = p[1] - E.B[1], rz = p[2] - E.B[2]; // in the epiglottis's frame
+    const u = rx * E.e[0] + ry * E.e[1] + rz * E.e[2], ex = rx * E.x[0] + ry * E.x[1] + rz * E.x[2], w = rx * E.w[0] + ry * E.w[1] + rz * E.w[2];
+    v = this._vallecula(u, ex, w, h, d + 1.5);
+    if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = 'vallecula'; }
+    if (v < Infinity) d = smin(d, v, 1.5);
+    // tissue pieces: the lumen ends where any of them begins, so one farther off than the wall already is does nothing
+    let tis = -d, tx = 0, ty = 0, tz = 0, tname = '';
+    const cut = (t, name) => { if (t < tis) { tis = t; tx = h[0]; ty = h[1]; tz = h[2]; tname = name; } };
+    rx = p[0] - G[0]; ry = p[1] - G[1]; rz = p[2] - G[2]; // in the larynx's
+    const la = rx * A[0] + ry * A[1] + rz * A[2], lp = rx * P[0] + ry * P[1] + rz * P[2], lx = rx * X[0] + ry * X[1] + rz * X[2];
+    cut(this._epiglottis(u, ex, w, h, tis), 'epiglottis');
+    cut(this._medianFold(u, ex, w, h, tis), 'epiglottis');
+    cut(this._aeFold(la, lp, lx, h, tis), 'aryepiglottic fold');
+    cut(this._wall(la, lp, lx, h, tis), 'arytenoid');
+    if (!this.bare && la > -12 && la < 18) {
+      const { cords, falseCords } = this.folds;
+      for (let side = 1; side > -2; side -= 2) {
+        if ((v = cords.dist(la, lp, lx, side, lg, tis)) < tis) { this.world(lg, h); cut(v, 'vocal fold'); }
+        if ((v = falseCords.dist(la, lp, lx, side, lg, tis)) < tis) { this.world(lg, h); cut(v, 'false cord'); }
+      }
+    }
+    if (tname) { d = -tis; gx = -tx; gy = -ty; gz = -tz; piece = tname; }
     if (g) { const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; g[0] = gx / l; g[1] = gy / l; g[2] = gz / l; }
     this.lastPiece = piece;
     return d;
   }
 
-  _vallecula(p, g) {
-    const E = this.epi, V = this.valle, r = sub(p, E.B);
-    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
-    const cu = (V.u_mm[0] + V.u_mm[1]) / 2, hu = (V.u_mm[1] - V.u_mm[0]) / 2;
-    const cw = (V.w_mm[0] + V.w_mm[1]) / 2, hw = (V.w_mm[1] - V.w_mm[0]) / 2;
-    const lg = this._lg;
-    const d = boxDist(u - cu, x, w - cw, hu, V.half_width_mm, hw, V.round_mm, lg);
+  // The pieces below take the place in the epiglottis's frame (u along it, x, w) or the larynx's (a, pp, x), leave the
+  // world gradient in g, and answer Infinity as soon as they are sure to be at limit or beyond.
+
+  /** A rounded box in the epiglottis's frame, centre (cu, 0, cw), half sizes (hu, hx, hw). */
+  _epiBox(u, x, w, cu, cw, hu, hx, hw, r, g, limit) {
+    if (Math.abs(u - cu) - hu >= limit || Math.abs(x) - hx >= limit || Math.abs(w - cw) - hw >= limit) return Infinity;
+    const E = this.epi, lg = this._lg, d = boxDist(u - cu, x, w - cw, hu, hx, hw, r, lg);
     for (let k = 0; k < 3; k++) g[k] = E.e[k] * lg[0] + E.x[k] * lg[1] + E.w[k] * lg[2];
     return d;
   }
 
-  _medianFold(p, g) {
-    const E = this.epi, F = this.valle.median_fold, r = sub(p, E.B);
-    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
-    const lg = this._lg;
-    const d = boxDist(u - F.u_mm / 2, x, w - F.w_mm / 2, F.u_mm / 2, F.half_width_mm, F.w_mm / 2, 0.3, lg);
-    for (let k = 0; k < 3; k++) g[k] = E.e[k] * lg[0] + E.x[k] * lg[1] + E.w[k] * lg[2];
-    return d;
+  _vallecula(u, x, w, g, limit = Infinity) {
+    const U = this.valle.u_mm, W = this.valle.w_mm;
+    return this._epiBox(u, x, w, (U[0] + U[1]) / 2, (W[0] + W[1]) / 2, (U[1] - U[0]) / 2, this.valle.half_width_mm, (W[1] - W[0]) / 2, this.valle.round_mm, g, limit);
+  }
+
+  _medianFold(u, x, w, g, limit = Infinity) {
+    const F = this.valle.median_fold;
+    return this._epiBox(u, x, w, F.u_mm / 2, F.w_mm / 2, F.u_mm / 2, F.half_width_mm, F.w_mm / 2, 0.3, g, limit);
   }
 
   /** The epiglottis: a cupped leaf, narrow at its stalk, rounded at its free edge. */
-  _epiglottis(p, g) {
-    const E = this.epi, r = sub(p, E.B);
-    const u = dot(r, E.e), x = dot(r, E.x), w = dot(r, E.w);
+  _epiglottis(u, x, w, g, limit = Infinity) {
+    const E = this.epi;
+    if (u - E.len >= limit || -8 - u >= limit || Math.abs(x) - E.halfWidth >= limit) return Infinity;
     const k = E.cup; // mid-surface w0 = -k x^2: the sides curl back over the larynx
     const w0 = -k * x * x, dw = w - w0;
     const ht = E.halfThick + 0.7 * (1 - smoothstep(0, 20, u));
@@ -526,6 +553,7 @@ export class UpperAirway {
     const d1 = Math.abs(dw) - ht, d2 = Math.abs(x) - hwid, d3 = u - utop, d4 = -8 - u;
     let d = d1, c = 1;
     if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
+    if (d >= limit) return Infinity;
     let a0 = 0, a1 = 0, a2 = 0; // along e, x, w
     if (c === 1) { const s = dw < 0 ? -1 : 1; a1 = s * 2 * k * x; a2 = s; }
     else if (c === 2) a1 = x < 0 ? -1 : 1;
@@ -538,7 +566,7 @@ export class UpperAirway {
   }
 
   /** Aryepiglottic folds: thin walls either side of the laryngeal inlet, their free edge sloping down and back. */
-  _aeFold(a, pp, x, g) {
+  _aeFold(a, pp, x, g, limit = Infinity) {
     const F = this.ae;
     const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
     const mid = (F.x_mm[0] + F.x_mm[1]) / 2, half = (F.x_mm[1] - F.x_mm[0]) / 2;
@@ -548,6 +576,7 @@ export class UpperAirway {
     const d1 = Math.abs(ax - mid) - half, d2 = (a - marg) / sn, d3 = Math.max(pp - F.p_mm[1], F.p_mm[0] - pp), d4 = F.a_min_mm - a;
     let d = d1, c = 1;
     if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; }
+    if (d >= limit) return Infinity;
     let ga = 0, gp = 0, gxx = 0;
     if (c === 1) gxx = sx * (ax - mid < 0 ? -1 : 1);
     else if (c === 2) { ga = 1 / sn; gp = slope / sn; }
@@ -562,10 +591,11 @@ export class UpperAirway {
    * the interarytenoid notch in the midline and rises to the arytenoid apices either side; the top edges are
    * rounded so a shaft crossing the notch slides over it instead of catching on a corner.
    */
-  _wall(a, pp, x, g) {
+  _wall(a, pp, x, g, limit = Infinity) {
     const F = this.wall;
     const cp = (F.p_mm[0] + F.p_mm[1]) / 2, hp = (F.p_mm[1] - F.p_mm[0]) / 2;
     const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+    if (F.a_min_mm - a >= limit || ax - F.half_width_mm >= limit || Math.abs(pp - cp) - hp >= limit) return Infinity;
     let top = F.a_max_mm, slope = 0; // slope: d top / d|x|
     if (F.notch_a_mm !== undefined && ax < F.apex_x_mm) {
       const t0 = F.notch_half_mm, span = F.apex_x_mm - t0;
@@ -591,55 +621,13 @@ export class UpperAirway {
     return d;
   }
 
-  /**
-   * One vocal fold (side +1 = left). In the glottic plane its free edge runs from the anterior commissure to the
-   * vocal process, so the gap between the two is a triangle widest at the back; the fold thickens away from the
-   * edge, more steeply below (the subglottic funnel) than above.
-   */
-  _cord(a, pp, x, side, g) {
-    const G = this.glottis;
-    const xs = x * side;
-    const ac = G.anterior_commissure_p_mm, vp = G.vocal_process_p_mm;
-    const half = this.glottis.width / 2;
-    const dl0 = vp - ac, ln = Math.sqrt(dl0 * dl0 + half * half);
-    const np = -half / ln, nx = dl0 / ln; // normal of the free edge, towards this side
-    const dl = (pp - ac) * np + xs * nx;   // distance lateral of the free edge
-    const s1 = Math.sqrt(1 + G.slope_above * G.slope_above), s2 = Math.sqrt(1 + G.slope_below * G.slope_below);
-    const d1 = -dl;
-    const d2 = (a - (G.edge_half_above_mm + G.slope_above * dl)) / s1;
-    const d3 = (-a - (G.edge_half_below_mm + G.slope_below * dl)) / s2;
-    const d4 = pp - G.back_p_mm, d5 = xs - G.lateral_limit_mm; // the fold ends at the wall of the larynx
-    let d = d1, c = 1;
-    if (d2 > d) { d = d2; c = 2; } if (d3 > d) { d = d3; c = 3; } if (d4 > d) { d = d4; c = 4; } if (d5 > d) { d = d5; c = 5; }
-    let ga = 0, gp = 0, gxx = 0;
-    if (c === 5) gxx = side;
-    else if (c === 1) { gp = -np; gxx = -nx * side; }
-    else if (c === 2) { ga = 1 / s1; gp = -G.slope_above * np / s1; gxx = -G.slope_above * nx * side / s1; }
-    else if (c === 3) { ga = -1 / s2; gp = -G.slope_below * np / s2; gxx = -G.slope_below * nx * side / s2; }
-    else gp = 1;
-    for (let i = 0; i < 3; i++) g[i] = this.A[i] * ga + this.Pv[i] * gp + this.L[i] * gxx;
-    const l = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1;
-    g[0] /= l; g[1] /= l; g[2] /= l;
-    return d;
-  }
+  /** A direction in the laryngeal frame (along a, p, x) as one in the world. */
+  world(d, out) { for (let i = 0; i < 3; i++) out[i] = this.A[i] * d[0] + this.Pv[i] * d[1] + this.L[i] * d[2]; }
 
-  /** Distance from p to the nearer vocal fold (mm, negative inside it), for telling a touch on the cords apart. */
+  /** Distance from p to the nearer vocal cord (mm, negative inside it), for telling a touch on the cords apart. */
   cordDistance(p) {
-    const [a, pp, x] = this.local(p), h = this._lg;
-    return Math.min(this._cord(a, pp, x, 1, h), this._cord(a, pp, x, -1, h));
-  }
-
-  /**
-   * How white the mucosa is at p (0..1): the membranous vocal fold, from its free edge to about 3 mm lateral of
-   * it, from the anterior commissure to the vocal process. For the mesh colour.
-   */
-  cordWhite(p) {
-    const [, pp, x] = this.local(p), G = this.glottis;
-    const ac = G.anterior_commissure_p_mm, vp = G.vocal_process_p_mm, half = G.width / 2;
-    const dl0 = vp - ac, ln = Math.sqrt(dl0 * dl0 + half * half);
-    const dl = ((pp - ac) * -half + Math.abs(x) * dl0) / ln; // lateral of the free edge
-    const c = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-    return c((4 - dl) / 2) * c((vp + 1 - pp) / 2);
+    const [a, pp, x] = this.local(p), h = this._lg, F = this.folds.cords;
+    return Math.min(F.dist(a, pp, x, 1, h), F.dist(a, pp, x, -1, h));
   }
 
   /**
@@ -652,9 +640,6 @@ export class UpperAirway {
     return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
   }
 
-  /** Set the glottic gap at the vocal processes (mm). Fixed in 1b; step 1c moves it with breathing. */
-  setGlotticWidth(mm) { this.glottis.width = mm; }
-
   /**
    * Which part of the upper airway holds p most deeply: { id, a, p, x, s } (ids in UPPER_REGIONS), or null
    * outside the model. a, p, x: laryngeal frame; s: arc length along the oral and pharyngeal tube.
@@ -666,7 +651,7 @@ export class UpperAirway {
     const d1 = this.U1.dist(p, h), s = this.U1.lastS + this.u1S.offset;
     const d3 = this.U3.dist(p, h);
     const dL = this.U4[0].dist(p, h), dR = this.U4[1].dist(p, h);
-    const dV = this._vallecula(p, h);
+    const E = this.epi, r = sub(p, E.B), dV = this._vallecula(dot(r, E.e), dot(r, E.x), dot(r, E.w), h);
     let id = null, best = Infinity;
     const consider = (dd, name) => { if (dd < best) { best = dd; id = name; } };
     consider(d1, 'u1'); consider(d3, 'larynx'); consider(dL, 'piriform-L'); consider(dR, 'piriform-R'); consider(dV, 'vallecula');

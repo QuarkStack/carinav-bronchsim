@@ -1,5 +1,6 @@
-// The direct block-tridiagonal solve of the rod's stretch-shear and bend-twist constraints (with the
-// wall, friction and spring-back damping rows), split out of rod.js. Methods of ScopeRod, mixed into its prototype there.
+// The direct block-tridiagonal solve of the rod's stretch-shear and bend-twist constraints (with the wall, friction and
+// spring-back damping rows), then the exact length projection. Methods of ScopeRod, mixed into its prototype in rod.js.
+// The solve is the most costly part of a tick: its sums are written out, in the order the plain loops would add them.
 
 import { hyp4 } from '../dmath.js';
 
@@ -10,24 +11,21 @@ const RELEASE_AXIS_EPS = 5e-4;
 // are free or only touching a wall; pressed harder than about this (N), the lever only changes how hard the spring pulls.
 const RELEASE_FOLLOW_N = 0.3;
 
-const _aug = new Float64Array(72);
-/** Inverse of the 6x6 block src[so..so+35] into dst[dO..], Gauss-Jordan (diagonally dominant, so no pivoting). */
+/** Inverse of the 6x6 block src[so..so+35] into dst[dO..], Gauss-Jordan in place (diagonally dominant, so no pivoting). */
 function inv6(src, so, dst, dO) {
-  const A = _aug;
-  for (let r = 0; r < 6; r++) {
-    for (let c = 0; c < 6; c++) { A[r * 12 + c] = src[so + r * 6 + c]; A[r * 12 + 6 + c] = r === c ? 1 : 0; }
-  }
+  for (let t = 0; t < 36; t++) dst[dO + t] = src[so + t];
   for (let p = 0; p < 6; p++) {
-    const piv = 1 / A[p * 12 + p];
-    for (let c = 0; c < 12; c++) A[p * 12 + c] *= piv;
+    const o = dO + p * 6, piv = 1 / dst[o + p];
+    dst[o + p] = 1; // this column now holds the inverse's own column p
+    const a = (dst[o] *= piv), b = (dst[o + 1] *= piv), c = (dst[o + 2] *= piv), d = (dst[o + 3] *= piv), e = (dst[o + 4] *= piv), g = (dst[o + 5] *= piv);
     for (let r = 0; r < 6; r++) {
       if (r === p) continue;
-      const f = A[r * 12 + p];
+      const q = dO + r * 6, f = dst[q + p];
       if (f === 0) continue;
-      for (let c = 0; c < 12; c++) A[r * 12 + c] -= f * A[p * 12 + c];
+      dst[q + p] = 0;
+      dst[q] -= f * a; dst[q + 1] -= f * b; dst[q + 2] -= f * c; dst[q + 3] -= f * d; dst[q + 4] -= f * e; dst[q + 5] -= f * g;
     }
   }
-  for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) dst[dO + r * 6 + c] = A[r * 12 + 6 + c];
 }
 
 export const solveMethods = {
@@ -40,13 +38,13 @@ export const solveMethods = {
    * weight (about 0.5 mm expected) whatever EI was set, which made the scope curl and jump.
    * Orientation updates are world-frame rotation vectors; inverse inertia is taken as isotropic (wq).
    */
-  _directSolve(first) {
+  _directSolve() {
     const m = this.m, x = this.x, q = this.q, w = this.w, dt2 = this.dt * this.dt;
     let jd = 0;
     while (jd < m && !this.segDynamic[jd]) jd++;
     if (jd >= m) return;
     const s0 = jd > 0 ? jd - 1 : 0;
-    const R = this._R, G = this._G, D3 = this._d3, D = this._D, U = this._U, Inv = this._Inv, Y = this._Y, Lam = this._LamAcc, DL = this._DL;
+    const R = this._R, G = this._G, D3 = this._d3, D = this._D, U = this._U, Inv = this._Inv, Y = this._Y, DL = this._DL;
     const M = this._M6, T = this._T6, Wm = this._Wm, Rot = this._rot;
     const aS = this.alphaStretch / dt2, aB = this.alphaBT;
     // Damping of bending and twist (XPBD damping, gamma = tau / dt, rows scaled by 1 / (1 + gamma)), in two parts.
@@ -67,7 +65,6 @@ export const solveMethods = {
     // how much of the lever's own motion the spring-back damping passes straight to the bend (see below)
     const fq = (this._distalF || 0) / RELEASE_FOLLOW_N, fq2 = fq * fq, fol = 1 / (1 + fq2 * fq2);
     const wqOf = (j) => (this.segDynamic[j] ? this.wq[j] : 0);
-    if (first) Lam.fill(0, s0 * 6, m * 6);
     // rotation matrices and axes
     for (let j = s0; j < m; j++) {
       const o = j * 4, r = j * 9;
@@ -97,9 +94,9 @@ export const solveMethods = {
       // stretch-shear rows
       const ssLive = wj || wj1 || wqj;
       if (ssLive) {
-        Y[b6] = -((x[o1] - x[o0]) / l - dx) - aS * Lam[b6];
-        Y[b6 + 1] = -((x[o1 + 1] - x[o0 + 1]) / l - dy) - aS * Lam[b6 + 1];
-        Y[b6 + 2] = -((x[o1 + 2] - x[o0 + 2]) / l - dz) - aS * Lam[b6 + 2];
+        Y[b6] = -((x[o1] - x[o0]) / l - dx);
+        Y[b6 + 1] = -((x[o1 + 1] - x[o0 + 1]) / l - dy);
+        Y[b6 + 2] = -((x[o1 + 2] - x[o0 + 2]) / l - dz);
         // (W_j + W_j+1) / l^2 + alpha + wq (I - d d^T)
         const il2 = 1 / (l * l), wa = j * 9, wb = wa + 9;
         for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) {
@@ -151,10 +148,10 @@ export const solveMethods = {
             mi00 = aPerp + dA * n0 * n0; mi01 = dA * n0 * n1; mi11 = aPerp + dA * n1 * n1;
           }
         }
-        const r0 = -(ox - rx) - (aB[a3] / dt2) * Lam[b6 + 3] - v0, r1 = -(oy - ry) - (aB[a3 + 1] / dt2) * Lam[b6 + 4] - v1;
+        const r0 = -(ox - rx) - v0, r1 = -(oy - ry) - v1;
         Y[b6 + 3] = mi00 * r0 + mi01 * r1;
         Y[b6 + 4] = mi01 * r0 + mi11 * r1;
-        Y[b6 + 5] = (-(oz - rz) - (aB[a3 + 2] / dt2) * Lam[b6 + 5] - v2) * scT;
+        Y[b6 + 5] = (-(oz - rz) - v2) * scT;
         // BT-BT = (wq_j + wq_j+1) G G^T + alpha / dt^2
         const ws = wqj + wqn;
         for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) {
@@ -205,40 +202,41 @@ export const solveMethods = {
         U[b36 + (3 + a) * 6 + 3 + c] = -wqn * (G[g + a * 3] * G[gn + c * 3] + G[g + a * 3 + 1] * G[gn + c * 3 + 1] + G[g + a * 3 + 2] * G[gn + c * 3 + 2]);
       }
     }
-    // block Thomas, forward: D'_j = D_j - U_j-1^T inv(D'_j-1) U_j-1,  y_j -= U_j-1^T inv(D'_j-1) y_j-1
+    // block Thomas, forward: D'_j = D_j - U_j-1^T inv(D'_j-1) U_j-1,  y_j -= U_j-1^T inv(D'_j-1) y_j-1. The upper right
+    // 3x3 of every U is zero (a joint's stretch-shear rows do not see the next joint's bending), so those terms are left out
     inv6(D, s0 * 36, Inv, s0 * 36);
     for (let j = s0 + 1; j < m; j++) {
-      const up = (j - 1) * 36, ip = (j - 1) * 36, b36 = j * 36;
+      const up = (j - 1) * 36, b36 = j * 36, y0 = (j - 1) * 6;
       // M = U_{j-1}^T Inv_{j-1}
-      for (let a = 0; a < 6; a++) for (let c = 0; c < 6; c++) {
-        let sum = 0;
-        for (let k = 0; k < 6; k++) sum += U[up + k * 6 + a] * Inv[ip + k * 6 + c];
-        M[a * 6 + c] = sum;
+      for (let a = 0; a < 6; a++) {
+        const u0 = U[up + a], u1 = U[up + 6 + a], u2 = U[up + 12 + a], u3 = U[up + 18 + a], u4 = U[up + 24 + a], u5 = U[up + 30 + a], o = a * 6;
+        if (a < 3) for (let c = 0; c < 6; c++) M[o + c] = u0 * Inv[up + c] + u1 * Inv[up + 6 + c] + u2 * Inv[up + 12 + c] + u3 * Inv[up + 18 + c] + u4 * Inv[up + 24 + c] + u5 * Inv[up + 30 + c];
+        else for (let c = 0; c < 6; c++) M[o + c] = u3 * Inv[up + 18 + c] + u4 * Inv[up + 24 + c] + u5 * Inv[up + 30 + c];
       }
       for (let a = 0; a < 6; a++) {
-        let ys = 0;
-        for (let k = 0; k < 6; k++) ys += M[a * 6 + k] * Y[(j - 1) * 6 + k];
-        Y[j * 6 + a] -= ys;
-        for (let c = 0; c < 6; c++) {
-          let sum = 0;
-          for (let k = 0; k < 6; k++) sum += M[a * 6 + k] * U[up + k * 6 + c];
-          T[a * 6 + c] = D[b36 + a * 6 + c] - sum;
-        }
+        const o = a * 6, m0 = M[o], m1 = M[o + 1], m2 = M[o + 2], m3 = M[o + 3], m4 = M[o + 4], m5 = M[o + 5];
+        Y[j * 6 + a] -= m0 * Y[y0] + m1 * Y[y0 + 1] + m2 * Y[y0 + 2] + m3 * Y[y0 + 3] + m4 * Y[y0 + 4] + m5 * Y[y0 + 5];
+        for (let c = 0; c < 3; c++) T[o + c] = D[b36 + o + c] - (m0 * U[up + c] + m1 * U[up + 6 + c] + m2 * U[up + 12 + c] + m3 * U[up + 18 + c] + m4 * U[up + 24 + c] + m5 * U[up + 30 + c]);
+        for (let c = 3; c < 6; c++) T[o + c] = D[b36 + o + c] - (m3 * U[up + 18 + c] + m4 * U[up + 24 + c] + m5 * U[up + 30 + c]);
       }
       inv6(T, 0, Inv, b36);
     }
     // back substitution
     for (let j = m - 1; j >= s0; j--) {
       const b6 = j * 6, b36 = j * 36;
-      for (let a = 0; a < 6; a++) {
-        let r = Y[b6 + a];
-        if (j < m - 1) for (let k = 0; k < 6; k++) r -= U[b36 + a * 6 + k] * DL[b6 + 6 + k];
-        T[a] = r;
+      let r0 = Y[b6], r1 = Y[b6 + 1], r2 = Y[b6 + 2], r3 = Y[b6 + 3], r4 = Y[b6 + 4], r5 = Y[b6 + 5];
+      if (j < m - 1) {
+        const l0 = DL[b6 + 6], l1 = DL[b6 + 7], l2 = DL[b6 + 8], l3 = DL[b6 + 9], l4 = DL[b6 + 10], l5 = DL[b6 + 11];
+        r0 = r0 - U[b36] * l0 - U[b36 + 1] * l1 - U[b36 + 2] * l2;
+        r1 = r1 - U[b36 + 6] * l0 - U[b36 + 7] * l1 - U[b36 + 8] * l2;
+        r2 = r2 - U[b36 + 12] * l0 - U[b36 + 13] * l1 - U[b36 + 14] * l2;
+        r3 = r3 - U[b36 + 18] * l0 - U[b36 + 19] * l1 - U[b36 + 20] * l2 - U[b36 + 21] * l3 - U[b36 + 22] * l4 - U[b36 + 23] * l5;
+        r4 = r4 - U[b36 + 24] * l0 - U[b36 + 25] * l1 - U[b36 + 26] * l2 - U[b36 + 27] * l3 - U[b36 + 28] * l4 - U[b36 + 29] * l5;
+        r5 = r5 - U[b36 + 30] * l0 - U[b36 + 31] * l1 - U[b36 + 32] * l2 - U[b36 + 33] * l3 - U[b36 + 34] * l4 - U[b36 + 35] * l5;
       }
       for (let a = 0; a < 6; a++) {
-        let sum = 0;
-        for (let k = 0; k < 6; k++) sum += Inv[b36 + a * 6 + k] * T[k];
-        DL[b6 + a] = sum;
+        const o = b36 + a * 6;
+        DL[b6 + a] = Inv[o] * r0 + Inv[o + 1] * r1 + Inv[o + 2] * r2 + Inv[o + 3] * r3 + Inv[o + 4] * r4 + Inv[o + 5] * r5;
       }
     }
     // apply: dx_i = w_i (dl_SS(i-1) / l_(i-1) - dl_SS(i) / l_i)
@@ -286,6 +284,47 @@ export const solveMethods = {
       const nl = hyp4(nw, nx, ny, nz);
       q[o] = nw / nl; q[o + 1] = nx / nl; q[o + 2] = ny / nl; q[o + 3] = nz / nl;
     }
-    for (let t = s0 * 6; t < m * 6; t++) Lam[t] += DL[t];
+  },
+
+  /**
+   * Exact inextensibility for the dynamic part of the chain: one linearised solve of all segment-length
+   * constraints together (symmetric tridiagonal system, Thomas algorithm), so a long chain does not shorten
+   * when it is pushed against a blocked tip.
+   */
+  _projectLengths() {
+    const x = this.x, w = this.w, m = this.m;
+    let j0 = 0;
+    while (j0 < m && w[j0] === 0 && w[j0 + 1] === 0) j0++;
+    if (j0 >= m) return;
+    const nx = this._nx, L = this._len, cp = this._cp, dp = this._dp, lam = this._lam;
+    for (let j = j0; j < m; j++) {
+      const o0 = j * 3, o1 = o0 + 3;
+      const ex = x[o1] - x[o0], ey = x[o1 + 1] - x[o0 + 1], ez = x[o1 + 2] - x[o0 + 2];
+      const l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9;
+      L[j] = l; nx[o0] = ex / l; nx[o0 + 1] = ey / l; nx[o0 + 2] = ez / l;
+    }
+    // A lam = -C;  A_jj = w_j + w_j+1,  A_j,j+1 = -w_j+1 (n_j . n_j+1)
+    for (let j = j0; j < m; j++) {
+      const diag = w[j] + w[j + 1];
+      const rhs = -(L[j] - this.restLen[j]);
+      const lower = j > j0 ? -w[j] * (nx[(j - 1) * 3] * nx[j * 3] + nx[(j - 1) * 3 + 1] * nx[j * 3 + 1] + nx[(j - 1) * 3 + 2] * nx[j * 3 + 2]) : 0;
+      const upper = j < m - 1 ? -w[j + 1] * (nx[j * 3] * nx[(j + 1) * 3] + nx[j * 3 + 1] * nx[(j + 1) * 3 + 1] + nx[j * 3 + 2] * nx[(j + 1) * 3 + 2]) : 0;
+      const den = j > j0 ? diag - lower * cp[j - 1] : diag;
+      cp[j] = upper / den;
+      dp[j] = (rhs - (j > j0 ? lower * dp[j - 1] : 0)) / den;
+    }
+    lam[m - 1] = dp[m - 1];
+    for (let j = m - 2; j >= j0; j--) lam[j] = dp[j] - cp[j] * lam[j + 1];
+    if (w[j0] === 0) this._guideImp += lam[j0] * (nx[j0 * 3] * this.gd[0] + nx[j0 * 3 + 1] * this.gd[1] + nx[j0 * 3 + 2] * this.gd[2]);
+    // dx_i = w_i (lam_i-1 n_i-1 - lam_i n_i)
+    for (let i = j0; i < this.n; i++) {
+      const wi = w[i];
+      if (!wi) continue;
+      const o = i * 3;
+      let dx = 0, dy = 0, dz = 0;
+      if (i - 1 >= j0) { const l = lam[i - 1], oo = (i - 1) * 3; dx += l * nx[oo]; dy += l * nx[oo + 1]; dz += l * nx[oo + 2]; }
+      if (i < m) { const l = lam[i]; dx -= l * nx[o]; dy -= l * nx[o + 1]; dz -= l * nx[o + 2]; }
+      x[o] += wi * dx; x[o + 1] += wi * dy; x[o + 2] += wi * dz;
+    }
   }
 };
