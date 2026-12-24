@@ -101,7 +101,7 @@ export class Patient {
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
     this.clear = false;     // the tip is above the larynx
     this.spasm = this.upper && o.spasm ? new Laryngospasm(o.seed) : null;
-    this.oxygen = this.spasm ? new Oxygen() : null; // (for now only a spasm shuts the airway)
+    this.oxygen = new Oxygen(); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
   }
 
@@ -127,6 +127,7 @@ export class Patient {
     const coughs = READY[this.coughs] > 0;
     if ((coughs || this.spasm) && this._n++ % EVERY === 0) this._touched(EVERY * dt, rod);
     if (this.spasm) this._locks(dt, !!rescue && rescue.mask);
+    this._oxygen(dt, care, rescue);
     if (coughs && !(this.spasm && this.spasm.shut)) this._coughs(dt, lens, care, !!rescue && rescue.out);
     this._cords(dt, rod);
     if (this.throat) this.throat.step(dt, rod, Math.min(1, this._air), jaw);
@@ -249,7 +250,15 @@ export class Patient {
       this.level = 0;
       if (e || (!S.closing && S.air < v(SPASM.parted))) { B.t = 0; B.n++; B.deep = 1.15; B.len = v(PATIENT.breathS) * v(SPASM.quick); } // a deep breath in as they start to close, and the first past them again
     }
-    this.oxygen.step(dt, S.air, mask);
+  }
+
+  /** The oxygen in the lungs and the blood (oxygen.js): what the cords let through, what is given, and the fluid down in the lung. */
+  _oxygen(dt, care, rescue) {
+    const down = care.fluid && care.fluid.total ? care.fluid.total() : null;
+    this.oxygen.step(dt, this.spasm ? this.spasm.air : 1, {
+      prongs: rescue ? rescue.prongs : 0, mask: !!rescue && rescue.mask,
+      lungMl: down ? down.distal + down.gone : 0, suction: Math.min(1, care.q || 0),
+    });
   }
 
   /** How much of a breath out passes the mouth now, 0..1. */

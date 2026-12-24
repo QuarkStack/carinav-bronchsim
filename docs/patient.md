@@ -114,6 +114,36 @@ changes is the milligrams, and so how soon the limit comes.
   2020): about 500 mg for the 70 kg, 175 cm patient here (56 kg lean). Symptoms of toxicity are common above 9.6 mg/kg (British Thoracic
   Society 2013), and much less is usually enough. Throat spray given before the scope goes in counts too in practice, and is left out here.
 
+## Oxygen and nasal prongs
+
+Every run has a saturation now (0.22.0), not only one with laryngospasm. It sits beside the clock with the probe's pulse trace, and the
+same line gives the flow of oxygen if any is running. The model is `src/scope/oxygen.js`; the numbers and their sources are in `OXYGEN` there.
+
+- **Where it starts**: 97 to 98% on room air, for the sedated 70 kg patient here.
+- **Giving oxygen**: X, R3 or the Oxygen button steps the prongs through 2, 4 and 6 L/min and then off, at the bedside or with the scope
+  in, in any mode (before the first move it also starts the run). What is breathed in goes 0.21 (air), 0.24, 0.32, 0.40; a tight mask at the bedside gives 0.87. The shares for the prongs are
+  standard teaching, and vary with how hard the patient breathes. High flow nasal oxygen is not modelled.
+- **Fluid in the lung**: saline or lignocaine that goes past the reach of suction floods part of the lung, and blood passing it comes back as
+  it went. 0.0018 of the blood for each mL down there, 0.45 of it at most, counted about 8 s after it goes down and wearing off over 15
+  minutes ([Pirozynski 1988](https://www.pubmed.gov/2212912/): 100 mL was over in 10 minutes, 200 mL in 10 to 30). Oxygen answers for 0.6 of it,
+  the part still getting some air, and does nothing for the rest, which is why a big lavage falls even on 6 L/min.
+- **Against published lavages**: on air 100 mL takes 5% off here and 200 mL 9%, against up to 7% and up to 15% reported (Pirozynski 1988). With
+  150 mL on 2 L/min the monitor falls 5% to a low of 93%; in 100 consecutive lavages done to the American Thoracic Society's 2012 guideline the mean
+  saturation during the lavage was 90.2% on air and 91.7% on 5 L/min by prongs, from a baseline of 96.4%, and the mean time back to the starting
+  figure was 4.9 minutes on air against 2.4 on prongs ([JPMA 2013;63:1363](https://archive.jpma.org.pk/article-details/5156)). On 6 L/min the same
+  200 mL takes 5% off here. The per-mL figure is fitted to those falls, so it is DERIVED, not measured.
+- **Suction** empties the lung beyond the tip as well, so holding it on takes 1 to 2% off within a few seconds and it comes back as soon as it is
+  let go: an estimate, and the reason for the usual bursts of 2 to 3 seconds.
+- **The monitor is late**: 17 s behind the blood, as after holding the breath ([Davies 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7506719)).
+  So the fall shows after the lavage is finished and keeps going for a while once oxygen is on.
+- **When oxygen is called for**: the saturation more than 4% below where it started, or under 90%, for over a minute (British Thoracic Society
+  2013, grade D). In practice the bedside card marks the prongs as due and says why, and a line comes up in the airway once per episode. Training
+  shows no more than the room would: the number on the monitor, and nothing else. Neither mode puts the prongs on for you.
+- **The results** give the starting saturation, the lowest it reached, where it ended, the highest flow used and how long after the start the
+  prongs first went on.
+- Drawn at the bedside as prongs across the nose with their tubing (`pictures/prongs.webp`, cut from the two pictures supplied for it). None of
+  it touches the scope or the physics: it is the picture, the monitor and the results only.
+
 ## Laryngospasm
 
 A choice on the start screen for a mouth start, off unless you switch it on. In flexible bronchoscopy it is uncommon: with bronchospasm

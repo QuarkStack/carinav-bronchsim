@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.21.4-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.22.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -10,7 +10,7 @@ inspection checklist), or drive to a target segment, in practice mode or trainin
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
 cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. From the
 mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard and narrows the airways, and lignocaine down the scope
-settles it. Laryngospasm, heard as stridor until the cords have shut, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. There is no sedation to give, and the lungs do not move with the breath or the heartbeat yet.
+settles it. Laryngospasm, heard as stridor until the cords have shut, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. Every run has a saturation on the monitor: fluid that goes down into the lungs brings it down, suction held on takes a little more, and oxygen can be given by nasal prongs at 2, 4 or 6 L/min (X, R3 or the Oxygen button), which practice mode asks for once it is called for and training mode leaves to you. There is no sedation to give, and the lungs do not move with the breath or the heartbeat yet.
 
 ## Run it
 

@@ -280,7 +280,7 @@ test('controls: F and R2 flush, G and Create give lignocaine; older saves gain t
   assert.ok(ACTIONS.flush.held && !ACTIONS.spray.held && KEY_ACTIONS.includes('flush') && KEY_ACTIONS.includes('spray'));
   const old = (o, version = 5) => { const s = defaultSettings(); s.version = version; delete s.keys.spray; s.buttons.create = 'none'; if (version < 6) { delete s.keys.flush; s.buttons.r2 = 'none'; } return mergeSettings(o(s) || s); };
   const plain = old(() => {});
-  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 9);
+  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 10);
   assert.equal(plain.buttons.create, 'spray'); assert.deepEqual(plain.keys.spray, ['KeyG']);
   const used = old((s) => { s.buttons.r2 = 'where'; s.keys.labels = ['KeyF']; });
   assert.equal(used.buttons.r2, 'where'); assert.deepEqual(used.keys.flush, []); assert.deepEqual(used.keys.labels, ['KeyF']);

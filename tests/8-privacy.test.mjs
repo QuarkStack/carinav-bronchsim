@@ -39,7 +39,7 @@ test('no email addresses in any file', () => {
 test('no images, scans, archives or private CT-derived files', () => {
   const badExt = /\.(png|jpe?g|gif|bmp|tiff?|webp|dcm|nii|nrrd|mha|zip|7z|gz|rar|pdf|docx?)$/i;
   const badName = new RegExp(['internal\\.json', 'ct-study', 'ct-measurements', 'check-results', 'overlay', 'unmarked', 'privacy-hashes'].join('|'), 'i');
-  const drawn = ['face', 'face-map', 'gauze', 'hands', 'mask'].map((n) => `pictures/${n}.webp`); // (made for the sim, NOTICE.md)
+  const drawn = ['face', 'face-map', 'gauze', 'hands', 'mask', 'prongs'].map((n) => `pictures/${n}.webp`); // (made for the sim, NOTICE.md)
   for (const f of all) {
     assert.ok(drawn.includes(f.rel) || !badExt.test(f.rel), `${f.rel}: images, scans and archives stay out of the public folder`);
     assert.ok(!badName.test(path.basename(f.rel)), `${f.rel}: private file name`);

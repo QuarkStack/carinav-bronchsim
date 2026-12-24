@@ -229,7 +229,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
   if (e.repeat) return;
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
-  if (!app.namer && care.shown && !app.overlay && !app.dialog && /^Digit[1-6]$/.test(e.code)) { care.number(Number(e.code.slice(5))); return; }
+  if (!app.namer && care.shown && !app.overlay && !app.dialog && /^Digit[1-9]$/.test(e.code)) { care.number(Number(e.code.slice(5))); return; }
   if (app.namer && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { namerRing(e.code === 'ArrowLeft' ? -1 : 1); return; }
   if (app.namer && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); commitName(app.namer.sel); return; }
   if (atBedside() && !app.overlay && !app.dialog && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); care.pick(); return; }
@@ -660,6 +660,7 @@ function doForPatient(id) {
   if (!d.act(id)) return;
   if (id === 'wipe') care.sel = 'in';
   if (id === 'help' && !d.rescue.now) toast('Help is on its way.', 2500);
+  if (id === 'prongs') toast(d.rescue.prongs ? `Oxygen by nasal prongs: ${d.rescue.prongs} L/min` : 'Oxygen off', 2500);
 }
 
 /** The scope's own angle of view for a run, which goes in from over the face where it starts at the mouth. */
@@ -1053,6 +1054,7 @@ function tick() {
     composer.restore(snap); composer.jaw = jaw; composer.cancelNeutral();
     if (f.buttons & BTN.pause) { togglePause(true); return; }
     if (f.buttons & BTN.help) doForPatient('help');
+    if (f.buttons & BTN.oxygen) doForPatient('prongs');
     const k = cardPress(carePress, f);
     if (care.shown && care.now.out) { if (k === 'select') care.pick(); else if (k === 'up' || k === 'down') care.move(k === 'up' ? -1 : 1); }
     advanceRun(d, holding(composer.save()));
@@ -1066,6 +1068,7 @@ function tick() {
   if (b & BTN.tracker) setAid('tracker', !app.ui.tracker);
   if (b & BTN.where) setAid('where', !app.ui.where);
   if (b & BTN.help) { if (d && d.spasm) doForPatient('help'); else toast('Calling for help only does something with laryngospasm switched on (start screen).', 5000); }
+  if (b & BTN.oxygen) doForPatient('prongs');
   if (b & BTN.pause) {
     if (app.overlay === 'pause') togglePause(false);
     else if (d && (d.phase === 'running' || d.phase === 'ready')) togglePause(true);
@@ -1173,7 +1176,7 @@ function draw(dt) {
   octx.clearRect(0, 0, overlay.width, overlay.height);
   if (!d || !app.meshReady) { renderer.setClearColor(0x0b0d10, 1); renderer.clear(); return; }
   const ro = d.readout(), R = d.rescue, tip = smoothedLens(d.lens, dt);
-  const lens = scopeView.stepOut(dt, tip, () => mouthOf(d), { out: R.out && !R.returning, wipes: R.wipes, jaw: ro.jaw, mask: R.mask, spo2: ro.spo2, breath: d.patient.breathOut }), inside = lens === tip;
+  const lens = scopeView.stepOut(dt, tip, () => mouthOf(d), { out: R.out && !R.returning, wipes: R.wipes, jaw: ro.jaw, mask: R.mask, prongs: R.prongs, spo2: ro.spo2, breath: d.patient.breathOut }), inside = lens === tip;
   scopeView.setPose(lens.pos, lens.fwd, lens.up, inside ? d.patient.look.jolt : undefined);
   scopeView.setPatient(d.patient);
   scopeView.setCare(d.care, gfx.drops); // the saline, the suction and what is on the lens
@@ -1193,8 +1196,9 @@ function draw(dt) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
-  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null });
-  care.show(app.mode === 'live' ? cardOf(d) : null, { pad: '↑ ↓ to choose, Cross to do it', keys: '1 to 6, or ↑ ↓ and Enter', touch: '' }[app.inputKind]);
+  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs });
+  const bed = app.mode === 'live' ? cardOf(d) : null, last = bed ? Math.max(...bed.lines.map((l) => l.n || 0)) : 0;
+  care.show(bed, { pad: '↑ ↓ to choose, Cross to do it', keys: `1 to ${last}, or ↑ ↓ and Enter`, touch: '' }[app.inputKind]);
   document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
   document.body.classList.toggle('bedside', care.shown && care.now.out); // (and the touch controls, which would do nothing, make way for it)
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
@@ -1307,10 +1311,11 @@ function breathSound() {
   if (S && S.shut) sounds.stridor(d.patient.breath.n, S.air); else sounds.hush();
 }
 
-/** In practice, what set off a cough, each cause and place once a run, or a laryngospasm. Training keeps them for the results. */
+/** In practice, what set off a cough, each cause and place once a run, or a laryngospasm, and when oxygen is called for. Training keeps them for the results. */
 function patientNotes(d) {
   const told = (d.coughsTold ||= new Set());
   const how = (action) => { const { keys, pads } = controlsFor(action), k = (app.inputKind === 'pad' ? pads : app.inputKind === 'touch' ? [] : keys)[0]; return k ? ` (${k})` : ''; };
+  oxygenNote(d, how);
   for (const { type, by, where } of d.patient.take()) {
     if (d.mode === 'training') continue;
     const touched = `the scope touched ${COUGHED_AT[where] || 'the wall'}`;
@@ -1323,6 +1328,19 @@ function patientNotes(d) {
         : 'A cough: the saline set it off. Lignocaine first makes that less likely.', 6000);
     }
   }
+}
+
+/**
+ * Practice only: SpO2 has been more than 4% below where it started, or under 90%, for over a minute (British Thoracic
+ * Society 2013), so oxygen is called for. Said once each time it comes up, and not again until the saturation is back.
+ */
+function oxygenNote(d, how) {
+  const wants = d.patient.oxygen.wants && d.rescue.prongs < 6;
+  if (d.mode === 'training' || !wants) { if (!wants) d.oxygenTold = false; return; }
+  if (d.oxygenTold) return;
+  d.oxygenTold = true;
+  const lpm = d.rescue.prongs;
+  toast(`SpO₂ ${d.patient.oxygen.spo2}%: ${lpm ? `turn the oxygen up from ${lpm} L/min` : 'put the patient on nasal prongs'}${how('oxygen')}. More than 4% down, or under 90%, for over a minute.`, 8000);
 }
 
 /** One running tick for the rumble's movement gate. */

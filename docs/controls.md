@@ -18,7 +18,8 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Lignocaine, one 2 mL dose | G, a press for each dose | Create, the same | Lignocaine button, the same |
 | Jaw thrust (with laryngospasm or a relaxed throat switched on) | J: a tap for on and off, or hold it | D-pad left, the same | Jaw thrust button, a tap for on and off |
 | Call for help (with laryngospasm switched on) | H | D-pad right | Help button |
-| At the bedside (scope all the way back, then hold withdraw) | 1 to 6, or Up and Down and Enter | D-pad or right stick, then Cross | Tap a line of the card |
+| Oxygen by nasal prongs: a press steps 2, 4, 6 L/min, then off | X | R3 (press the right stick) | Oxygen button |
+| At the bedside (scope all the way back, then hold withdraw) | The number on the line, or Up and Down and Enter | D-pad or right stick, then Cross | Tap a line of the card |
 | Sound on and off | M, or Sound in the start and pause menus | Sound in the menus | Sound in the menus |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |

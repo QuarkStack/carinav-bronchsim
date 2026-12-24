@@ -116,14 +116,14 @@ test('the jaw thrust: a tap keeps it on until the next, a longer press only whil
   key.press(); go(0.1); key.let(); c.restore(kept); assert.equal(go(0.1), true, 'a press made while the menu was open is put back'); c.reset(); assert.equal(go(0.1), false, 'a new run starts without it');
 });
 
-test('its key is J and its button D-pad left, and H and D-pad right call for help; saves from before gain them unless they were in use', () => {
-  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 9);
-  for (const [action, button, key, before, text] of [['jaw', 'dpadLeft', 'KeyJ', 7, 'Jaw thrust'], ['help', 'dpadRight', 'KeyH', 8, 'Call for help']]) {
+test('its key is J and its button D-pad left, H and D-pad right call for help, and X and R3 give oxygen; saves from before gain them unless they were in use', () => {
+  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 10);
+  for (const [action, button, key, before, text, always] of [['jaw', 'dpadLeft', 'KeyJ', 7, 'Jaw thrust'], ['help', 'dpadRight', 'KeyH', 8, 'Call for help'], ['oxygen', 'r3', 'KeyX', 9, 'Oxygen', true]]) {
     assert.deepEqual([d.keys[action], d.buttons[button]], [[key], action]); assert.ok(ACTIONS[action] && KEY_ACTIONS.includes(action));
     const old = (change) => { const s = defaultSettings(); s.version = before; delete s.keys[action]; s.buttons[button] = 'none'; change(s); return mergeSettings(s); };
-    const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys[action], plain.buttons[button]], [9, [key], action]);
+    const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys[action], plain.buttons[button]], [10, [key], action]);
     const used = old((s) => { s.buttons[button] = 'clock'; s.keys.recentre = [key]; }); assert.deepEqual([used.buttons[button], used.keys[action], used.keys.recentre], ['clock', [], [key]]);
-    for (const kind of ['keys', 'pad']) { const has = (on) => legendItems(d, { kind, [action]: on }).some((x) => x.text === text); assert.equal(has(true), true); assert.equal(has(false), false, 'only in a run it matters in'); }
+    for (const kind of ['keys', 'pad']) { const has = (on) => legendItems(d, { kind, [action]: on }).some((x) => x.text === text); assert.equal(has(true), true); assert.equal(has(false), !!always, always ? 'oxygen can be given in any run' : 'only in a run it matters in'); }
   }
   const m = mapButtons(d, { dpadLeft: true }, {}, BTN), on = mapButtons(d, { dpadLeft: true }, { dpadLeft: true }, BTN);
   assert.ok(m.held & BTN.jaw && m.pressed & BTN.jaw); assert.ok(on.held & BTN.jaw && !(on.pressed & BTN.jaw)); assert.ok(mapButtons(d, { dpadRight: true }, {}, BTN).pressed & BTN.help);

@@ -4,7 +4,7 @@
 // dialog edits it. Settings are not recorded in replays: they shape the control frames, and the frames are.
 
 export const SETTINGS_KEY = 'bronchsim.controls';
-export const SETTINGS_VERSION = 9;
+export const SETTINGS_VERSION = 10;
 
 /** Actions a controller button or a key can be given. Held actions act while down; the rest act on the press. */
 export const ACTIONS = {
@@ -27,6 +27,7 @@ export const ACTIONS = {
   spray: { label: 'Lignocaine: one 2 mL dose' },
   jaw: { label: "Jaw thrust with Larson's manoeuvre: tap for on and off, or hold" },
   help: { label: 'Call for help (with laryngospasm switched on)' },
+  oxygen: { label: 'Oxygen by nasal prongs: 2, 4, 6 L/min, then off' },
   advance: { label: 'Advance', held: true },
   withdraw: { label: 'Withdraw', held: true },
   rollLeft: { label: 'Rotate anticlockwise', held: true },
@@ -45,7 +46,7 @@ export const PAD_BUTTONS = [
 
 /** Keyboard actions, in the order the dialog lists them. */
 export const KEY_ACTIONS = ['advance', 'withdraw', 'rollLeft', 'rollRight', 'tipUp', 'tipDown', 'leverNeutral', 'fine',
-  'suction', 'flush', 'spray', 'jaw', 'help', 'recentre', 'labels', 'overview', 'pause', 'name'];
+  'suction', 'flush', 'spray', 'jaw', 'help', 'oxygen', 'recentre', 'labels', 'overview', 'pause', 'name'];
 
 /** Keys the page keeps for itself (the aids that have a key of their own, sound, the outside view, the debug panel, start). */
 export const RESERVED_KEYS = {
@@ -209,14 +210,14 @@ export function defaultSettings() {
     buttons: {
       cross: 'recentre', circle: 'leverNeutral', square: 'name', triangle: 'labels',
       l1: 'clutch', r1: 'fine', l2: 'suction', r2: 'flush',
-      create: 'spray', options: 'pause', l3: 'leverHold', r3: 'none',
+      create: 'spray', options: 'pause', l3: 'leverHold', r3: 'oxygen',
       dpadUp: 'tipDown', dpadDown: 'tipUp', dpadLeft: 'jaw', dpadRight: 'help',
       ps: 'none', touchpad: 'overview', mute: 'none',
     },
     keys: {
       advance: ['ArrowUp'], withdraw: ['ArrowDown'], rollLeft: ['ArrowLeft'], rollRight: ['ArrowRight'],
       tipUp: ['KeyW'], tipDown: ['KeyS'], leverNeutral: ['Space'], fine: ['ShiftLeft', 'ShiftRight'],
-      suction: ['KeyQ'], flush: ['KeyF'], spray: ['KeyG'], jaw: ['KeyJ'], help: ['KeyH'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
+      suction: ['KeyQ'], flush: ['KeyF'], spray: ['KeyG'], jaw: ['KeyJ'], help: ['KeyH'], oxygen: ['KeyX'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
     },
     // controller sticks: response curve, dead zone, and the stick lever's mode. Hold (the lever stays where the
     // stick leaves it, like the real lever) is the default since feedback of 08/12/2026; L3 switches to spring-back
@@ -271,10 +272,11 @@ export function mergeSettings(saved) {
   // takes the new one
   if (isObj(saved) && (saved.version ?? 1) < 5 && s.markers.maxDeg === 40) s.markers.maxDeg = MARKER_RANGES.maxDeg[3];
   // version 6 (22/12/2026) added the saline flush, on R2 and F, version 7 (23/12/2026) lignocaine, on Create and G, and
-  // versions 8 and 9 (24/12/2026) the jaw thrust, on D-pad left and J, and the call for help, on D-pad right and H: a button
+  // versions 8 and 9 (24/12/2026) the jaw thrust, on D-pad left and J, and the call for help, on D-pad right and H, and version 10
+  // (25/12/2026) oxygen by nasal prongs, on R3 and X: a button
   // that was still free gets it, and the key does unless it had been given to something else (then the action has no key
   // until one is chosen)
-  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ'], [9, 'help', 'dpadRight', 'KeyH']]) {
+  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ'], [9, 'help', 'dpadRight', 'KeyH'], [10, 'oxygen', 'r3', 'KeyX']]) {
     if (!isObj(saved) || (saved.version ?? 1) >= from) continue;
     if (s.buttons[button] === 'none' && !Object.values(s.buttons).includes(action)) s.buttons[button] = action;
     if (KEY_ACTIONS.some((a) => a !== action && (s.keys[a] || []).includes(key))) s.keys[action] = [];

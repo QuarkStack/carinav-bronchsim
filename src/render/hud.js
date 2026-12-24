@@ -366,11 +366,12 @@ export class Hud {
       paused: 'Paused', finished: 'Finished',
     };
     this.status.textContent = phaseText[ro.phase] || ro.phase;
-    this.spo2El.hidden = this.plethEl.hidden = ro.spo2 == null; // (for now only a laryngospasm changes it)
+    this.spo2El.hidden = this.plethEl.hidden = ro.spo2 == null;
     if (ro.spo2 != null) {
       const low = ro.spo2 < 85 ? 2 : ro.spo2 < 90 ? 1 : 0;
-      put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.low = low || '';
-      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: 1 - drill.patient.spasm.air, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
+      const S = drill.patient.spasm;
+      put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.o2 = ro.prongs ? `O₂ ${ro.prongs} L/min` : ''; this.spo2El.dataset.low = low || '';
+      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
     }
     this.status.dataset.phase = ro.phase;
     put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);

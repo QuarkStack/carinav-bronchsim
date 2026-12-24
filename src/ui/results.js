@@ -155,6 +155,8 @@ function patientRows(p) {
     ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'fit')}, ${setOff(p.by)}` : 'None'],
     ...(S ? [['Laryngospasm', S.times ? `${times(S.times, 'time')}, ${Math.round(S.s)} s in all${S.shut ? ' and not over at the end' : ''}; ${setOff(S.by)}` : 'None']] : []),
     ...(p.jaw ? [[`Jaw thrust${relaxed ? ' (relaxed throat)' : ''}`, p.jaw.times ? `Held ${times(p.jaw.times, 'time')}, ${Math.round(p.jaw.s)} s in all` : 'Not used']] : []),
+    ...(p.oxygen ? [['SpO₂', `${p.oxygen.start}% at the start, lowest ${p.oxygen.low}%, ${p.oxygen.end}% at the end`],
+      ['Oxygen by nasal prongs', p.oxygen.most ? `First on at ${fmtTime(p.oxygen.at)}, up to ${p.oxygen.most} L/min, ${p.oxygen.lpm ? `${p.oxygen.lpm} L/min at the end` : 'off at the end'}` : 'Not used']] : []), // (runs recorded before v0.22.0 have neither)
   ];
 }
 

@@ -2,7 +2,7 @@
 // patient's face, with gauze beside it. One picture (pictures/face.webp, see NOTICE.md) stands in the scene as a sheet with
 // the mouth's opening cut out: near, the drawn mouth (upper.js) shows through it, further off the picture's own. The sheet has
 // depth (pictures/face-map.webp), so the teeth, the lips and the nose go by as solid things do. The gauze, the gloved hands of
-// a jaw thrust with Larson's manoeuvre and the oxygen mask are pictures of their own, laid over it. What is on the lens still
+// a jaw thrust with Larson's manoeuvre, the nasal prongs and the oxygen mask are pictures of their own, laid over it. What is on the lens still
 // lies over it all, until the tip is wiped. The mouth is in focus and everything round it is not, so that the face and the
 // drapes draw no attention; the gauze comes into focus only close up. Only a picture: nothing in a run depends on it.
 
@@ -23,6 +23,7 @@ const FOCUS = [215, 600];               // points from the mouth up to which it 
 const SOFT = 28, LAID = {
   gauze: { at: [1455, 550, 1835, 930], z: -92, soft: 20 },
   hands: { at: [-190, 860, 640, 1920], z: -40, both: true, soft: 16 },
+  prongs: { at: [295, 991, 1451, 1420], z: 10, soft: 14 },
   mask: { at: [330, 380, 1930, 1760], z: 24, soft: 16 },
 };
 
@@ -192,7 +193,7 @@ export class Bedside {
 
   /**
    * One frame of dt seconds. s: { out: the scope is right out; wipes: how often the tip has been wiped; jaw, mask: whether each is on;
-   * spo2: %; breath: how much of a breath out passes the mouth, 0..1 }.
+   * prongs: L/min of oxygen by nasal prongs, 0 for none; spo2: %; breath: how much of a breath out passes the mouth, 0..1 }.
    */
   update(dt, s) {
     const toward = (v, on, secs) => (on ? Math.min(1, v + dt / secs) : Math.max(0, v - dt / secs));
@@ -202,6 +203,7 @@ export class Bedside {
     this.jaw = toward(this.jaw, s.jaw, 0.35);
     this.shows.hands = toward(this.shows.hands || 0, s.jaw, 0.3);
     this.shows.mask = toward(this.shows.mask || 0, s.mask, 0.4);
+    this.shows.prongs = toward(this.shows.prongs || 0, s.prongs > 0, 0.4);
     this.shows.gauze = 1;
     this.mist += ((s.mask ? s.breath || 0 : 0) - this.mist) * Math.min(1, dt / 0.5);
     this.blue += (1 - smoothstep(70, 90, s.spo2 ?? 98) - this.blue) * Math.min(1, dt / 2);

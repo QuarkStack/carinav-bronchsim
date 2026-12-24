@@ -47,7 +47,8 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .hud-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .hud-timer { font: 600 30px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.02em; }
 .hud-status { color: var(--muted); font-size: 12px; }
-.hud-spo2 { font: 600 20px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--teal); }
+.hud-spo2 { font: 600 20px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--teal); white-space: nowrap; }
+.hud-spo2:not([data-o2=""])[data-o2]::after { content: attr(data-o2); display: block; font-size: 12px; margin-top: 3px; }
 .hud-spo2[data-low="1"] { color: var(--amber); }
 .hud-spo2[data-low="2"] { color: #ff6b5e; }
 .hud-pleth { flex: 1 1 120px; min-width: 0; height: 30px; align-self: center; }

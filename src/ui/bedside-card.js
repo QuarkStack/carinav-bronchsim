@@ -7,6 +7,7 @@ import { $, el } from './dom.js';
 
 /** Each line: what it is called, what it says once it is done, and why or how (shown in practice, and in the results for what was missed). */
 export const LINES = {
+  prongs: ['Oxygen by nasal prongs', 'Oxygen by nasal prongs', 'SpO₂ has been more than 4% down, or under 90%, for over a minute. Each press turns it up: 2, 4, 6 L/min, then off.'],
   clear: ['Scope out of the larynx', 'Scope out of the larynx', 'Draw straight back, then right out of the mouth. Never push through.'],
   help: ['Call for help', 'Help is on its way', 'Do not wait for SpO₂: it lags by 20 s or more.'],
   mask: ['100% oxygen: tight mask with CPAP', '100% oxygen: tight mask with CPAP', 'Scope right out first. Steady pressure, no hard squeezes.'],
@@ -17,19 +18,20 @@ export const LINES = {
 };
 
 /** The choices at the bedside in this run, in the order they always have. */
-export const choicesOf = (d) => [...(d.spasm ? ['help', 'mask'] : []), ...(d.jawMatters ? ['jaw'] : []), ...(d.spasm ? ['sedate'] : []), 'wipe', 'in'];
+export const choicesOf = (d) => [...(d.spasm ? ['help', 'mask'] : []), ...(d.jawMatters ? ['jaw'] : []), ...(d.spasm ? ['sedate'] : []), 'prongs', 'wipe', 'in'];
 
 /** What the card shows for a run now: { title, note, out, lines: [{ id, n, text, why, done, due, can }] }, or null for no card. */
 export function cardOf(d) {
   const R = d.rescue, P = d.patient, teach = d.mode !== 'training' && !!R.now, out = R.out && !R.returning;
+  const wants = d.mode !== 'training' && P.oxygen.wants && R.prongs < 6; // oxygen is called for (practice says so; training leaves it to the monitor)
   if (d.phase !== 'running' || !(out || teach)) return null;
-  const done = { clear: P.clear, help: R.helpS !== null, mask: R.mask, jaw: P.jaw, sedate: R.deepS !== null };
+  const done = { clear: P.clear, prongs: R.prongs > 0, help: R.helpS !== null, mask: R.mask, jaw: P.jaw, sedate: R.deepS !== null };
   const lines = choicesOf(d).map((id, i) => ({ id, n: i + 1, can: id === 'jaw' || R.can(id) })).filter((l) => out || !['wipe', 'in'].includes(l.id));
   if (teach) lines.unshift({ id: 'clear', n: null, can: false });
   for (const l of lines) {
     const [text, then, why] = LINES[l.id];
-    l.done = !!done[l.id]; l.text = l.id === 'help' && R.there ? 'Help is here' : l.done ? then : text;
-    l.why = teach && !l.done ? why : ''; l.due = teach && !l.done && l.id in done && l.id !== 'sedate';
+    l.done = !!done[l.id]; l.text = l.id === 'help' && R.there ? 'Help is here' : l.id === 'prongs' ? `Oxygen by nasal prongs${R.prongs ? `: ${R.prongs} L/min` : ''}` : l.done ? then : text;
+    l.why = (teach || (l.id === 'prongs' && wants)) && !l.done ? why : ''; l.due = (teach && l.id in done && l.id !== 'sedate' && l.id !== 'prongs' && !l.done) || (l.id === 'prongs' && wants);
   }
   const S = P.spasm;
   return { title: teach ? 'Laryngospasm: an emergency' : 'At the bedside', out, lines,

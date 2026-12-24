@@ -1,9 +1,13 @@
-// At the bedside (24/12/2026): the scope taken right out of the patient, and what can be done from there: the lens wiped on
+// At the bedside (24/12/2026; oxygen by nasal prongs 25/12/2026): the scope taken right out of the patient, and what can be done from there: the lens wiped on
 // gauze, and for a laryngospasm (spasm.js) help, oxygen under pressure by a tight mask, deeper sedation, and a jaw thrust with
 // Larson's manoeuvre, which has a button of its own (patient.js). Help, the jaw thrust and deeper sedation can be had with the
 // scope still in; the mask cannot, as it would not seal round it. Drugs and doses are left to the anaesthetic team: this is not
 // a simulator of anaesthesia. It also keeps when each step was taken, and says when the team has to take over, which ends the
 // run. What is chosen is kept with its tick (drill-reach.js, act), so a replay does the same at the same moments.
+// Oxygen by nasal prongs is the one thing here that can be asked for at any time, scope in or out: each press steps the flow
+// 2, 4, 6 L/min and off again (oxygen.js).
+
+import { FLOWS } from './oxygen.js';
 
 /** The numbers behind it, and where each comes from (estimate: set by eye, to be tuned). */
 export const RESCUE = {
@@ -19,7 +23,7 @@ export const RESCUE = {
   againS: { value: 4, basis: 'technique', note: 'a second spasm ends the procedure; it is on view for this long first' },
 };
 /** What can be asked for, by its name in a replay; the jaw thrust is a button. */
-export const ACTS = ['help', 'mask', 'sedate', 'wipe', 'in'];
+export const ACTS = ['prongs', 'help', 'mask', 'sedate', 'wipe', 'in'];
 /** What a laryngospasm needs, in the order the practice list and the results give it. */
 export const STEPS = ['clear', 'help', 'mask', 'jaw'];
 const v = (k) => RESCUE[k].value;
@@ -33,6 +37,9 @@ export class Rescue {
     this._heldS = 0; this._was = false; this._backS = 0; this._wipeS = 0;
     this.wipes = 0;         // times the gauze was chosen
     this.mask = false;
+    this.prongs = 0;        // L/min of oxygen by nasal prongs now (FLOWS, oxygen.js)
+    this.prongsS = null;    // s into the run when they first went on
+    this.mostLpm = 0;       // and the most they were ever set to
     this.helpS = null; this.deepS = null; // s since each was asked for
     this.spasms = [];       // each: { at: s into the run, by, where, clear, help, mask, jaw, sedate: s after it began, over, low: lowest SpO2 }
     this.now = null;        // the one that is on
@@ -55,6 +62,7 @@ export class Rescue {
 
   /** Whether this can be done now. */
   can(act) {
+    if (act === 'prongs') return true; // (they go on, and are turned up, with the scope in as well)
     if (act === 'help') return this.helpS === null;
     if (act === 'sedate') return this.deepS === null;
     return this.out && !this.returning;
@@ -63,6 +71,10 @@ export class Rescue {
   /** Do one of ACTS now; the mask goes on and off. Returns whether it could be done. */
   act(act) {
     if (!ACTS.includes(act) || !this.can(act)) return false;
+    if (act === 'prongs') {
+      this.prongs = FLOWS[(FLOWS.indexOf(this.prongs) + 1) % FLOWS.length];
+      if (this.prongs > this.mostLpm) { this.mostLpm = this.prongs; if (this.prongsS === null) this.prongsS = Math.round(this.t * 10) / 10; }
+    }
     if (act === 'help') this.helpS = 0;
     if (act === 'sedate') this.deepS = 0;
     if (act === 'mask') this.mask = !this.mask;

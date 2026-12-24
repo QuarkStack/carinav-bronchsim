@@ -11,7 +11,7 @@ import { BTN } from './control-frame.js';
 import { defaultSettings, keyAction } from './settings.js';
 
 const DEG = Math.PI / 180;
-const PRESSED = ['recentre', 'spray', 'jaw', 'help', 'labels', 'overview', 'pause', 'name']; // act once, on the press
+const PRESSED = ['recentre', 'spray', 'jaw', 'help', 'oxygen', 'labels', 'overview', 'pause', 'name']; // act once, on the press
 const SUCTION_START = 0.2; // how far the first touch of the key presses the suction button
 
 export class KeyboardMouse {

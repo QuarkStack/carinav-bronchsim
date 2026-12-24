@@ -18,8 +18,8 @@ Australian Consumer Law) allows.
 
 ## Pictures
 
-- `pictures/face.webp` was made with an image generator and shows no real person. The other files in `pictures/` (its depth, the gauze,
-  the hands and the mask) were drawn for this simulator.
+- `pictures/face.webp` and `pictures/prongs.webp` were made with an image generator and show no real person. The other files in
+  `pictures/` (the depth of the face, the gauze, the hands and the mask) were drawn for this simulator.
 
 ## Third-party data under a licence
 
@@ -96,6 +96,9 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Inter-Finger Variability of SpO2 During Hypoxemia and Step Resaturation. Healthcare. 2025;13(20):2648 (the way back on plain air). <https://www.mdpi.com/2227-9032/13/20/2648>
 - Pertzov B, et al. Significant delay in the detection of desaturation between finger transmittance and earlobe reflectance oximetry probes during fiberoptic bronchoscopy: analysis of 104 cases. Lung. 2019;197(1):67-72 (how late the finger probe is). <https://link.springer.com/article/10.1007/s00408-018-0180-0>
 - Severinghaus JW. Simple, accurate equations for human blood O2 dissociation computations. J Appl Physiol. 1979;46(3):599-602.
+- Pirozynski M, Sliwinski P, Zielinski J. Effect of different volume of BAL fluid on arterial oxygen saturation. Eur Respir J. 1988;1(10):943-947 (how far the saturation falls with 100 and 200 mL, and how long it takes to come back).
+- Gibson PG, Breit SN, Bryant DH. Hypoxia during bronchoalveolar lavage. Aust N Z J Med. 1990;20(1):39-43 (the fall is largest when bronchoscopy includes a lavage).
+- Performing bronchoalveolar lavage as per the American Thoracic Society guidelines 2012: an analysis of 100 consecutive cases. J Pak Med Assoc. 2013;63(11):1363-1367 (the mean saturation during a lavage on air and on 5 L/min by nasal prongs, and the time back to baseline). <https://archive.jpma.org.pk/article-details/5156>
 - Bohringer C. Distraction of the anesthesiologist and lack of resuscitation drugs resulting in delayed treatment of laryngospasm. PSNet, Agency for Healthcare Research and Quality. 2023 (positive pressure should not be the main treatment). <https://psnet.ahrq.gov/web-mm/distraction-anesthesiologist-and-lack-resuscitation-drugs-resulting-delayed-treatment>
 - Stahl DL, Richard KM, Papadimos TJ. Complications of bronchoscopy: a concise synopsis. Int J Crit Illn Inj Sci. 2015;5(3):189-195 (how often). <https://pmc.ncbi.nlm.nih.gov/articles/PMC4613418/>
 - Kuna ST, Woodson LC, Solanki DR, Esch O, Frantz DE, Mathru M. Effect of progressive mandibular advancement on pharyngeal airway size in anesthetized adults. Anesthesiology. 2008;109(4):605-612 (how far the throat falls back, and what moving the jaw gives back). <https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140>
