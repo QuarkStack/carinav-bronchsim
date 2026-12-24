@@ -54,6 +54,14 @@ test('the gauze: the lens is clean a moment after it is chosen, and not before; 
   }
 });
 
+test('the lens cools while the scope is out, and fogs on the way back in, from the mouth or from the trachea; not after a moment', () => {
+  const { airway: a, sdf: s } = anatomy();
+  for (const o of [{}, { airway: a, sdf: s, start: 'trachea' }]) {
+    const fog = (out) => { const d = outside(o); d.care.lensC = 37; go(d, out); assert.equal(d.act('in'), true); let most = 0; for (let k = 0; k < 40; k++) { go(d, 0.1, { advance: 1 }); most = Math.max(most, d.care.fog); } return most; };
+    const [soon, late] = [fog(6), fog(90)]; assert.ok(soon < 0.02 && late > 0.2, `${soon} ${late}`);
+  }
+});
+
 test('every step at once: the cords open within half a minute, SpO2 stays above 90%, and the scope may go back in', () => {
   const d = shock(outside()); go(d, 3); d.act('help'); go(d, 2); d.act('mask'); go(d, 60, { buttons: BTN.jaw });
   const [s] = d.rescue.spasms; assert.ok(s.over > 12 && s.over < 32, JSON.stringify(s)); assert.ok(s.low > 90); assert.equal(d.rescue.ends, null); assert.ok(d.rescue.there);
@@ -79,7 +87,7 @@ test('a replay goes out, does the same at the same moments and ends the same; on
   assert.deepEqual(d.acts.map((e) => e.act), ['sedate', 'wipe', 'help', 'mask', 'in']); assert.ok(ACTS.every((x) => d.acts.some((e) => e.act === x)));
   const again = rerunReplay(d.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring }); assert.equal(again.drill.rod.stateHash(), d.rod.stateHash()); assert.deepEqual(again.drill.summary.acts, d.summary.acts); assert.deepEqual(again.drill.summary.patient, d.summary.patient);
   assert.equal(optionsOf({ summary: {} }).acts, null); assert.equal(optionsOf({}).acts, undefined);
-  const old = go(drill({ acts: null }), 0.8, { advance: -1 }); old.care.dirty('clot'); go(old, 0.8, { advance: -1 }); go(old, 0.1); assert.equal(old.rescue.out, false); assert.ok(old.care.dirt() < 0.01); assert.equal(old.finish().lensCare.cleared.gauze, 1);
+  const old = go(drill({ acts: null }), 0.8, { advance: -1 }); old.care.dirty('clot'); go(old, 0.8, { advance: -1 }); go(old, 0.1); assert.equal(old.rescue.out, false); assert.equal(old.care.blood, 0); assert.equal(old.finish().lensCare.cleared.gauze, 1);
 });
 
 test('the card: in training the same choices in the same order, spasm or not, and never a hint; in practice what is due, with the scope in too', () => {

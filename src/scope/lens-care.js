@@ -48,7 +48,11 @@ export const CARE = {
   },
   rinses: { value: 0.35, basis: 'estimate', note: 'each mL of saline drawn up carries this many mL of thick mucus on up the channel' },
   tries: { value: 3, basis: 'technique', note: 'failed tries before the gauze is suggested (2 to 3)' },
-  warmS: { value: 18, basis: 'estimate', note: 'a cold lens fogs in the warm wet mouth and clears as it warms, over about this long' },
+  airC: { value: [32, 35.5], basis: 'derived', note: 'the air at the top of the trachea and in the subsegmental bronchi, measured in quiet breathing (McFadden 1985). It is wet through, so a lens colder than it fogs' },
+  roomC: { value: 21, basis: 'estimate', note: 'the room, and a scope that has hung in it' },
+  bodyC: { value: 37, basis: 'estimate', note: 'where a lens in the patient ends up: a little warmer than the air there, by its own light' },
+  warmS: { value: 18, basis: 'estimate', note: 'and it gets there over about this long (usual teaching: wait about 10 s once through the nose)' },
+  coolsS: { value: 45, basis: 'estimate', note: 'out in the room, wet, it cools again over about this long: from a heat balance of a 5 mm tip in still air' },
   doseMl: { value: 2, basis: 'technique', note: 'one squirt of lignocaine (aliquots of 2 mL: British Thoracic Society guideline 2013)' },
   doseS: { value: 0.35, basis: 'estimate', note: 'a brisk squirt takes this long' },
   doseShows: { value: 0.6, basis: 'estimate', note: 'how much of a flush of saline it looks like as it goes over the lens (1: all of it)' },
@@ -118,7 +122,7 @@ export class LensCare {
    * @param o.nearMm    where its depth of field begins (mm): the view reddens from there in
    * @param o.gap       free distance ahead of the lens at the start (mm)
    * @param o.seed      the run's seed string
-   * @param o.cold      start with a cold lens, which fogs in the warm mouth
+   * @param o.cold      start with a lens as cold as the room, which fogs in the warm mouth
    * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
    * @param o.secretions what lies in the airways at the start: 'none' (default), 'dilute', 'thin', 'thick' or 'mixed' (secretions.js)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
@@ -180,7 +184,7 @@ export class LensCare {
 
     // on the lens, besides the drops and mucus in fx
     this.blood = 0; this.bloodDir = [1, 0];
-    this.fog = 0; this.cold = o.cold ? 1 : 0;
+    this.fog = 0; this.lensC = (o.cold ? CARE.roomC : CARE.bodyC).value; // of water breathed onto it; and how warm it is (°C)
     this.stuck = { mucus: 0, blood: 0 }; // the part of each that will not wash off at once
     this.tries = 0;
     this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
@@ -226,9 +230,9 @@ export class LensCare {
 
   /**
    * One tick of the run. suction: 0..1; flush, spray: the control is held; lens: { pos, fwd, up }; gap: free distance ahead
-   * of the lens (mm); wet: how much fluid the wall carries here (lens-fx.js).
+   * of the lens (mm); wet: how much fluid the wall carries here (lens-fx.js); out: the scope is out of the patient.
    */
-  update(dt, { suction = 0, flush = false, spray = false, lens = null, gap = 50, wet = 0.3 } = {}) {
+  update(dt, { suction = 0, flush = false, spray = false, lens = null, gap = 50, wet = 0.3, out = false } = {}) {
     this.t += dt;
     this.red += (this.redAt(gap) - this.red) * Math.min(1, dt / RED_S);
     this._where(lens, flush || spray);
@@ -237,6 +241,7 @@ export class LensCare {
     this._draw(dt, clamp(suction, 0, 1), lens);
     this._water(dt, lens);
     this._wall(dt, lens, gap, wet);
+    this._breathedOn(dt, lens, out);
     this._tally(dt);
   }
 
@@ -284,7 +289,7 @@ export class LensCare {
       this._washed = true;
       for (const d of this.fx.drops) d.full *= Math.exp(-1.2 * ml);
       this._soften(0.28 * ml);
-      this.fog *= Math.exp(-2 * ml); this.cold *= Math.exp(-2 * ml);
+      this.fog *= Math.exp(-2 * ml); // (it comes back if the lens is still cold)
       this._did('flush');
     }
     // white for a tenth of a second, then cloudy, clearing over about a second
@@ -607,7 +612,7 @@ export class LensCare {
     fx.update(dt, { red: this.red, wet: this.under > 0.3 ? 0 : wet, lens, gap });
     const mm = Math.max(0, fx._wiped - before); // slid gently on the wall this tick
     if (mm > 0) {
-      this.fog *= Math.exp(-mm); this.cold *= Math.exp(-mm);
+      this.fog *= Math.exp(-mm); this.lensC += (CARE.bodyC.value - this.lensC) * (1 - Math.exp(-mm / 3)); // (and the wall warms the lens)
       if (this.blood > this.stuck.blood) this.blood = this.stuck.blood + (this.blood - this.stuck.blood) * Math.exp(-mm / 8);
       if (fx._wiped > 1) this._did('wipe');
     } else if (before >= 3 && fx._wiped === 0) { this.stuck.mucus *= 0.75; this._tried(); } // lifted off after a wipe
@@ -616,15 +621,23 @@ export class LensCare {
     if (this.blood > 0) this.stuck.blood = Math.max(this.stuck.blood, Math.min(this.blood, this.stuck.blood + ((0.6 * this.blood - this.stuck.blood) * dt) / 25));
     if (this.blood < 0.02) { this.blood = 0; this.stuck.blood = 0; }
     if (this.stuck.mucus < 0.04) this.stuck.mucus = 0;
-    // a cold lens fogs in warm wet air until it has warmed up
-    if (this.cold > 0.01 || this.fog > 0) {
-      this.cold *= Math.exp(-dt / CARE.warmS.value);
-      this.fog += (0.4 * this.cold - this.fog) * ease(dt, 1.5);
-      if (this.fog < 0.01 && this.cold < 0.02) { this.fog = 0; this.cold = 0; }
-    }
     // the plain redness of a patch that was sucked on fades; petechiae stay
     for (const m of this.marks) if (!m.petechiae && m !== this._mark) m.k -= dt / 240;
     if (this.marks.some((m) => m.k <= 0.02 && m !== this._mark)) this.marks = this.marks.filter((m) => m.k > 0.02 || m === this._mark);
+  }
+
+  /**
+   * Fog: what the wet air of the airways leaves on a lens colder than it is. The air is warmer the further down, so a cold lens
+   * fogs all the way; once it has warmed up there is no more, and what there was dries off. Out in the room (out) it cools.
+   */
+  _breathedOn(dt, lens, out) {
+    const [top, deep] = CARE.airC.value, room = CARE.roomC.value;
+    this.lensC += ((out ? room : CARE.bodyC.value) - this.lensC) * ease(dt, (out ? CARE.coolsS : CARE.warmS).value);
+    if (this.fog === 0 && (out || this.lensC >= deep)) return;
+    const at = lens && !out ? this.sdf.locate(lens.pos) : null, air = top + (deep - top) * (at ? Math.min(1, (at.branch.depth + at.t) / 4) : 0);
+    const want = out ? 0 : 0.4 * clamp((air - this.lensC) / (air - room), 0, 1);
+    this.fog += (want - this.fog) * ease(dt, 1.5);
+    if (this.fog < 0.01 && want < 0.01) this.fog = 0;
   }
 
   /** Washing takes mucus and blood down toward the part that has stuck; k: how much washing. */
@@ -637,7 +650,7 @@ export class LensCare {
   /** With the scope right out, the tip is wiped with saline gauze (rescue.js): whatever is on it comes off. */
   wipe() {
     if (this.dirt() < 0.05) return;
-    this.fx.drops = []; this.fx.smear = 0; this.blood = 0; this.fog = 0; this.cold = 0;
+    this.fx.drops = []; this.fx.smear = 0; this.blood = 0; this.fog = 0;
     this.stuck.mucus = 0; this.stuck.blood = 0;
     this._did('gauze');
     this._tell('gauze');
@@ -683,7 +696,7 @@ export class LensCare {
     if (what === 'drops') this.fx.splash(1);
     if (what === 'mucus' || what === 'thick') { this.fx._smearFrom(); this.fx.smear = 1; this.stuck.mucus = what === 'thick' ? 0.5 : 0; }
     if (what === 'blood' || what === 'clot') { this.bloodDir = this._dir(); this.blood = 0.85; this.stuck.blood = what === 'clot' ? 0.5 : 0; }
-    if (what === 'fog') { this.cold = 1; this.fog = 0.5; }
+    if (what === 'fog') { this.lensC = CARE.roomC.value; this.fog = 0.5; }
   }
 
   /** What was done, for the results. */

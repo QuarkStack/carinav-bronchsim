@@ -26,7 +26,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.20.0-m4';
+export const SIM_VERSION = '0.20.1-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -372,7 +372,7 @@ export class ReachDrill {
     if (this.upperSteps) this.scorer.live.region = this.upperSteps.region;
     this.care.update(this.dt, {
       suction: q.suction, flush: (q.buttons & BTN.flush) !== 0, spray: (q.buttons & BTN.spray) !== 0,
-      lens: this.lens, gap: this.lensMm, wet: this.upperSteps && this.upperSteps.region ? 1 : 0.3,
+      lens: this.lens, gap: this.lensMm, wet: this.upperSteps && this.upperSteps.region ? 1 : 0.3, out: this.rescue.out,
     });
     this.rescue.update(this.dt, this.rod.insertion, q.advance < 0);
     if (this._scheduled.length) this._applyScheduled();

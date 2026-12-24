@@ -39,7 +39,8 @@
 - Only coughs and the stridor of a laryngospasm are heard: no suction, no fluid, no monitor. The stridor is a few recordings, made louder and quieter
   as the cords let more or less air past, not worked out from the flow of air.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
-  runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
+  runs off by itself and how fast a lens warms up in the patient and cools in the room are estimates; the debug panel lists them.
+  Saline and the gauze do not cool the lens here, and the light does not warm it before it goes in. The wall that folds
   over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.
 - The drawn back wall of the trachea and main bronchi is smoothed by up to about 1 mm near the ends of a branch; the
   wall the scope feels is unchanged.

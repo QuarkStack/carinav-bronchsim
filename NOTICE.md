@@ -125,6 +125,17 @@ these published measurements, cited in the file by each value. No mesh, scan or 
 - Dua K, et al. Am J Physiol Gastrointest Liver Physiol 2011;301:G197-G202 (how much water the throat holds before it runs into the larynx, in 25 volunteers with it
   numbed, sitting at 45 degrees: used to check the pool behind the larynx, not to shape it). <https://pmc.ncbi.nlm.nih.gov/articles/PMC3154610>
 
+## Published sources for fog on the lens
+
+- McFadden ER Jr, Pichurko BM, Bowman HF, Ingenito E, Burns S, Dowling N, Solway J. Thermal mapping of the airways in humans. J Appl Physiol. 1985;58:564 (how warm the air is
+  on the way down). <https://pubmed.ncbi.nlm.nih.gov/3980358>
+- Nabeel A, Al-Sabah SK, Ashrafian H. Effective cleaning of endoscopic lenses to achieve visual clarity for minimally invasive abdominopelvic surgery: a systematic review. Surg Endosc. 2022
+  (why a lens fogs, and fogs again after cleaning). <https://doi.org/10.1007/s00464-021-08519-6>
+- Park JW, Choi HJ. Study on the effect of a cold environment on the quality of three video laryngoscopes. Clin Exp Emerg Med. 2019;6:351-355 (how long a cold lens stays misted).
+  <https://www.ceemjournal.org/journal/view.php?number=256>
+- Huitink JM, Eipe N, Cocciante A, Krage R, Segal R. A problem based approach to awake flexible optical intubation. 2013 (waiting for the lens to warm).
+  <https://www.airwaymanagementacademy.com/wp-content/uploads/2017/11/A_problem_based_approach_to_awake_flexible_optical_intubation.pdf>
+
 ## Scoring, drills and scope mechanics
 
 - Colt HG. Published ten-point bronchoscopic inspection checklist. Bronchoscopy International, 2010. The

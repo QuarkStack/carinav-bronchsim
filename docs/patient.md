@@ -140,7 +140,8 @@ teeth to look down on the face, from the head end or from the front as chosen un
 choices, always the same ones in the same order: call for help, 100% oxygen by a tight mask with CPAP, a jaw thrust with Larson's
 manoeuvre, ask anaesthetics to deepen the sedation (these four with laryngospasm on), wipe the lens on the gauze, and go back in. Help,
 the jaw thrust and deeper sedation can be had with the scope in as well; the mask cannot, as it would not seal round it. It comes off
-when the scope goes back in. The clock and the patient go on meanwhile. A run that starts in the trachea has the gauze too.
+when the scope goes back in. The clock and the patient go on meanwhile, and the lens cools, so after more than a few seconds out it fogs again on the way
+back in (docs/fluid.md). A run that starts in the trachea has the gauze too.
 
 The face is one picture with depth, stood up in front of the modelled mouth, tongue and teeth (`src/render/bedside.js`); the gauze, the hands and the mask are
 pictures laid over it. The mouth is in focus and the rest of the face, the drapes and the gauze are not, so that they do not distract; the gauze sharpens once

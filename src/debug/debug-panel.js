@@ -156,6 +156,7 @@ const LIVE = [
   ['nan', 'Numerical resets', 'Times the physics went unstable and the scope was reset. Should stay at 0: if it rises, '
     + 'something in Physics is set too stiff.'],
   ['lens', 'Free view ahead (mm)', 'Distance from the lens to the wall straight ahead. Under a millimetre or two is a red-out.'],
+  ['lensC', 'Lens (°C), fog on it (%)', 'A lens colder than the wet air round it fogs: about 32 °C from the mouth to the top of the trachea, 35.5 °C in the small bronchi. It warms up in the patient and cools again out in the room.'],
   ['red', 'Red-out (0 to 1)', 'How much of the view is wall. The summary counts time above 0.8.'],
   ['exp', 'Auto-exposure', 'Brightness the view is using, as a real scope would brighten in a wide airway.'],
   ['branch', 'Tip in branch', 'Which bronchus the tip is in, by the table\'s own names.'],
@@ -354,7 +355,7 @@ export class DebugPanel {
       ['thick', 'Thick mucus', 'Half of it has stuck, and halves with each flush and suction.'],
       ['blood', 'Blood', 'Fresh blood: flush it, a wipe only spreads it.'],
       ['clot', 'Clot', 'Half of it has set: two or three flushes, or gauze.'],
-      ['fog', 'Fog', 'A cold lens in warm air: a wipe or a flush clears it, or half a minute of waiting.'],
+      ['fog', 'Fog', 'A lens as cold as the room: it clears as it warms, in about 20 s, or sooner slid along the wall. A flush clears it only for a moment.'],
     ]) {
       const b = el('button', 'btn tiny ghost', label);
       b.title = tip;
@@ -421,7 +422,7 @@ export class DebugPanel {
     const sc = cfg.scoring;
     add('tip contact frontal force N', { value: sc.tip_contact?.frontal_force_N, basis: sc.tip_contact?.basis });
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
-    for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['warmS', 'a cold lens warming up, s']]) add(name, CARE[k]);
+    for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['roomC', 'the room, °C'], ['warmS', 'a cold lens warming up in the patient, s'], ['coolsS', 'and cooling again out in the room, s']]) add(name, CARE[k]);
     for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['swells', 'thick mucus taken up by saline: how many times its volume of cloudy mucus it makes'], ['breathS', 'breathing mixing the small airways with what stands above them, share a second'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
     for (const [k, name] of [['breathS', 'one quiet breath, s'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
     for (const [k, name] of [['limit', 'irritation that sets off a laryngospasm'], ['settlesS', 'that irritation settling, s'], ['closesS', 'cords closing, s'], ['ajar', 'share of the air they let past as that begins'], ['quick', 'length of a breath meanwhile, share of a quiet one'], ['grip', 'how hard one has to be worked at'], ['eases', 'how much of that goes each second: left alone, and more with a jaw thrust, the mask, deeper sedation'], ['inTheWay', 'share of it with the scope still in the larynx'], ['numb', 'more of it in a numbed larynx, up to'], ['partS', 'grip left when the cords begin to come apart']]) add(name, SPASM[k]);
@@ -499,6 +500,7 @@ export class DebugPanel {
     L.hard.textContent = String(rod.stats.hardHits);
     L.nan.textContent = String(rod.stats.nanResets);
     L.lens.textContent = d.drill.lensMm.toFixed(1);
+    L.lensC.textContent = `${d.drill.care.lensC.toFixed(1)}, ${Math.round(100 * d.drill.care.fog)}`;
     L.red.textContent = d.red.toFixed(2);
     L.exp.textContent = d.exposure.toFixed(2);
     L.branch.textContent = sc.live.branch || '-';

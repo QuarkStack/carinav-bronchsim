@@ -20,11 +20,23 @@ What clears what:
 
 | On the lens | Looks like | Clears with |
 | --- | --- | --- |
-| Drops, fog | Out-of-focus discs; an even milky haze | The wipe, or a flush. Fog comes at a mouth start and goes by itself as the lens warms |
+| Drops | Out-of-focus discs | The wipe, or a flush |
+| Fog | An even milky haze | The wipe, which warms the lens as well; or about 20 s of waiting. While the lens is cold a flush clears it only for a moment |
 | Thin mucus | A whitish, streaked film over one side | The wipe, or a flush with brief suction |
 | Fresh blood | A red film | A flush with brief suction. The wipe only spreads it |
 | Thick mucus, clot | The same, and part of it stays | Halves with each flush and suction |
 | Anything, after two or three tries | | Gauze: take the scope right out and keep withdrawing for a moment. The clock runs on |
+
+**Fog** (0.20.1) is water from the air of the airways, settling on a lens that is colder than that air. The air there is wet through and gets warmer
+on the way down: 32 °C at the top of the trachea and 35.5 °C in the subsegmental bronchi in quiet breathing
+([McFadden 1985](https://pubmed.ncbi.nlm.nih.gov/3980358)). So a lens at room temperature fogs in the mouth, and would at any depth; once it is warmer than
+the air it does not, and nothing builds up, however long the run. Taken out for cleaning it cools and fogs again
+([Nabeel 2021](https://link.springer.com/article/10.1007/s00464-021-08519-6), a review of keyhole surgery). Here the lens has a temperature. It starts at 21 °C at the
+mouth, and warm in the trachea; it warms toward 37 °C in the patient (two thirds of the way in 18 s) and cools toward 21 °C out in the room (45 s).
+That makes about 20 s of fog on the first way in, none after a quick wipe on the gauze, a light mist after half a minute out, and as much as the first time
+after a few minutes. **The two times are estimates**: no published ones for a bronchoscope were found. A book on awake intubation waits about 10 s once through the
+nose ([Huitink 2013](https://www.airwaymanagementacademy.com/wp-content/uploads/2017/11/A_problem_based_approach_to_awake_flexible_optical_intubation.pdf)); an unheated video laryngoscope
+from a refrigerator stayed misted for over 30 s in a warm wet manikin ([Park 2019](https://www.ceemjournal.org/journal/view.php?number=256)).
 
 **Suction on the wall** pulls the wall in. A segment shuts over the lens in under half a second and springs open in a
 tenth when you let go. In a larger airway it happens when the channel's side of the tip (3 o'clock in the view) is

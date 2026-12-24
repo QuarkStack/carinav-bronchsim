@@ -92,7 +92,7 @@ test('as air returns the last water is drawn off toward the channel, or down whe
 
 test('one flush with suction takes drops, thin mucus, fresh blood and fog; without suction it leaves drops', () => {
   for (const what of ['drops', 'mucus', 'blood', 'fog']) {
-    const c = make(); c.dirty(what);
+    const c = make(); c.dirty(what); c.lensC = 37; // (warm: a cold lens fogs again, below)
     assert.ok(c.dirt() > 0.2, `${what} shows`);
     flushed(c, { lens: TRACHEA });
     assert.ok(c.dirt() < 0.06, `${what}: ${c.dirt()} left`);
@@ -129,15 +129,17 @@ test('thick mucus and clot come off by halves, and after three tries the gauze i
   assert.deepEqual(said, [false, false, true]);
 });
 
+/** The lens slid gently along the wall for s seconds. */
+const wipe = (c, s) => {
+  for (let k = 0; k < Math.round(s / DT); k++) {
+    const p = SEG.pos.map((x, i) => x + SEG.up[i] * 5 * k * DT);
+    c.update(DT, { lens: { ...SEG, pos: p }, gap: 1.0, wet: 0.3 });
+  }
+};
+
 test('a gentle wipe takes thin mucus and fog but only spreads blood', () => {
-  const wipe = (c, s) => {
-    for (let k = 0; k < Math.round(s / DT); k++) {
-      const p = SEG.pos.map((x, i) => x + SEG.up[i] * 5 * k * DT);
-      c.update(DT, { lens: { ...SEG, pos: p }, gap: 1.0, wet: 0.3 });
-    }
-  };
   for (const what of ['mucus', 'fog']) {
-    const c = make(); c.dirty(what); if (what === 'fog') c.cold = 0;
+    const c = make(); c.dirty(what);
     wipe(c, 3);
     assert.ok(c.fx.smear + c.fog < 0.1, `${what} ${c.fx.smear + c.fog}`);
   }
@@ -194,21 +196,45 @@ test('suction in the open, or with water to draw, does not take the wall', () =>
 
 test('gauze takes off whatever is on the lens', () => {
   const c = make(); for (const w of ['drops', 'thick', 'clot', 'fog']) c.dirty(w);
-  run(c, 0.1); assert.ok(c.dirt() > 0.5); c.wipe(); run(c, 0.1); assert.ok(c.dirt() < 0.01, `left ${c.dirt()}`);
+  const out = { out: true }; // (where the gauze is)
+  run(c, 0.1, out); assert.ok(c.dirt() > 0.5); c.wipe(); run(c, 0.1, out); assert.ok(c.dirt() < 0.01, `left ${c.dirt()}`);
   assert.equal(c.summary().cleared.gauze, 1); assert.deepEqual(c.take(), ['gauze']);
-  c.wipe(); run(c, 0.1); assert.equal(c.summary().cleared.gauze, 1, 'a clean one is not counted');
+  c.wipe(); run(c, 0.1, out); assert.equal(c.summary().cleared.gauze, 1, 'a clean one is not counted');
 });
 
-test('the same seed leaves the same lens; a cold lens fogs in the mouth and clears as it warms', () => {
+test('the same seed leaves the same lens', () => {
   assert.equal(seedNumber('a'), seedNumber('a')); assert.notEqual(seedNumber('a'), seedNumber('b'));
   const go = (seed) => { const c = make({ seed }); c.dirty('drops'); flushed(c); run(c, 2, { suction: 1 }); return JSON.stringify([c.fx.drops, c.marks, c.swirlDir, c.summary()]); };
   assert.equal(go('one'), go('one'));
   assert.notEqual(go('one'), go('two'));
-  const cold = make({ cold: true });
-  run(cold, 5);
-  assert.ok(cold.fog > 0.2 && cold.state() === 'fog', `fog ${cold.fog}`);
-  run(cold, 85);
-  assert.ok(cold.fog < 0.05, `fog ${cold.fog} after 90 s`);
+});
+
+/** The thickest the fog gets in s seconds. */
+const thickest = (c, s, o) => { let most = 0; run(c, s, o, (t, k) => { most = Math.max(most, k.fog); }); return most; };
+
+test('a lens as cold as the room fogs in the wet air of the airways, and clears by itself as it warms; then there is no more, however long the run', () => {
+  const c = make({ cold: true });
+  run(c, 5, { lens: TRACHEA });
+  assert.ok(c.fog > 0.2 && c.state() === 'fog', `fog ${c.fog}`);
+  run(c, 25, { lens: TRACHEA });
+  assert.ok(c.fog < 0.05, `fog ${c.fog} after 30 s`);
+  assert.equal(thickest(run(c, 30), 300), 0, 'nothing builds up, nor deeper down');
+});
+
+test('out in the room it cools and fogs again on the way back in: hardly after a quick wipe, as much as the first time after a few minutes', () => {
+  const back = (s) => { const c = run(make(), s, { out: true, lens: TRACHEA }); assert.equal(c.fog, 0, 'not while it is out'); return thickest(c, 20, { lens: TRACHEA }); };
+  const first = thickest(make({ cold: true }), 20, { lens: TRACHEA }), [quick, half, long] = [10, 30, 240].map(back);
+  assert.ok(first > 0.25 && first < 0.4, `${first}`);
+  assert.ok(quick < 0.02 && half > 0.03 && half < 0.5 * first && long > 0.95 * first, `${quick} ${half} ${long} of ${first}`);
+});
+
+test('the air is warmer deeper down, so a lens still cool fogs there again; a flush clears it only for a moment, sliding along the wall for good', () => {
+  const at = (lens) => { const c = make(); c.lensC = 32.5; return thickest(c, 5, { lens }); };
+  assert.ok(at(TRACHEA) < 0.01 && at(SEG) > 0.02, `${at(TRACHEA)} ${at(SEG)}`);
+  const f = make(); f.dirty('fog'); run(f, 0.8, { flush: true, lens: TRACHEA });
+  assert.ok(f.fog < 0.12, `${f.fog}`); assert.ok(thickest(f, 5, { lens: TRACHEA }) > 0.2);
+  const w = make(); w.dirty('fog'); wipe(w, 2);
+  assert.ok(w.fog < 0.05 && thickest(w, 5) < 0.05, `${w.fog}`);
 });
 
 // ---------------------------------------------------------------- the run, its replay and the controls
