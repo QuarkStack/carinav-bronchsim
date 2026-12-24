@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.20.0)
+# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.21.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -15,7 +15,7 @@ in a cough. So hold the tip centred just above the cords, and pass as they open.
 - With the scope between them they close round it, to within 0.15 mm, and never push it.
 - Landmark rings and labels on the cords move with them.
 
-The lungs do not move yet, and the trachea does not narrow with each breath out.
+Breathing does not move the lungs yet, and the trachea does not narrow with each quiet breath out. In a cough it does, and so do the bronchi (below).
 
 ## Cough
 
@@ -46,15 +46,45 @@ Coughs come in fits: now and then one alone, mostly three to five, six at the mo
 seconds in which little sets it off. In each cough:
 
 - a quick breath in, the cords shut and the false cords squeeze together over them, for about 0.2 s; then the burst;
-- in the trachea and main bronchi the back wall bulges forward and the picture is lost for about a third of a second, in
+- the airways narrow (see the next part), and the picture is lost for about a third of a second, in
   streaks and flashes, and comes back dark. Each next cough of a fit takes about a quarter less of the view. Above the cords it blurs;
 - every cough shakes the picture;
 - it is heard: a recording picked at random, one of two for the first cough of a fit and one of four for the later ones, a little
   quieter when the cough is weaker (M or the Sound window turns it off; the choice of recording changes nothing in the run);
 - the air carries fluid back up the airway, with a mouth start up into the throat, and up to 14 drops land on the lens, from the last cough of a fit as from the first.
 
-The scope itself is not moved by a cough, and the bulging wall is drawn only. In practice mode a line says what set off a cough, once for
+The scope itself is not moved by a cough. In practice mode a line says what set off a cough, once for
 each cause and place in a run. The panel counts the coughs, and the results say what set them off.
+
+## How a cough narrows the airways
+
+Since 0.21.0 (`src/anatomy/squeeze.js`; the numbers are `GIVES` there). Two things do it:
+
+- **The pressure round the airways** while the air rushes out. It squeezes the trachea in the chest, the main bronchi, the bronchus
+  intermedius and the lobar bronchi, and the segments little, because the pressure inside those is still about as high as outside.
+- **The lungs emptying.** Each cough of a fit blows out half of the air that can still be coughed out, with no breath in between: in 20 healthy
+  adults the first cough brought 40 to 70% of all that a fit did and the second 20 to 30% ([Hegland 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3701804)).
+  The bronchi further out lose the pull that holds them open, so later in a fit the narrowing reaches the segments and the first branches after them.
+  Some of it stays between the coughs, until the deep breath in at the end opens everything again in just under a second.
+
+How much of its area an airway loses here, against what has been measured:
+
+| | Lungs still full (first cough) | Nearly empty (late in a long fit) | Published |
+| --- | --- | --- | --- |
+| Trachea, in the chest | 51% | 54% | 48% (standard deviation 15) in coughing, 10 healthy volunteers ([Suto 1996](https://www.lib.tottori-u.ac.jp/yam/yam/bef_41/yam39-3/suto7/suto7.html)); 52% (18) breathing out hard, 14 ([Boiselle 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2918729)) |
+| Right main, left main, intermedius | 67%, 68%, 60% | 73%, 74%, 70% | 67% (19), 61% (17), 62% (23) breathing out hard, 51 healthy volunteers ([Litmanovich 2010](https://pubs.rsna.org/doi/full/10.1148/radiol.10100219)) |
+| Lobar bronchi | 43% | 55% | A calibre 49% less (Fraser 1961, quoted by [Macklem 1965](https://www.jci.org/articles/view/105206/version/1/pdf/render.pdf), who found that the air is held up mostly in the main and lobar bronchi) |
+| Segments | 14% | 50% | 26% after a relaxed breath out, 67 people with chronic obstructive pulmonary disease or at risk of it ([Kambara 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3938549)) |
+| The next three | None | 42%, 36%, 32% | 34%, 39%, 37% in the same people. In three patients on a ventilator the place that holds up the air came no further out than the first subsegments, down to nearly empty lungs ([Smaldone 1985](https://researchconnect.stonybrook.edu/en/publications/location-of-flow-limiting-segments-via-airway-catheters-near-resi/)) |
+
+People differ widely, as the standard deviations show; this patient always narrows by the average. The shares of the lobar bronchi and of everything beyond them are
+estimates between those figures.
+
+- **The shape.** In the trachea, the main bronchi and the bronchus intermedius the membrane at the back comes forward as a dome between the ends of
+  the cartilage, and leaves a crescent. Bronchi with cartilage all round go oval or three-cornered, each its own way, and their folds deepen.
+- **The neck** is left out: the top 2 to 4 cm of the trachea lie above the chest ([Shepard 2018](https://www.annalscts.com/article/view/16460/html)), where nothing presses on them.
+- **For the picture only.** The scope does not feel the narrowing and is not moved by it, and the wall is held 2 mm clear of the scope's own line beside the lens, so the lens never ends up behind it.
+- A trachea or bronchi that collapse by disease (malacia) are not simulated.
 
 ## Lignocaine
 

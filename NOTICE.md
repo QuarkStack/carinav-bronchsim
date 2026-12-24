@@ -107,6 +107,17 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Lignocaine 4% topical solution, Australian product information (40 mg/mL, 1 to 5 mL). <https://www.nps.org.au/assets/medicines/7394be73-9c57-418a-9d58-a53300fed4f1.pdf>
 - Ahmad I, El-Boghdadly K, Bhagrath R, et al. Difficult Airway Society guidelines for awake tracheal intubation (ATI) in adults. Anaesthesia. 2020;75:509-528 (9 mg/kg of lean body weight). <https://pubmed.ncbi.nlm.nih.gov/31729018/>
 
+How far the airways narrow in a cough:
+
+- Suto Y, Sugihara S, Yoshida K, Kato T, Kamba M, Ohta Y. Dynamic study of the tracheal cavity by fast MRI with coughing in patients with tracheomalacia. Yonago Acta Med. 1996;39:183-187 (its 10 healthy volunteers). <https://www.lib.tottori-u.ac.jp/yam/yam/bef_41/yam39-3/suto7/suto7.html>
+- Boiselle PM, O'Donnell CR, Loring SH, Bankier AA. Reproducibility of forced expiratory tracheal collapse: assessment with MDCT in healthy volunteers. Acad Radiol. 2010;17(9):1186-1189. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2918729>
+- Litmanovich D, O'Donnell CR, Bankier AA, et al. Bronchial collapsibility at forced expiration in healthy volunteers: assessment with multidetector CT. Radiology. 2010;257(2):560-567. <https://pubs.rsna.org/doi/full/10.1148/radiol.10100219>
+- Macklem PT, Fraser RG, Brown WG. Bronchial pressure measurements in emphysema and bronchitis. J Clin Invest. 1965;44(6):897-905 (lobar bronchi, and where the air is held up). <https://www.jci.org/articles/view/105206/version/1/pdf/render.pdf>
+- Kambara K, Shimizu K, Makita H, et al. Effect of lung volume on airway luminal area assessed by computed tomography in chronic obstructive pulmonary disease. PLoS One. 2014;9(2):e90040. <https://pmc.ncbi.nlm.nih.gov/articles/PMC3938549>
+- Smaldone GC, Smith PL. Location of flow-limiting segments via airway catheters near residual volume in humans. J Appl Physiol. 1985;59(2):502-508. <https://researchconnect.stonybrook.edu/en/publications/location-of-flow-limiting-segments-via-airway-catheters-near-resi/>
+- Hegland KW, Troche MS, Davenport PW. Cough expired volume and airflow rates during sequential induced cough. Front Physiol. 2013;4:167. <https://pmc.ncbi.nlm.nih.gov/articles/PMC3701804>
+- Shepard JO, Flores EJ, Abbott GF. Imaging of the trachea. Ann Cardiothorac Surg. 2018;7(2):197-209 (how much of the trachea lies in the neck). <https://www.annalscts.com/article/view/16460/html>
+
 ## Published sources for the upper airway model
 
 The mouth start's upper airway (`data/anatomy/upper-airway.v0.1.json`) is built from analytic shapes sized from

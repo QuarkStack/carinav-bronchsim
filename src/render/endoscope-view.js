@@ -496,7 +496,7 @@ export class EndoscopeView {
     if (upper) this.setCords(upper);
     this.material.uniforms.uFall.value = upper ? upper.fall : 0;
     this.postMat.uniforms.uCough.value.set(look.lost, look.seed, look.kind);
-    this.material.uniforms.uCollapse.value = look.bulge;
+    this.material.uniforms.uSqueeze.value.set(look.bulge, look.empty * (0.6 + 0.4 * look.bulge)); // (some of what emptier lungs do lasts between the coughs)
     this.dim = look.dim;
   }
 

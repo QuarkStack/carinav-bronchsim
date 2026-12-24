@@ -21,6 +21,7 @@
 import { clamp, smoothstep } from '../math.js';
 import { slicesAlong } from './slices.js';
 import { foldMesh, leanToFolds, FOLD_TISSUE } from './folds.js';
+import { wallMoves } from './squeeze.js';
 import { FALLS, MOUTH_FRONT } from './upper.js';
 
 const BLOCK = 8; // cells per block side
@@ -86,7 +87,7 @@ function withFolds(m, f, { airway, upper }) {
   const S = slicesAlong(airway.branches, upper), top = upper.wall.notch_a_mm - 0.01;
   f.aSlice = [];
   for (let i = 0; i < f.n; i++) { const q = S.place(upper.W(Math.min(top, upper.height(f.position.slice(3 * i, 3 * i + 3))), 0)); f.aSlice.push(S.sliceAt(q.i, q.mm), 0, 0, 0); }
-  const fill = { aTis: [FOLD_TISSUE], aBranch: [-1], aCarina: [0, 0, 0], aSeam: [0] }, nv = m.position.length / 3, out = { ...m };
+  const fill = { aTis: [FOLD_TISSUE], aBranch: [-1], aCarina: [0, 0, 0], aSeam: [0], aPress: [0, 0, 0], aSpent: [0, 0, 0] }, nv = m.position.length / 3, out = { ...m };
   for (const k of ['position', 'normal', 'aAround', 'aWall', 'aSlice']) { out[k] = new Float32Array(m[k].length + f[k].length); out[k].set(m[k]); out[k].set(f[k], m[k].length); }
   for (const [k, v] of Object.entries(fill)) { out[k] = new Float32Array(m[k].length + f.n * v.length); out[k].set(m[k]); for (let i = 0; i < f.n; i++) out[k].set(v, m[k].length + i * v.length); }
   out.index = new Uint32Array(m.index.length + f.index.length);
@@ -290,7 +291,7 @@ function meshOf(sdf, opts) {
         const w = piece === 'larynx' ? upper.styleWeight(p) : 1;
         aTis[v] = w < 1 ? w : 1 + 2 * leaf;
         if (w >= 1) owner[v] = -1;
-      }
+      } else if (owner[v] === 0) aTis[v] = Math.min(0.98, upper.styleWeight(p)); // the trachea's own wall, where it lies further out than the larynx, looks the same at the same height
     }
   }
   // the upper airway's own sharp edges (epiglottis, folds), found where neighbouring normals part: the same
@@ -311,7 +312,8 @@ function meshOf(sdf, opts) {
     }
   }
 
-  // 6. place on the branch, for the surface pattern. src: the vertex each drawn vertex copies; own: its branch
+  // 6. how the wall moves in a cough (squeeze.js), and the place on the branch, for the surface pattern. src: the vertex each drawn vertex copies; own: its branch
+  const moves = wallMoves(sdf, { position, normal, index: idx, owner, next, margin, next2, margin2 });
   const src = Array.from({ length: nv }, (_, v) => v), own = owner.slice();
   if (opts.split) {
     const copies = new Map();
@@ -338,6 +340,7 @@ function meshOf(sdf, opts) {
     aSlice: new Float32Array(nd * 4),  // slice on its own branch and on the next two (3.5: between the middles of 3 and 4; -1: none), and the shares of
                                        // those two in one number: thousandths of the first before the point, the second after it
     aSeam: new Float32Array(nd),       // 0 well inside its branch, 1 on the boundary with the next, or past it
+    aPress: new Float32Array(nd * 3), aSpent: new Float32Array(nd * 3), // how it moves in a cough, and the more so with the lungs emptied (mm)
   };
   const { runs, place, sliceAt } = slicesAlong(airway.branches, upper), larynx = airway.branches.length + 2, inLarynx = runs.length ? runs[2].length : 0;
   const meets = (mm) => 1 - smoothstep(0, 2.5, mm), coded = (a, b) => Math.floor((1000 * a) / (1 + a + b)) + Math.min(0.999, b / (1 + a + b));
@@ -347,7 +350,7 @@ function meshOf(sdf, opts) {
   const at = { arc: 0, c: 1, s: 0 };
   for (let q = 0; q < nd; q++) {
     const v = src[q], i = own[q];
-    for (let k = 0; k < 3; k++) { out.position[q * 3 + k] = p[k] = position[v * 3 + k]; out.normal[q * 3 + k] = normal[v * 3 + k]; }
+    for (let k = 0; k < 3; k++) { out.position[q * 3 + k] = p[k] = position[v * 3 + k]; out.normal[q * 3 + k] = normal[v * 3 + k]; out.aPress[q * 3 + k] = moves[v * 6 + k]; out.aSpent[q * 3 + k] = moves[v * 6 + 3 + k]; }
     out.aTis[q] = aTis[v]; out.aBranch[q] = i;
     for (let k = 0; k < 3; k++) out.aCarina[q * 3 + k] = web[v * 3 + k];
     const up = place(p); // in the mouth, the throat or the larynx, which runs on into the trachea (slice 0)
@@ -393,7 +396,7 @@ function webShare(s) {
 }
 
 /** The mesh's typed arrays (for handing them over from the worker). */
-export const meshArrays = (m) => [m.position, m.normal, m.index, m.aBranch, m.aTis, m.aAround, m.aWall, m.aCarina, m.aSlice, m.aSeam];
+export const meshArrays = (m) => [m.position, m.normal, m.index, m.aBranch, m.aTis, m.aAround, m.aWall, m.aCarina, m.aSlice, m.aSeam, m.aPress, m.aSpent];
 
 /** Edge topology check: boundary edges (used once) and non-manifold edges (used more than twice). */
 export function meshTopology(index) {

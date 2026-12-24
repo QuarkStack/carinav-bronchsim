@@ -150,7 +150,7 @@ test('mouth start: a replay re-runs to the same state, and the naming checklist 
   assert.deepEqual(again.summary.upper, s.upper);
 });
 
-test('the wall as it is drawn with a mouth start: its own tissue codes, and no hole in it but the open mouth', () => {
+test('the wall as it is drawn with a mouth start: its own tissue codes, no patches where larynx and trachea meet, and no hole in it but the open mouth', () => {
   const { airway, upper } = anatomy([], { upper: true });
   const m = buildAirwayMesh(new AirwaySDF(airway, { upper, membraneEase: 6 }), { cell: 0.5, split: true }), { position: P, index: I } = m;
   const count = [0, 0, 0, 0, 0, 0];
@@ -169,6 +169,11 @@ test('the wall as it is drawn with a mouth start: its own tissue codes, and no h
     for (let k = 0; k < 3; k++) { const a = one[I[t + k]], b = one[I[t + ((k + 1) % 3)]], e = Math.min(a, b) * 4e6 + Math.max(a, b); edges.set(e, (edges.get(e) || 0) + 1); }
   }
   for (const [e, n] of edges) if (n === 1) { const a = Math.floor(e / 4e6); open.push([P[3 * a], P[3 * a + 1], P[3 * a + 2]]); }
+  // The look of the larynx passes into that of the trachea by height alone. (Where the trachea's side walls lie further out than the
+  // larynx's they once took their own look at once: patches with ragged edges below the cords, up to v0.20.2.)
+  let step = 0;
+  for (const e of edges.keys()) { const a = m.aTis[Math.floor(e / 4e6)], b = m.aTis[e % 4e6]; if (a <= 1 && b <= 1) step = Math.max(step, Math.abs(a - b)); }
+  assert.ok(step < 0.2, `${step} from one point to the next`);
   assert.ok(open.length > 100, 'the mouth is open');
   const holes = open.filter((p) => !upper.inBounds(p) || upper.along(p) > 6);
   assert.equal(holes.length, 0, `no edge of a hole elsewhere (${holes.slice(0, 3).map((p) => p.map((x) => x.toFixed(0)))})`);

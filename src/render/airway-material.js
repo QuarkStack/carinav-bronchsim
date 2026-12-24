@@ -113,10 +113,11 @@ uniform highp sampler2D uFluid; // how the fluid lies in each slice of the airwa
 uniform float uWet;      // 0: no fluid anywhere, and none of it is worked out
 uniform float uGel;      // 0: no thick mucus either
 uniform float uGore;     // 0: nor any blood, nor a wall that has been splashed
-uniform float uCollapse; // a cough: how far the back wall of the trachea and main bronchi bulges forward, 0..1
+uniform vec2 uSqueeze;   // a cough: how hard it presses on the airways, and how far it has emptied the lungs, 0..1
 uniform vec3 uLight;
 attribute vec4 aSlice;   // the slices this point lies in, on its own branch and the next two, and the shares of those two (mesh.js)
 attribute float aSeam;
+attribute vec3 aPress, aSpent; // how the wall here moves with the one and with the other (mm)
 attribute float aBranch;
 attribute float aTis;
 attribute vec4 aAround;
@@ -160,10 +161,11 @@ void main() {
   bool stays = aBranch < -1.5; // the back and side walls of the throat over again: only there once its front has fallen back (mesh.js)
   if (uFall > 0.0 && aTis > 0.99 && aTis < ${FOLD_TISSUE}.0 - 0.5) { if (stays) w.xyz += 0.12 * vNormal; else fallBack(w.xyz, vNormal); }
 #endif
-  if (uCollapse > 0.0 && aTis < 0.5 && aWall.z > 0.0) { // up to a slit, though never over the lens (+y is the back)
-    float back = aAround.y / max(length(aAround.yz), 1e-3), r = aAround.w, most = 1.5 * r;
-    float crest = max(0.0, w.y + r * (1.0 - back) - uLight.y - 1.8), beside = 1.0 - smoothstep(4.0, 14.0, abs(dot(w.xyz - uLight, uBeam)));
-    w.y -= mix(most, min(most, crest), beside) * uCollapse * aWall.z * smoothstep(-0.15, 0.95, back);
+  if (uSqueeze.x + uSqueeze.y > 0.0 && aBranch > -0.5) { // though beside the lens never nearer than 2 mm to the scope's own line
+    vec3 by = aPress * uSqueeze.x + aSpent * uSqueeze.y, q = w.xyz - uLight;
+    float z = dot(q, uBeam), mm = dot(by, by), room = max(0.0, length(q - z * uBeam) - 2.0);
+    w.xyz += by * mix(1.0, room / sqrt(sqrt(room * room * room * room + mm * mm + 1e-6)), 1.0 - smoothstep(1.0, 2.0 + 3.0 * sqrt(mm), abs(z)));
+    vWall.y *= 1.0 + 0.8 * (1.0 - vWall.z) * max(uSqueeze.x, uSqueeze.y); // and gathers in deeper folds
   }
   vMark = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -342,7 +344,7 @@ Wall treeWall(float mmPerPx) {
 #else
     float wander = 0.75, plain = 0.6;
 #endif
-    stripe = 0.5 + 0.5 * sin(turns * atan(cs.y, cs.x) + 5.0 * wander);
+    stripe = 0.5 + 0.5 * sin(turns * atan(cs.y, cs.x) + min(5.0, 0.42 * turns) * wander); // (less where there are few of them, or they part into wedges with hard edges)
     stripe = mix(0.5, stripe, plain);
 #if DETAIL > 1
     stripe += 0.3 * (vnoise(vec3(cs * r / 0.8, s / 9.0 + off)) - 0.5);
@@ -367,7 +369,7 @@ Wall treeWall(float mmPerPx) {
   float fan = near * smoothstep(0.0, 0.6, up) * (1.0 - smoothstep(0.5, 2.6, up)) * (1.0 - smoothstep(0.5, 1.4, abs(fanAt)))
     * (0.35 + 0.65 * strand * strand);
 #if DETAIL > 0
-  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.8, 3.4, across)) * smoothstep(0.5, 0.75, tint(vec3(across * 2.3, P.xz * 0.16)).r);
+  float strands = near * (1.0 - smoothstep(0.0, 0.6, up)) * (1.0 - smoothstep(0.5, 3.0, across)) * smoothstep(0.42, 0.95, tint(vec3(across * 2.3, P.xz * 0.16)).r); // (soft: a hard edge would show the corners of the mesh)
 #else
   float strands = 0.0;
 #endif
@@ -794,7 +796,7 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) }, uLarynxBack: { value: new THREE.Vector3(0, 1, 0) },
-      uNotch: { value: new THREE.Vector3() }, uCollapse: { value: 0 }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
+      uNotch: { value: new THREE.Vector3() }, uSqueeze: { value: new THREE.Vector2() }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)
@@ -817,6 +819,8 @@ export function airwayGeometry(m) {
   g.setAttribute('aCarina', new THREE.BufferAttribute(m.aCarina, 3));
   g.setAttribute('aSlice', new THREE.BufferAttribute(m.aSlice, 4));
   g.setAttribute('aSeam', new THREE.BufferAttribute(m.aSeam, 1));
+  g.setAttribute('aPress', new THREE.BufferAttribute(m.aPress, 3));
+  g.setAttribute('aSpent', new THREE.BufferAttribute(m.aSpent, 3));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   g.computeBoundingSphere();
   return g;

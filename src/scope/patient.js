@@ -9,10 +9,11 @@
 // results. A run made again from its replay breathes and coughs just as it did, so what moves them uses only + - * / and sqrt.
 //
 // One cough, from what set it off: a quick breath in, the cords shut and the false cords squeezed together over them, then
-// the burst, in which the back wall of the trachea and main bronchi bulges forward and the view is lost for about a
-// third of a second. It comes back dark, the lens spattered and the wall wet. Coughs come in fits, at uneven intervals: each
-// one shakes the picture and leaves more drops, and takes less of the view than the one before. Read from the lignocaine
-// clip and the clip of the moving cords; the fits as asked for on 24/12/2026.
+// the burst, in which the airways narrow (squeeze.js) and the view is lost for about a third of a second. It comes back
+// dark, the lens spattered and the wall wet. Coughs come in fits, at uneven intervals: each one shakes the picture and leaves
+// more drops, takes less of the view than the one before, and empties the lungs a bit further, so that the narrowing reaches
+// further out, until the breath in at the end. Read from the lignocaine clip and the clip of the moving cords; the fits as
+// asked for on 24/12/2026.
 
 import { makeRng } from '../rng.js';
 import { hyp3 } from '../dmath.js';
@@ -21,7 +22,7 @@ import { Oxygen } from './oxygen.js';
 import { RESCUE } from './rescue.js';
 import { RelaxedThroat } from './throat.js';
 
-/** The numbers behind it, and where each comes from. clip: read from the reference clips; estimate: set by eye, to be tuned. */
+/** The numbers behind it, and where each comes from. clip: read from the reference clips; study: published; estimate: set by eye, to be tuned. */
 export const PATIENT = {
   breathS: { value: 3.8, basis: 'estimate', note: 'one quiet breath: about 16 a minute' },
   opensS: { value: [0.7, 0.45, 0.85], basis: 'clip', note: 'cords opening, held wide, closing (s); they stay narrow for the rest of the breath' },
@@ -40,6 +41,8 @@ export const PATIENT = {
   fit: { value: [0.15, 6], basis: 'estimate', note: 'coughs come in fits: how often there is only one, and the most in a fit; mostly three to five' },
   againS: { value: [0.45, 1.5], basis: 'estimate', note: 'from one cough of a fit to the next, uneven: short gaps are the more common' },
   fades: { value: 0.72, basis: 'estimate', note: 'each cough of a fit takes this share of the view the one before it took' },
+  empties: { value: 0.5, basis: 'study', note: 'of the air that can still be coughed out, each cough of a fit takes this share: measured, the first brings up 40 to 70% of all that a fit does and the second 20 to 30%, with no breath in between (Hegland 2013)' },
+  fillsS: { value: 0.8, basis: 'estimate', note: 'the breath in after a fit fills the lungs, and the bronchi are open again, in about this long' },
   restS: { value: [2, 4], basis: 'estimate', note: 'after a fit a rest, in which little sets it off' },
   numbs: { value: 0.55, basis: 'estimate', note: 'of what the airway still feels, each dose takes away this much where it lands' },
   onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
@@ -87,11 +90,12 @@ export class Patient {
     this._air = 0;          // how far through a breath in, 0..1 (a little more in a deep one)
     this._line = [];        // the scope where it passes the cords
     this._g = [0, 0, 0];
-    // for the view: how much of it is lost, the back wall bulging forward, the air rushing out, how the picture shakes
+    this._spent = 0;        // how much of the air that can be coughed out the fit has taken so far, 0..1
+    // for the view: how much of it is lost, the airways pressed together, the lungs emptied, the air rushing out, how the picture shakes
     // (rad: across, up, round), how dark it has come back, and for each
     // flash or sweep of the wall across the lens which kind it is (0 white, 1 grey-beige, 2 the airway
     // showing dark beyond a pale fold, 3 the same in smoke) and a number that changes with it
-    this.look = { lost: 0, bulge: 0, blast: 0, jolt: [0, 0, 0], dim: 1, kind: 0, seed: 0 };
+    this.look = { lost: 0, bulge: 0, empty: 0, blast: 0, jolt: [0, 0, 0], dim: 1, kind: 0, seed: 0 };
     this._flip = 0; this._to = [0, 0, 0]; this._how = 1; this._near = 1; this._pullS = 0; this._pulls = false;
     if (o.sdf.upper) o.sdf.upper.fall = 0;
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
@@ -218,7 +222,7 @@ export class Patient {
     }
     const was = C.t; C.t += dt;
     const burst = v(PATIENT.latencyS) + v(PATIENT.shutS);
-    if (was < burst && C.t >= burst) this.count.coughs++;
+    if (was < burst && C.t >= burst) { this.count.coughs++; this._spent += (1 - this._spent) * v(PATIENT.empties) * C.k; }
     // the air rushing out: it carries fluid up, and some of it lands on the lens
     const s = C.t - burst;
     this.look.blast = s < 0 ? 0 : C.k * Math.min(1, s / 0.04) * Math.max(0, 1 - Math.max(0, s - 0.15) / (v(PATIENT.burstS) - 0.15));
@@ -228,7 +232,7 @@ export class Patient {
     }
     if (C.t < burst + (C.more ? C.gap - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
     if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.93; C.takes *= v(PATIENT.fades); C.gap = this._gap(); C.first = false; C.wet = false; return; }
-    this.cough = null; this.look.blast = 0;
+    this.cough = null; this.look.blast = 0; this._spent = 0;
     const [a, b] = v(PATIENT.restS);
     this.rest = a + (b - a) * this._rand();
     this.breath.t = 0; this.breath.deep = 1.15; // a deep breath in
@@ -325,7 +329,7 @@ export class Patient {
 
   _shown(dt, lens) {
     const L = this.look, C = this.cough, S = this.spasm, fights = S && S.shut && !C ? 1 - S.air : 0; // against shut cords
-    if (!C && !fights && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0) return;
+    if (!C && !fights && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0 && L.empty === 0) return;
     const s = C ? C.t - v(PATIENT.latencyS) - v(PATIENT.shutS) : 9, blast = C ? L.blast : 0;
     // in the trachea and beyond everything goes; above the cords the view blurs and shakes
     if (C && s < 0) { const near = this._depth(lens); this._how = near * C.takes; this._near = 0.4 + 0.6 * near; }
@@ -335,6 +339,8 @@ export class Patient {
     if (L.lost < 0.01 && want === 0) L.lost = 0;
     L.bulge += (blast - L.bulge) * Math.min(1, dt / (blast > L.bulge ? 0.05 : 0.12));
     if (L.bulge < 0.005 && blast === 0) L.bulge = 0;
+    // the lungs empty with each cough of a fit, and fill again with the breath in after it
+    if (this._spent > 0) L.empty += (this._spent - L.empty) * Math.min(1, dt / 0.12); else L.empty = Math.max(0, L.empty - dt / v(PATIENT.fillsS));
     // a new flash or sweep every one or two frames
     this._flip -= dt;
     if (this._flip <= 0 && (L.lost > 0 || C)) {

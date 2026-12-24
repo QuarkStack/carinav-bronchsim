@@ -15,7 +15,7 @@
   subsegments as well. A preference for flexing down was tried in 0.4 and left out: the largest rolls were no smaller
   overall and LB1+2 took four times as long. On the way into the left upper lobe the shaft presses the left main
   bronchus wall at up to about 11 N while the tip stays under 8 N.
-- The airway walls are firm and stay where they are. In a patient the bronchi give and the lobes move with the scope,
+- The airway walls are firm to the scope and stay where they are, except in a cough, when they are drawn narrower. In a patient the bronchi give and the lobes move with the scope,
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
 - Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
@@ -29,7 +29,8 @@
 - Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
   drawn out whole on the end of the scope. A cough moves fluid up the airway, but does not shift thick mucus that has stuck.
 - How readily the patient coughs, how long a cough lasts and how much a dose of lignocaine numbs are estimates, apart from the few
-  timings read from a reference clip. A cough does not move the scope. The patient does not gag, move or hold their breath, and
+  timings read from a reference clip and how far the larger airways narrow. A cough does not move the scope, and the scope does not feel the airways narrow round it: that is
+  drawn only, so one that fills a small bronchus does not hold it open in the picture. The patient does not gag, move or hold their breath, and
   lignocaine has no toxic effects here: the results only compare the dose with its limit.
 - When a laryngospasm comes, how much each treatment shortens it and how soon help comes are estimates; so are how far each breath in draws a
   relaxed throat back and how hard it rests on the scope. Only a laryngospasm lowers the oxygen level: a relaxed throat, sedation and long

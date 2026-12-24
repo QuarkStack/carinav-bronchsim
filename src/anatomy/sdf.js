@@ -321,7 +321,8 @@ export class AirwaySDF {
 
   /**
    * Position along and around branch i, for the surface pattern: arc (mm from the branch's start, not clamped to its
-   * ends), and the direction from the axis as c (toward the posterior wall) and s (the side), a unit vector.
+   * ends), and the direction from the axis as c (toward the posterior wall) and s (the side), a unit vector; off: how far
+   * from the axis (mm).
    */
   around(i, p, out) {
     const o = i * 3, l = Math.sqrt(this.baLen2[i]);
@@ -333,7 +334,7 @@ export class AirwaySDF {
     const c = rx * qx + ry * qy + rz * qz;
     const s = rx * (uy * qz - uz * qy) + ry * (uz * qx - ux * qz) + rz * (ux * qy - uy * qx);
     const rl = Math.sqrt(c * c + s * s) || 1;
-    out.arc = arc; out.c = c / rl; out.s = s / rl;
+    out.arc = arc; out.c = c / rl; out.s = s / rl; out.off = rl;
     return out;
   }
 

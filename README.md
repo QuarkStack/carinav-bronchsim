@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.20.2-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.21.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -9,8 +9,8 @@ segments and come back to the trachea, name each opening on the way down (scored
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
 cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. From the
-mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard, and lignocaine down the scope
-settles it. Laryngospasm, heard as stridor until the cords have shut, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. There is no sedation to give and no movement of the lungs yet.
+mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard and narrows the airways, and lignocaine down the scope
+settles it. Laryngospasm, heard as stridor until the cords have shut, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. There is no sedation to give, and the lungs do not move with the breath or the heartbeat yet.
 
 ## Run it
 
@@ -60,7 +60,7 @@ One file per subject, in `docs/`:
 
 - `index.html`, `style.css`: the page (strict content security policy, no third-party requests)
 - `src/anatomy`: airway tree from the sourced table, signed distance field, surface mesh; `upper.js` is the upper airway and
-  `folds.js` the cords that move in it
+  `folds.js` the cords that move in it, `squeeze.js` how the walls move in a cough
 - `src/scope`: the scope and what goes through it. `rod.js` is the scope as an XPBD Cosserat rod with wall contact (set-up,
   stepping, readouts; `rod-solve.js` solves the whole chain at once, block tridiagonal, so the shaft has the stiffness
   that is set; `rod-contact.js` holds clearance, contact, friction anchors and the hard limit; both are mixed into
