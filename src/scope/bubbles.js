@@ -11,7 +11,7 @@
 
 import { clamp, smoothstep } from '../math.js';
 
-export const MOST = 128;
+export const MOST = 192;
 const PER_ML = 3.5;     // that come with each mL flushed
 const LIFE_S = 6;       // on average
 const SLURP_S = [16, 190]; // a second, as suction takes air and fluid together: when hardly any comes, and when plenty does
@@ -29,19 +29,19 @@ export class Bubbles {
     this._wild = 0;    // 0..1, how hard suction churns it up
   }
 
-  /** Air that came in with ml of saline landing in slice i; fizz: so many times as much, most of it gone again in a second or two. */
+  /** Air that came in with ml of saline landing in slice i; fizz: so many times as much, in a fine foam, most of it gone again within a second or two. */
   air(ml, i, fizz = 1) {
     if (i < 0) return;
     this._owed += PER_ML * fizz * ml;
-    for (; this._owed >= 1; this._owed--) this._make(i, 4, fizz > 1 && this.rand() < 0.7 ? 2.5 : LIFE_S);
+    for (; this._owed >= 1; this._owed--) if (fizz > 1) this._make(i, 5, this.rand() < 0.8 ? 1.2 : 3, false, 0.55); else this._make(i, 4);
   }
 
-  /** A new one in slice i, within `about` mm of its middle. */
-  _make(i, about, life = LIFE_S, froth = false) {
+  /** A new one in slice i, within `about` mm of its middle; fine: how large, against the usual. */
+  _make(i, about, life = LIFE_S, froth = false, fine = 1) {
     const { cells } = this.fluid.grid, c = cells[i], R = this.rand;
     if (this.list.length >= MOST) return;
     if (froth && c.r < 3.6 && this.list.reduce((n, q) => n + (q.b === c.branch), 0) >= 7) return; // no room for more side by side
-    const u = R(), size = froth ? Math.min(0.22 + 2.3 * u * u * u, 0.42 * c.r) : Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
+    const u = R(), size = froth ? Math.min(0.22 + 2.3 * u * u * u, 0.42 * c.r) : fine * Math.min(0.16 + 0.8 * u * u * u, 0.3 * c.r);
     this.list.push({ b: c.branch, s: (c.k + 0.5) * c.h + (2 * R() - 1) * about, x: 1.6 * R() - 0.8, r: froth ? 0.3 * size : size, size, v: 0, life: life * (0.4 + 1.2 * R()), y: null, pos: [0, 0, 0], turn: 6.283 * R(), froth, leaps: froth ? 0.9 * R() : 0 });
   }
 

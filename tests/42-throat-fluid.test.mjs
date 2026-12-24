@@ -107,21 +107,38 @@ test('a jet wets what lies ahead of it all round, the cords as well, and that dr
   assert.equal(Math.max(...V.splash), 0); assert.equal(V.wall.uGore.value, 0);
 });
 
-test('a push of lignocaine looks like a small flush: a paler cloud, more bubbles for its volume, and a short run of water off the lens', () => {
+test('a push of lignocaine is a small, short flush full of air: foam over the lens, more and finer bubbles, a lower pool, and a short run of water off the lens', () => {
   const go = (what) => {
-    const c = new LensCare({ sdf: plain.sdf, presetId: 'standard', tipR: 2.45, nearMm: 3, gap: 20, seed: 'x' }), r = { white: 0, murk: 0, under: 0, bubbles: 0, arcs: 0, drops: c.fx.drops.length };
+    const c = new LensCare({ sdf: plain.sdf, presetId: 'standard', tipR: 2.45, nearMm: 3, gap: 20, seed: 'x' }), r = { white: 0, murk: 0, under: 0, foam: 0, foamS: 0, cloudyS: 0, bubbles: 0, arcs: 0 };
     for (let k = 0; k < 240; k++) {
       c.update(DT, { lens: inTrachea, gap: 60, [what]: k < 10 });
-      for (const x of ['white', 'murk', 'under']) r[x] = Math.max(r[x], c[x]);
-      if (k === 60) r.bubbles = c.bubbles.list.length; if (c.arc.k > 0) r.arcs += DT;
+      for (const x of ['white', 'murk', 'under', 'foam']) r[x] = Math.max(r[x], c[x]);
+      if (c.foam > 0.05) r.foamS += DT; if (c.murk > 0.1) r.cloudyS += DT; if (c.arc.k > 0) r.arcs += DT;
+      if (k === 60) { const q = c.bubbles.list, i = c.fluid.at([0, 0, 52]); r.bubbles = q.length; r.mm = q.reduce((a, b) => a + b.size, 0) / q.length; r.deep = c.fluid.lv[i] - c.fluid.floor[i]; }
     }
     r.c = c; r.left = c.fluid.total(); return r;
   };
   const salt = go('flush'), numb = go('spray');
   assert.equal(numb.c.count.lignocaineMl, CARE.doseMl.value); assert.ok(Math.abs(salt.c.count.salineMl - 2) < 1e-9);
-  for (const x of ['white', 'murk', 'under']) assert.ok(numb[x] > 0.35 && numb[x] < 0.8 * salt[x], `${x} ${numb[x]} against ${salt[x]}`);
-  assert.ok(numb.bubbles > 2 * salt.bubbles, `${numb.bubbles} bubbles against ${salt.bubbles}`);
+  for (const x of ['white', 'murk', 'under']) assert.ok(numb[x] > 0.25 && numb[x] < 0.8 * salt[x], `${x} ${numb[x]} against ${salt[x]}`);
+  assert.equal(salt.foam, 0); assert.ok(numb.foam > 0.95 && numb.foamS > 0.2 && numb.foamS < 0.5, `foam for ${numb.foamS} s`);
+  assert.ok(numb.cloudyS < 0.5 && numb.cloudyS < 0.5 * salt.cloudyS, `cloudy for ${numb.cloudyS} s against ${salt.cloudyS}`);
+  assert.ok(numb.bubbles > 5 * salt.bubbles && numb.mm < 0.8 * salt.mm, `${numb.bubbles} bubbles of ${numb.mm} mm against ${salt.bubbles} of ${salt.mm}`);
+  assert.ok(numb.deep > 0.3 && numb.deep < 0.8 * salt.deep, `${numb.deep} mm deep ahead of the lens against ${salt.deep}`);
   assert.ok(numb.arcs > 0.1 && numb.arcs < 0.6, `${numb.arcs} s of it running off`);
   assert.ok(Math.abs(numb.left.airways + numb.left.distal + numb.left.gone - 2) < 1e-6 && numb.left.airways > 1.5, 'and it lies in the airway like saline');
   assert.ok(numb.c.fx.drops.length > 0, 'a few drops stay on the lens');
+});
+
+test('further on from a slice: down the airway, and where it divides to one side or the other by turns', () => {
+  const F = care().fluid, { cells } = F.grid, from = grid.first[0], seen = new Set();
+  assert.equal(F.further(from, 0), from); assert.equal(F.further(from, 3), from + 3);
+  for (let k = 0; k < 12; k++) { const i = F.further(from, 60, k); assert.ok(cells[i], 'always a slice'); seen.add(cells[i].branch); }
+  assert.ok(seen.size > 4, `${seen.size} airways`);
+  const last = F.further(from, 1000, 5); assert.equal(F.further(last, 1), last, 'and no further than the last there is');
+  // a push goes on past where the airway turns, but not through what it meets in the throat
+  const lies = (L, gap, o) => { const c = o(); for (let k = 0; k < 30; k++) c.update(DT, { lens: L, gap, spray: k < 10 }); return c.fluid; };
+  const down = lies(inTrachea, 10, () => new LensCare({ sdf: plain.sdf, presetId: 'standard', tipR: 2.45, nearMm: 3, gap: 20, seed: 'x' })), at = down.at(inTrachea.pos);
+  assert.ok(down.v[at + 8] > 20, `${down.v[at + 8]} mm3 lies 3 cm on`);
+  const up = lies(lensAt([24, 8, 0], [4, 9, 0]), 5, care); assert.equal(Math.max(...up.v.subarray(grid.first[0], grid.first[0] + grid.count[0])), 0, 'none is through the cords yet');
 });

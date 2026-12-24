@@ -101,8 +101,9 @@ spray-as-you-go volume. One press is one dose, a second apart at least. The star
 No Australian hospital's protocol with its strengths was found in public. Here all three numb alike, as the trials suggest; what
 changes is the milligrams, and so how soon the limit comes.
 
-- It looks like a small flush of saline with more air in it (since 0.20.0): a cloud goes over the lens for about half a second, more than half of the dose gathers in a
-  small pool ahead, full of bubbles, and the last of it bends the view as it runs off the lens. The rest wets the walls over the next 6 cm, the cords included. It joins the fluid
+- It looks like a small, quick flush with a lot of air in it (reworked in 0.21.2): a burst of foam goes over the lens and is gone within about 0.4 s, and the
+  last of it bends the view as it runs off. A fifth of the dose gathers in a shallow pool ahead under a froth of fine bubbles, most of which burst within a second or two;
+  the rest wets the walls over the next 8 cm and on into the airways beyond, the cords included. It joins the fluid
   in the airway, so it runs down and can be sucked out like saline. It counts as fluid: the panel's Fluid line and the results add it to the saline as volume instilled,
   and what comes back is measured against both.
 - It stings first: in the reference clip two of three squirts set off a cough.

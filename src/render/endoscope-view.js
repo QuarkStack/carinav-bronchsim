@@ -61,6 +61,7 @@ uniform vec4 uSwirl;   // streaks as it is drawn off: strength, direction, a num
 uniform vec4 uArc;     // the last water being drawn off the lens: where it goes, how far out its edge is, strength
 uniform vec2 uRush;    // a number that changes with each pass, and how fast it goes (0..1)
 uniform float uMilk;
+uniform vec2 uFoam;   // lignocaine and air going over the lens: how much of it, and s since it began
 uniform vec3 uTint;  // blood in the water: what is left of red, green and blue in the pale things in it
 uniform float uClot; // how much of what the lens sticks in is clot
 uniform vec3 uCough; // how much of the view a cough has taken, a number that changes with each flash, and which kind it is (patient.js)
@@ -85,6 +86,17 @@ vec3 toSRGB(vec3 c) {
 vec2 bend = vec2(0.0); // how far the water on the lens shifts what is seen through it
 vec3 at(vec2 q, float coarse) { q += bend; return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), coarse).rgb; }
 vec3 at(vec2 q) { return at(q, 0.0); }
+// foam too near the lens to be in focus: pale round bubbles of all sizes, one over another, each with a brighter rim
+float froth(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  float lit = 0.0;
+  for (int k = 0; k < 9; k++) {
+    vec2 g = vec2(float(k % 3), float(k / 3)) - 1.0, n = i + g;
+    float h = h21(n + 3.1), e = h21(n + 71.3), d = length(g + vec2(h21(n), h21(n + 37.7)) - f) / (0.16 + 0.60 * h * h);
+    lit = max(lit, (0.35 + 0.65 * e) * (0.50 * (1.0 - smoothstep(0.55, 1.0, d)) + 0.60 * exp(-(d - 0.80) * (d - 0.80) / 0.018)));
+  }
+  return min(1.0, lit);
+}
 // a film lying on one side of the lens, ragged at its edge; as it clears it draws back to a crescent at the rim
 float film(vec2 q, vec2 side, float k, float seed) {
   float s = dot(q, side) + 0.3 * (n2(q * 3.5 + seed) - 0.5) + 0.12 * (n2(q * 9.0 + seed) - 0.5);
@@ -223,6 +235,14 @@ void main() {
     c = mix(c, cloud * lit, 0.6 * murk);
     c = mix(c, cloud * (0.45 + 0.35 * lit + 0.65 * n2(q * 1.8 + vec2(2.0, -1.3) * uTime)), uWater.z);
   }
+  // lignocaine and air: a white foam shoots in from the channel at 3 o'clock, spreads over the lens, thins out and is gone
+  if (uFoam.x > 0.01) {
+    float gone = 1.0 - exp(-uFoam.y / 0.09), lit = 0.62 + 0.8 * dot(c, vec3(0.333));
+    vec2 p = q + vec2(1.9, 0.5) * gone + vec2(0.0, 0.5 * uFoam.y);
+    float foam = max(froth(p * 3.1), max(0.85 * froth(p * 6.3 + 5.0), 0.7 * froth(p * 12.0 + 11.0)));
+    float here = smoothstep(1.45 - uFoam.x, 1.85 - uFoam.x, 0.2 + 1.1 * n2(p * 1.6 + 13.0) + 0.25 * q.x) * min(1.0, 3.0 * uFoam.x);
+    c = mix(c, tinted(vec3(1.0, 0.76, 0.60)) * lit, here * (0.10 + 0.78 * foam));
+  }
   // suction draws the water off in long pale streaks, blurred by their speed, a new way every tenth of a second
   if (uSwirl.x > 0.01) {
     float a = dot(q, uSwirl.yz), b = dot(q, vec2(-uSwirl.z, uSwirl.y));
@@ -303,7 +323,7 @@ export class EndoscopeView {
         uDrops: { value: Array.from({ length: LENS_MAX_DROPS }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
         uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
-        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
+        uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uFoam: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
         uCough: { value: new THREE.Vector3() },
       },
       depthTest: false, depthWrite: false,
@@ -470,7 +490,7 @@ export class EndoscopeView {
     u.uSwirl.value.set(care.swirl * seen, care.swirlDir[0], care.swirlDir[1], care.swirlN);
     u.uArc.value.set(care.arc.x, care.arc.y, care.arc.r, care.arc.k);
     u.uRush.value.set(care.arc.n, care.arc.v);
-    u.uMilk.value = care.milk * seen;
+    u.uMilk.value = care.milk * seen; u.uFoam.value.set(care.foam, care.jetS);
     u.uTint.value.set(...tinge(care.tinge, 1)); u.uClot.value = care.inClot;
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;

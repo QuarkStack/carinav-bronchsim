@@ -330,6 +330,16 @@ export class AirwayFluid {
     if (!w) return -1;
     return g.first[w.index] + Math.min(g.count[w.index] - 1, Math.floor(w.t * g.count[w.index]));
   }
+  /** The slice n further on from slice i, or the last there is; where the airway divides, pick (0, 1, 2, ...) says which way. */
+  further(i, n, pick = 0) {
+    const { cells, links } = this.grid;
+    for (; n > 0; n--) {
+      const on = cells[i].links.filter((l) => links[l].a === i);
+      if (!on.length) break;
+      i = links[on[pick % on.length]].b; pick = Math.floor(pick / on.length);
+    }
+    return i;
+  }
   /** Whether slice i lies in the mouth, the throat or the larynx. */
   above(i) { return i >= 0 && this.grid.runs.length > 0 && i >= this.grid.first[this.grid.first.length - 3]; }
   /** In a steep airway fluid stands level only where it is held up from below; otherwise it is a film down the wall. */

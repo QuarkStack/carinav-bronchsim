@@ -54,8 +54,8 @@ export const CARE = {
   warmS: { value: 18, basis: 'estimate', note: 'and it gets there over about this long (usual teaching: wait about 10 s once through the nose)' },
   coolsS: { value: 45, basis: 'estimate', note: 'out in the room, wet, it cools again over about this long: from a heat balance of a 5 mm tip in still air' },
   doseMl: { value: 2, basis: 'technique', note: 'one squirt of lignocaine (aliquots of 2 mL: British Thoracic Society guideline 2013)' },
-  doseS: { value: 0.35, basis: 'estimate', note: 'a brisk squirt takes this long' },
-  doseShows: { value: 0.6, basis: 'estimate', note: 'how much of a flush of saline it looks like as it goes over the lens (1: all of it)' },
+  doseS: { value: 0.2, basis: 'estimate', note: 'a brisk squirt takes this long' },
+  doseShows: { value: 0.45, basis: 'estimate', note: 'how much of a flush of saline it looks like as it goes over the lens (1: all of it)' },
   dosesS: { value: 1, basis: 'estimate', note: 'and the next can follow after this' },
 };
 /**
@@ -101,9 +101,9 @@ const RED_S = 0.05;         // how fast the view reddens as the lens meets the w
 const WETS = [-0.8, 0.5];   // mm the surface stands over the middle of the lens: from the first touch to under water
 const STALL = 0.4;          // mL/s coming up the channel: below this there is only air to draw, and the wall comes in
 const REACH = 40;           // mm: how far a jet carries in the wide throat
-const LANDS = 0.6;          // this share of a squirt of lignocaine lands as a small pool a little way ahead of the lens,
-const SPREADS = 14;         // and the rest wets this many places, 4 mm apart, on down the airway
-const FIZZ = 7;             // the air that goes in with it makes this many times the bubbles of saline
+const LANDS = 0.2;          // this share of a squirt of lignocaine lands as a small pool a little way ahead of the lens,
+const SPREADS = 20;         // and the rest wets this many places, 4 mm apart, on down the airway and the ones after it
+const FIZZ = 25;            // the air that goes in with it makes this many times the bubbles of saline, a fine foam
 const MARKS_MAX = 8;        // marks kept on the wall
 const CREASE = [0.766, 0.643]; // across the line the airway folds along: upper left to lower right in the view
 const CREASE_MM = -0.9;     // that line passes this far to the left of and below the lens
@@ -164,6 +164,7 @@ export class LensCare {
     this.pushing = false; // saline going in
     this.jetS = 9; this.jet = 1; // since the last push began, of saline or lignocaine; and how much of a jet it is (1: saline)
     this.white = 0; this.murk = 0; this.tone = 0; // the jet's white-out, how cloudy the water is, how pale
+    this.foam = 0;        // 0..1, a squirt of lignocaine and its air going over the lens
     this.swirl = 0; this.swirlDir = [1, 0]; this.swirlN = 0; // streaks as suction draws the water off
     this.arc = { x: 0, y: 0, r: 1, k: 0, n: 0, v: 1, r0: 1, s: 0.1 }; this.milk = 0;    // the water's surface passing the lens as air returns
     this.shine = 0;       // 0..1, extra wet for a while after a flush
@@ -297,8 +298,9 @@ export class LensCare {
     this.white = this.jet * (s < 0.03 ? 0 : s < 0.13 ? 1 : Math.exp(-(s - 0.13) / 0.06));
     // (suction keeps it stirred up while there is water to draw)
     const want = this.going ? this.jet * (s < 0.2 ? 1 : 0.6) : 0.7 * this.swirl;
-    this.murk += (want - this.murk) * ease(dt, want > this.murk ? 0.04 : this.q > 0.2 ? 0.25 : 0.42);
+    this.murk += (want - this.murk) * ease(dt, want > this.murk ? 0.04 : this.jet < 1 ? 0.11 : this.q > 0.2 ? 0.25 : 0.42); // (foam is gone sooner)
     this.tone *= Math.exp(-dt / 0.2);
+    this.foam = this.jet === 1 || s > 1 ? 0 : clamp(s / 0.03, 0, 1) * Math.exp(-Math.max(0, s - CARE.doseS.value) / 0.06);
   }
 
   /** What goes in through the channel pushes out what has lodged there. */
@@ -309,26 +311,27 @@ export class LensCare {
   }
 
   /**
-   * Lignocaine: each press is one dose; holding the control gives no more. It goes in like a small flush, with more air: over
-   * the lens for a moment, most of it into a small pool ahead and the rest all along the walls, as far as they run straight.
+   * Lignocaine: each press is one dose; holding the control gives no more. It goes in like a small flush, with much more air:
+   * a white foam over the lens for a moment, some of it into a small pool ahead and the rest all along the walls, as far as
+   * they run straight and then on into the airways beyond.
    */
   _squirt(dt, held, lens, gap) {
     const dose = CARE.doseMl.value;
     this.dosed = held && !this._sprayHeld && this.sprayS >= CARE.dosesS.value;
     this._sprayHeld = held;
     this.sprayS += dt;
-    if (this.dosed) { this.sprayS = 0; this._sprayed = 0; this.count.doses++; this._runs = true; if (!this.pushing) { this.jetS = 0; this.jet = CARE.doseShows.value; this.tone = 1; } }
+    if (this.dosed) { this.sprayS = 0; this._sprayed = 0; this.count.doses++; this._runs = true; if (!this.pushing) { this.jetS = 0; this.jet = CARE.doseShows.value; this.tone = 1.6; } }
     if (this._sprayed >= dose) return;
     const ml = Math.min((dose / CARE.doseS.value) * dt, dose - this._sprayed);
     this._sprayed += ml; this.count.lignocaineMl += ml;
     this._through(ml);
-    let i = this._lands(lens, gap, 8);
+    let i = this._lands(lens, gap, 8), past = 0;
     if (i < 0) return;
     this.fluid.add(i, LANDS * ml, 0, 0.7); this.bubbles.air(ml, i, FIZZ);
     for (let k = 0; k < SPREADS; k++) {
       const mm = 6 + 4 * k, j = mm < gap ? this.fluid.at(move(lens.pos, lens.fwd, mm)) : -1;
-      if (j >= 0) i = j;
-      this.fluid.add(i, ((1 - LANDS) * ml) / SPREADS, 0, 0.2);
+      if (j >= 0) i = j; else if (!this.fluid.above(i)) past++; // (above the cords what stops it is a wall, and there it stays)
+      this.fluid.add(past ? this.fluid.further(i, past, k) : i, ((1 - LANDS) * ml) / SPREADS, 0, 0.2);
     }
   }
 
@@ -484,7 +487,7 @@ export class LensCare {
         if (this._rand() < 0.12) this.milk = 0.8;
       }
     }
-    if (!this.going && this.under < 0.12) { if (this._washed || this._dip) this._airBack(); else if (this._runs) this._runsOff(); }
+    if (!this.going) { if (this._washed || this._dip) { if (this.under < 0.12) this._airBack(); } else if (this._runs && this.under < 0.35) this._runsOff(); }
     if (this._lateS > 0) {
       this._lateS -= dt;
       if (this.q > 0.3 && (this._sucked += dt) > 0.12) { this._lateS = 0; this._rinsed(true, true); }
@@ -563,7 +566,7 @@ export class LensCare {
   /** The end of a squirt of lignocaine: the last of it runs off the lens, bending the view for a moment, and leaves a few drops. */
   _runsOff() {
     this._runs = false;
-    this._air = 0.35; this._arcS = 0; this._arcN = 0;
+    this._air = 0.12; this._arcS = 0; this._arcN = 0;
     this.fx.splash(0.12); this.shine = Math.max(this.shine, 0.8);
   }
 
@@ -600,7 +603,7 @@ export class LensCare {
         A.r = A.r0 = 0.9 + 0.7 * this._rand();
         A.n = Math.floor(this._rand() * 97); A.v = this.q > 0.2 ? 1 : 0.5;
         A.k = 1; this.milk = 0; this._arcS = A.s = 0.08 + 0.06 * this._rand();
-      } else { A.k = 0; this.milk = 0.4; this._arcS = 0.03; }
+      } else { A.k = 0; this.milk = this.jet < 1 ? 0 : 0.4; this._arcS = 0.03; }
     }
     if (A.k > 0) A.r = A.r0 * (0.35 + 0.65 * clamp(this._arcS / A.s, 0, 1));
     if (this._air === 0) A.k = 0;
