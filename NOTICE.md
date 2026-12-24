@@ -69,14 +69,16 @@ What to look for from the mouth to just below the cords, how to steer and use li
 - Chen M, Li C, Yang Y, Cheng L, Wu H. A morphological classification for vocal fold leukoplakia. <https://doi.org/10.1016/j.bjorl.2018.04.014>
 - Yao A, Bates TJ, Pearson J, et al. Laryngeal candidiasis: our experience from sixty biopsy specimens. Clin Otolaryngol. 2018;43:729-732. <https://doi.org/10.1111/coa.13034>
 - Leong P, Gibson PG, Vertigan AE, Hew M, McDonald VM, Bardin PG. Vocal cord dysfunction/inducible laryngeal obstruction: 2022 roundtable report. Respirology. 2023;28:615-626. <https://doi.org/10.1111/resp.14518>
-- Leong P, Lee J, Avram A, Vertigan AE, Bardin PG. Inducible laryngeal obstruction. Respiratory Medicine Today. 2026;11(1):13-19.
+- Leong P, Lee J, Avram A, Vertigan AE, Bardin PG. Inducible laryngeal obstruction: a deceptive mimic of asthma, anaphylaxis and other airway disorders. Respiratory Medicine Today. 2026;11(1):13-19.
+- Review of vocal cord dysfunction (laryngoscopy without sedation is the diagnostic standard). <https://pmc.ncbi.nlm.nih.gov/articles/PMC2603516/>
 - Nunn AC, Nouraei SAR, George PJ, Sandhu GS, Nouraei SAR. Not always asthma: clinical and legal consequences of delayed diagnosis of laryngotracheal stenosis. Case Rep Otolaryngol. 2014:325048. <https://doi.org/10.1155/2014/325048>
 - Simon SR, Florie M, Pilz W, et al. Association between pharyngeal pooling and aspiration using fiberoptic endoscopic evaluation of swallowing in head and neck cancer patients with dysphagia. Dysphagia. 2020;35:42-51. <https://doi.org/10.1007/s00455-019-09992-x>
 - National Cancer Institute. Hypopharyngeal cancer treatment (PDQ), health professional version. <https://www.cancer.gov/types/head-and-neck/hp/adult/hypopharyngeal-treatment-pdq>
 - Regional and topical anaesthesia of upper airways (review): which nerve feels what, how fast lignocaine works, the piriform fossa method. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2900072/>
 - The sensory gatekeeper of the larynx: anatomy and clinical importance of the internal branch of the superior laryngeal nerve. Diagnostics. 2025;15(13):1711. <https://www.mdpi.com/2075-4418/15/13/1711>
-- 1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol. 2025. <https://doi.org/10.1186/s43168-025-00370-w>
-- Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J (a large epiglottis, jaw thrust, tongue forward). <https://karnatakaanesthesiajournal.in/index.php/kaj/article/download/170184/116615/417694>
+- 1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol. 2025;19:12. <https://doi.org/10.1186/s43168-025-00370-w>
+- Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J. 2020;18(3-4):51-60 (a large epiglottis, jaw thrust, tongue forward). <https://karnatakaanesthesiajournal.in/index.php/kaj/article/download/170184/116615/417694>
+- Association of Anaesthetists. Quick Reference Handbook, 3-10 Local anaesthetic toxicity, version 2, 2023. <https://anaesthetists.org/Portals/0/PDFs/QRH/QRH_3-10_Local_anaesthetic_toxicity_v2_June%202023.pdf>
 - The British Thoracic Society and Difficult Airway Society guidelines below.
 
 While the cords are locked shut, or a relaxed throat has fallen back (`spasm` and `fallen`), and for how those are simulated:

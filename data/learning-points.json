@@ -1,6 +1,6 @@
 {
   "schema": "carinav.learning-points",
-  "version": "0.4.1",
+  "version": "0.4.3",
   "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any); spasm and fallen take the place of those from a laryngospasm until a minute after it, or while a relaxed throat has fallen back. For teaching; not a protocol.",
   "refs": {
     "nomenclature": "Jackson and Huber, Dis Chest 1943; Boyden, Segmental Anatomy of the Lungs, 1955; subsegment letters as in Yamashita 1978",
@@ -15,6 +15,7 @@
     "leukoplakia": "Chen M, Li C, Yang Y, Cheng L, Wu H. A morphological classification for vocal fold leukoplakia, doi 10.1016/j.bjorl.2018.04.014",
     "candida": "Yao A, Bates TJ, Pearson J, et al. Laryngeal candidiasis. Clin Otolaryngol 2018;43:729-732, doi 10.1111/coa.13034",
     "ilo": "Leong P, Gibson PG, Vertigan AE, Hew M, McDonald VM, Bardin PG. Vocal cord dysfunction/inducible laryngeal obstruction: 2022 roundtable report. Respirology 2023;28:615-626, doi 10.1111/resp.14518; and Leong P, Lee J, Avram A, Vertigan AE, Bardin PG. Respiratory Medicine Today 2026;11(1):13-19",
+    "pvcm": "Review of vocal cord dysfunction, PMC2603516: laryngoscopy without sedation is the diagnostic standard",
     "stenosis": "Nunn AC, Nouraei SAR, George PJ, Sandhu GS, Nouraei SAR. Not always asthma. Case Rep Otolaryngol 2014:325048, doi 10.1155/2014/325048",
     "pooling": "Simon SR, Florie M, Pilz W, et al. Pharyngeal pooling and aspiration. Dysphagia 2020;35:42-51, doi 10.1007/s00455-019-09992-x",
     "hypopharynx": "National Cancer Institute PDQ: hypopharyngeal cancer treatment, health professional version",
@@ -22,8 +23,9 @@
     "das": "Ahmad I, El-Boghdadly K, Bhagrath R, et al. Difficult Airway Society guidelines for awake tracheal intubation in adults. Anaesthesia 2020;75:509-528",
     "topical": "Regional and topical anaesthesia of upper airways (review), PMC2900072: which nerve feels what, onset, piriform fossa method",
     "isln": "The sensory gatekeeper of the larynx: anatomy and clinical importance of the internal branch of the superior laryngeal nerve. Diagnostics 2025;15(13):1711",
-    "awake": "Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J: jaw thrust, tongue forward, deep breath",
-    "one": "1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol 2025, doi 10.1186/s43168-025-00370-w",
+    "awake": "Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J 2020;18(3-4):51-60: jaw thrust, tongue forward, deep breath",
+    "one": "1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol 2025;19:12, doi 10.1186/s43168-025-00370-w",
+    "last": "Association of Anaesthetists, Quick Reference Handbook, 3-10 Local anaesthetic toxicity, version 2, 2023",
     "qrh": "Association of Anaesthetists, Quick Reference Handbook, 3-6 Laryngospasm and stridor, version 1",
     "spasms": "Visvanathan T, Kluger M, Webb R, Westhorpe R. Crisis management during anaesthesia: laryngospasm. Qual Saf Health Care 2005;14:e3, doi 10.1136/qshc.2002.004275 (189 Australian reports)",
     "larson": "Life in the Fast Lane, Laryngospasm (educational review)",
@@ -43,12 +45,12 @@
   },
   "upper": {
     "outside": { "title": "Before the scope goes in", "points": [
-      "Red flags to ask about: hoarse for over 3 weeks, sore throat with earache on the same side, trouble swallowing, coughing blood, a neck lump. Suspected cancer is seen within 2 weeks of referral. Hoarse for 4 weeks: someone looks at the larynx before any scan, reflux tablets or steroids.",
+      "Red flags to ask about: unexplained hoarseness over 3 weeks, sore throat with same-sided earache, dysphagia, haemoptysis, or a neck lump. Suspected cancer needs ENT review within 2 weeks of referral. Visualise the larynx before reflux tablets, steroids, or scans.",
       "Stridor, drooling or sitting forward to breathe: do not start without anaesthetics and ENT.",
-      "Lignocaine: 10% throat spray is 10 mg a puff, and 2 to 5 puffs are usual. Work out the limit first (9 mg/kg of lean weight) and count the spray in it, because it is absorbed too."
+      "Lignocaine: 10% throat spray delivers 10 mg per puff (2 to 5 puffs usual). Calculate the limit first (9 mg/kg of lean weight), count the spray in it, and stay well below it in liver, heart or severe kidney disease, or frailty."
     ], "refs": ["ocp", "dysphonia", "states", "bts", "das"] },
     "oral": { "points": [
-      "Hold the scope straight between your hands, tip straight, in the midline: a slack scope turns its loops, not its tip. At the back of the mouth bend the tip down over the tongue.",
+      "Place a bite block first. Hold the scope taut between both hands, tip straight, in the midline: a slack scope twists its shaft rather than the tip. At the back of the mouth, flex the tip down over the tongue.",
       "Gagging comes from the back of the tongue and the throat wall (glossopharyngeal nerve). More spray there helps; lignocaine on the larynx does not."
     ], "refs": ["topical", "general"] },
     "oropharynx": { "points": [
@@ -60,7 +62,7 @@
       "Pass behind the epiglottis without touching it, then bend the tip forward to bring up the larynx. If the epiglottis lies on the back wall: a deep breath, the tongue out, or an assistant's jaw thrust lifts it. Do not push under it blindly.",
       "The arytenoids and the folds that join them to the epiglottis cough almost like the larynx. Keep off them and numb them from above: 2 mL of 1% (20 mg) dripped over the arytenoids.",
       "Cherry red, round and thick like a thumb: epiglottitis. Stop, sit the patient up, call anaesthetics and ENT. In one Australian series one adult in three had no trouble breathing.",
-      "Pale, watery swelling of the folds or arytenoids: angioedema. Ask about ACE inhibitors."
+      "Pale, watery swelling: angioedema. Stop, withdraw gently, call anaesthetics and ENT. If due to an ACE inhibitor, adrenaline often fails."
     ], "refs": ["topical", "isln", "epiglottitis", "awake", "general"] },
     "vallecula": { "points": [
       "You are in front of the epiglottis, not behind it. Draw back until you see its free edge, then pass behind it.",
@@ -78,16 +80,16 @@
       "Fluid or food that wells up from here at rest suggests a pouch, achalasia or a blockage: treat it as an aspiration risk today, and refer for endoscopy or to ENT."
     ], "refs": ["states", "general"] },
     "larynx": { "points": [
-      "Before lignocaine, watch some breaths and a long 'ee'. A palsied cord stays put, often bowed. ENT, and scan the nerve from skull base to aortic arch; for the left, look at the hilum.",
-      "Stop about 1 cm above the cords and give 2 mL of 1% (20 mg) on a breath in or while panting, so that it runs through onto the trachea. Expect coughs: hold still. Wait at least 1 minute (best at 2 to 5), then repeat.",
+      "Before sedation or lignocaine, watch quiet breathing and a long 'ee'. A palsied cord stays still, often bowed: ENT, and image from skull base to below the aortic arch.",
+      "Stop 1 cm above the cords. Give 2 mL of 1% lignocaine (20 mg) with air behind it, on a breath in or while panting. Hold still through coughs; wait at least 1 minute, best 2 to 5.",
       "Pass as they open on a breath in: tip straight, through the wide back half, clear of the arytenoids. Never push on closed cords.",
-      "White or rough patch on one edge: ENT in 2 weeks. White plaques with inhaled steroids: perhaps candida. Over half closed on a breath in: inducible laryngeal obstruction."
-    ], "refs": ["ocp", "palsy", "leukoplakia", "candida", "ilo", "topical", "bts", "general"] },
+      "White or rough patch on one cord: ENT within 2 weeks. White plaques with inhaled steroids: consider candida. Over half closed on a breath in: perhaps inducible laryngeal obstruction; confirm unsedated."
+    ], "refs": ["ocp", "palsy", "leukoplakia", "candida", "ilo", "pvcm", "topical", "bts", "general"] },
     "subglottis": { "points": [
       "As sensitive as the cords. Give 2 mL of 1% as soon as you are through, before you look round; then the same at the carina and in each main bronchus. 1% works as well as 2% for half the dose.",
-      "Keep a running total: each 2 mL of 1% is 20 mg. Levels peak 20 to 45 minutes after a dose. Dizzy, tingling lips, ringing ears or twitching: stop giving it and treat as toxicity.",
-      "A smooth ring of scar, or swollen red tissue at the cricoid, is often taken for asthma for years: past intubation, or granulomatosis with polyangiitis. Note its distance below the cords, its length and the lumen left. Refer to ENT or an airway service; do not biopsy or push past a tight one."
-    ], "refs": ["one", "bts", "stenosis", "general"] },
+      "Each 2 mL of 1% is 20 mg, peaking at 20 to 45 minutes. Sedation masks early toxicity (dizziness, tingling lips, tinnitus). If suspected: stop, call for help, 100% oxygen, 20% lipid emulsion at hand: give in cardiac arrest, consider in hypotension or arrhythmia.",
+      "A smooth scar ring or red swelling at the cricoid is often taken for asthma: past intubation, granulomatosis with polyangiitis, or idiopathic stenosis. Note distance below cords, length and lumen: ENT. Do not biopsy or force past."
+    ], "refs": ["one", "bts", "last", "stenosis", "general"] },
     "spasm": { "title": "Laryngospasm", "points": [
       "An emergency: the cords clamp shut, with a crowing stridor or no sound at all. Draw the scope out of the larynx and suck away blood and secretions. Never push through.",
       "Call for help at once. 100% oxygen by a tight mask with steady pressure (CPAP), a jaw thrust, and firm pressure inwards and forwards in the notch behind each earlobe (Larson's point).",
@@ -95,7 +97,7 @@
       "Go back in only after a brief one, with the larynx numbed. Watch for another, and for pulmonary oedema from breathing in against shut cords (4% of 189 Australian reports)."
     ], "refs": ["qrh", "spasms", "larson", "general"] },
     "fallen": { "title": "A relaxed throat", "points": [
-      "Sedation lets the base of the tongue and the epiglottis fall back, more with each breath in. In nine healthy adults given propofol the gap behind the epiglottis closed in two and halved in the rest.",
+      "Sedation lets the tongue base and epiglottis fall back against the posterior wall, worsening on inspiration. Risk is higher with obstructive sleep apnoea, obesity, supine positioning, and deeper sedation.",
       "Ask for a jaw thrust: fingers behind the angles of the jaw, lifted forwards. It opens the throat behind the tongue and epiglottis better than behind the soft palate, where a nasal airway helps.",
       "Snoring is a part-blocked airway; a chest that heaves in silence, a blocked one. ANZCA advises waveform capnography for moderate sedation: the trace goes flat well before the saturation falls, above all on oxygen. Give no more sedation."
     ], "refs": ["fallback", "thrust", "pg09", "general"] }
