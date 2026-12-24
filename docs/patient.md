@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.21.0)
+# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.21.1)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -72,7 +72,7 @@ How much of its area an airway loses here, against what has been measured:
 | | Lungs still full (first cough) | Nearly empty (late in a long fit) | Published |
 | --- | --- | --- | --- |
 | Trachea, in the chest | 51% | 54% | 48% (standard deviation 15) in coughing, 10 healthy volunteers ([Suto 1996](https://www.lib.tottori-u.ac.jp/yam/yam/bef_41/yam39-3/suto7/suto7.html)); 52% (18) breathing out hard, 14 ([Boiselle 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2918729)) |
-| Right main, left main, intermedius | 67%, 68%, 60% | 73%, 74%, 70% | 67% (19), 61% (17), 62% (23) breathing out hard, 51 healthy volunteers ([Litmanovich 2010](https://pubs.rsna.org/doi/full/10.1148/radiol.10100219)) |
+| Right main, left main, intermedius | 67%, 68%, 60% | 73%, 74%, 70% | 67% (19), 61% (17), 62% (23) breathing out hard, 51 healthy volunteers (37 for the intermedius; [Litmanovich 2010](https://pubs.rsna.org/doi/full/10.1148/radiol.10100219)) |
 | Lobar bronchi | 43% | 55% | A calibre 49% less (Fraser 1961, quoted by [Macklem 1965](https://www.jci.org/articles/view/105206/version/1/pdf/render.pdf), who found that the air is held up mostly in the main and lobar bronchi) |
 | Segments | 14% | 50% | 26% after a relaxed breath out, 67 people with chronic obstructive pulmonary disease or at risk of it ([Kambara 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3938549)) |
 | The next three | None | 42%, 36%, 32% | 34%, 39%, 37% in the same people. In three patients on a ventilator the place that holds up the air came no further out than the first subsegments, down to nearly empty lungs ([Smaldone 1985](https://researchconnect.stonybrook.edu/en/publications/location-of-flow-limiting-segments-via-airway-catheters-near-resi/)) |
@@ -83,6 +83,7 @@ estimates between those figures.
 - **The shape.** In the trachea, the main bronchi and the bronchus intermedius the membrane at the back comes forward as a dome between the ends of
   the cartilage, and leaves a crescent. Bronchi with cartilage all round go oval or three-cornered, each its own way, and their folds deepen.
 - **The neck** is left out: the top 2 to 4 cm of the trachea lie above the chest ([Shepard 2018](https://www.annalscts.com/article/view/16460/html)), where nothing presses on them.
+- **What lies on the wall goes with it** (0.21.1): its pattern and vessels, the fluid that wets it, and thick mucus. A pool keeps its level, so the back wall comes up through it.
 - **For the picture only.** The scope does not feel the narrowing and is not moved by it, and the wall is held 2 mm clear of the scope's own line beside the lens, so the lens never ends up behind it.
 - A trachea or bronchi that collapse by disease (malacia) are not simulated.
 

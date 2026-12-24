@@ -5,10 +5,11 @@
 // (airway-material.js). Suction draws the surface toward the channel's mouth, and the fibres in it run in to there.
 
 import * as THREE from '../../vendor/three.module.js';
-import { FISHEYE, NOISE } from './airway-material.js';
+import { FISHEYE, NOISE, SQUEEZE } from './airway-material.js';
 import { CLOUD } from './cloud.js';
 import { upload } from './buffers.js';
 import { NONE } from '../scope/fluid.js';
+import { wallGives } from '../anatomy/squeeze.js';
 import { clamp, smoothstep } from '../math.js';
 
 const ACROSS = 21;    // points across it
@@ -16,16 +17,19 @@ const STEP = 0.55;    // mm between the lines across
 const VERTS = 30000;
 const PAST = 1.7;     // mm: it thins out this far beyond the ends of an airway
 const SPARE = 0.7;    // mm: and goes this far into the wall
+const AT = [0, 0, 0], GIVE = [0, 0, 0];
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${SQUEEZE}
 attribute vec3 aLies; // how thick it is here (mm), how hard suction draws it, 0..1, and how much of it is clot, 0..1
-varying vec3 vWorld;
+varying vec3 vRest;   // the place seen, as it lies between coughs
+varying vec3 vWorld;  // and where it is now: it goes with the wall under it
 varying vec3 vNormal;
 varying vec3 vLies;
 void main() {
-  vWorld = position; vNormal = normal; vLies = aLies;
-  gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
+  vRest = position; vWorld = uSqueeze.x + uSqueeze.y > 0.0 ? squeezed(position) : position; vNormal = normal; vLies = aLies;
+  gl_Position = fisheye((viewMatrix * vec4(vWorld, 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -38,6 +42,7 @@ uniform float uTime;
 uniform float uUnder;
 uniform vec3 uPort;   // the channel's mouth
 uniform sampler3D uNoise;
+varying vec3 vRest;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vLies;
@@ -53,7 +58,7 @@ void main() {
   vec3 l = uLight - vWorld;
   float d2 = dot(l, l), d = sqrt(d2);
   l /= max(d, 1e-3);
-  vec4 s0 = vslope(vWorld * 0.8 + 5.0), s1 = vslope(vWorld * 1.9 + 31.0), s2 = vslope(vWorld * 4.1 + 17.0);
+  vec4 s0 = vslope(vRest * 0.8 + 5.0), s1 = vslope(vRest * 1.9 + 31.0), s2 = vslope(vRest * 4.1 + 17.0);
   float n0 = s0.w, n1 = s1.w, n2 = s2.w;
   // thin at its ragged edge, where the wall shows through
   float deep = max(0.0, vLies.x + 0.5 * (n0 - 0.5) + 0.3 * (n1 - 0.5) + 0.1 * (n2 - 0.5) - 0.12);
@@ -64,7 +69,7 @@ void main() {
 #else
   if (body <= 0.85) discard;
 #endif
-  vec3 c = mix(vec3(0.375, 0.315, 0.22), vec3(0.385, 0.285, 0.12), smoothstep(0.35, 0.70, tint(vWorld * 0.21 + 9.0).r));
+  vec3 c = mix(vec3(0.375, 0.315, 0.22), vec3(0.385, 0.285, 0.12), smoothstep(0.35, 0.70, tint(vRest * 0.21 + 9.0).r));
   c *= 0.78 + 0.30 * n1 + 0.14 * n2;
   // clot: a dark red jelly, brighter where it is thin, nearly black in its depth
   if (gore > 0.0) c = mix(c, mix(vec3(0.27, 0.011, 0.010), mix(vec3(0.135, 0.007, 0.007), vec3(0.060, 0.004, 0.005), smoothstep(0.30, 0.75, 0.6 * n0 + 0.4 * n1)), smoothstep(0.15, 1.3, deep)), gore);
@@ -74,7 +79,7 @@ void main() {
   float even = 1.0 - 0.72 * gore; // clot is smooth and glossy, in larger lumps
   vec3 rise = 0.30 * 0.8 * s0.xyz + 0.20 * 1.9 * even * s1.xyz + 0.07 * 4.1 * fine * even * even * s2.xyz; // the slope of its lumps
   // fibres: drawn out one way, and toward the channel when it pulls
-  vec3 u = vWorld + 0.9 * vec3(n0, n1, n0), to = vWorld - uPort;
+  vec3 u = vRest + 0.9 * vec3(n0, n1, n0), to = vWorld - uPort;
   const vec3 A = vec3(2.47, 1.69, -2.08), B = vec3(0.455, -0.585, 0.26);
   vec4 fib = vslope(vec3(dot(u, A), dot(u, B), 9.1));
   fib.xyz = A * fib.x + B * fib.y;
@@ -90,7 +95,7 @@ void main() {
 #endif
 #if DETAIL > 1
   // pinhole bubbles: a dark rim round a bright middle
-  vec3 p = vWorld / 0.7, cell = floor(p);
+  vec3 p = vRest / 0.7, cell = floor(p);
   vec3 o = vec3(hash13(cell + 1.9), hash13(cell + 3.3), hash13(cell + 6.1));
   float size = 0.10 + 0.16 * o.x, r = length(p - cell - 0.25 - 0.5 * o) / size, here = step(0.60 - 0.3 * vLies.y, hash13(cell + 8.7)) * fine * body * (1.0 - gore);
   c *= 1.0 - 0.28 * here * smoothstep(0.45, 0.85, r) * (1.0 - smoothstep(0.85, 1.25, r));
@@ -129,17 +134,17 @@ export class Mucus {
     // twice: first where it is solid, which hides what lies behind it, then its thin edges, which do not
     const make = (edge) => new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2, EDGE: edge },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uPort },
+      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uSqueeze: u.uSqueeze, uPort },
       transparent: true, depthTest: true, depthWrite: !edge, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.materials = [make(0), make(1)]; this.port = uPort.value;
     const g = (this.geometry = new THREE.BufferGeometry()), dyn = (n) => { const a = new THREE.BufferAttribute(new Float32Array(VERTS * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aLies', dyn(3));
+    g.setAttribute('position', dyn(3)); g.setAttribute('normal', dyn(3)); g.setAttribute('aLies', dyn(3)); g.setAttribute('aPress', dyn(3)); g.setAttribute('aSpent', dyn(3));
     const ix = new THREE.BufferAttribute(new Uint16Array(VERTS * 6), 1); ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix);
     this.mesh = new THREE.Group(); this.mesh.visible = false;
     this.materials.forEach((m, k) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = 0.5 + 0.1 * k; this.mesh.add(x); }); // after the wall, before the fluid
-    this._was = null;
+    this._was = null; this._sdf = null;
   }
 
   /** gel: mm3 in each slice as drawn, joints: where each airway begins (both water-surface.js); care: the suction, if any; clot: how much of it is clot, 0..1 in each slice. */
@@ -154,6 +159,7 @@ export class Mucus {
     this._port = tug > 0 ? care.port : null; this._tug = tug;
     if (tug > 0) this.port.set(...care.port);
     this.nv = 0; this.ni = 0; this._clot = clot;
+    if (this._sdf !== fluid.sdf) { this._sdf = fluid.sdf; this._gives = wallGives(fluid.sdf); }
     for (let b = 0; b < first.length; b++) {
       let on = false;
       for (let i = first[b]; i < first[b] + count[b]; i++) if (gel[i] > 0.5) on = true;
@@ -173,7 +179,7 @@ export class Mucus {
     for (let k = 0; k < n; k++) { const i = i0 + k, y = F.gelRise(i, gel[i]); at.push([(k + 0.5) * h, y + 0.6 * smoothstep(1.7 * cells[i].r, 1.95 * cells[i].r, y)]); }
     at.push([L + PAST, Math.min(next(i0 + n - 1, true), F.gelRise(i0 + n - 1, gel[i0 + n - 1]))]);
     const lip = J.before < 0 ? -9 : Math.min(J.mouth, L - 2.5), rows = Math.ceil((L + 2 * PAST) / STEP), port = this._port, tug = this._tug;
-    const P = this.geometry.attributes.position.array, T = this.geometry.attributes.aLies.array, I = this.geometry.index.array;
+    const A = this.geometry.attributes, P = A.position.array, T = A.aLies.array, I = this.geometry.index.array, tree = b < F.sdf.airway.branches.length;
     let was = -1, q = 0, from = this.nv;
     for (let m = 0; m <= rows; m++) {
       const s = -PAST + ((L + 2 * PAST) * m) / rows;
@@ -197,13 +203,23 @@ export class Mucus {
           px += 0.25 * pull * tx; py += 0.25 * pull * ty; pz += 0.25 * pull * tz;
         }
         P[o] = px; P[o + 1] = py; P[o + 2] = pz;
-        T[this.nv * 3] = Math.max(0, Math.sqrt(Math.max(0, r * r - X * X)) + wall - r - off + up); T[this.nv * 3 + 1] = pull; T[this.nv * 3 + 2] = gore;
+        const under = Math.sqrt(Math.max(0, r * r - X * X)) + wall - r; // the wall under it, this far from the axis: in a cough it goes with that
+        T[o] = Math.max(0, under - off + up); T[o + 1] = pull; T[o + 2] = gore;
+        this._rides(tree ? b : -1, C, a, side, low, along, X, under, o);
         this.nv++;
       }
       if (was >= 0) for (let e = 0; e < ACROSS - 1; e++) { I[this.ni++] = was + e; I[this.ni++] = row + e; I[this.ni++] = was + e + 1; I[this.ni++] = was + e + 1; I[this.ni++] = row + e; I[this.ni++] = row + e + 1; }
       was = row;
     }
     if (was >= 0) this._normals(from, low);
+  }
+
+  /** How point o moves in a cough: as the wall of airway b does under it (squeeze.js), along, X and under mm from C. b: -1 in the throat, which stays. */
+  _rides(b, C, a, side, low, along, X, under, o) {
+    const { aPress, aSpent } = this.geometry.attributes, g = GIVE, l = Math.hypot(X, under) || 1;
+    if (b < 0) g[0] = g[1] = g[2] = 0;
+    else { for (let k = 0; k < 3; k++) AT[k] = C[k] + a[k] * along + side[k] * X + low[k] * under; this._gives(b, AT, g); }
+    for (let k = 0; k < 3; k++) { const n = -(side[k] * X + low[k] * under) / l; aPress.array[o + k] = g[0] * n - (k === 1 ? g[2] : 0); aSpent.array[o + k] = g[1] * n; }
   }
 
   /** Normals, from the points on either side along and across; low: which way is into it. */

@@ -6,6 +6,7 @@
 // cough of a fit a bit more: the bronchi further out lose the pull that holds them open, and the squeeze reaches out to
 // them too. So every point of the wall has two movements (mm), the first at the height of a cough with full lungs and the
 // second what empty lungs add, and the shader adds up shares of the two (airway-material.js; the shares: patient.js, look).
+// Thick mucus goes with the wall under it (mucus.js).
 
 import { clamp, smoothstep } from '../math.js';
 
@@ -21,30 +22,39 @@ const NECK = [20, 40]; // mm down the trachea: 2 to 4 cm of it lie in the neck, 
 const EVEN = 4;        // rounds of evening out
 
 /**
- * The movements of a mesh's vertices, six numbers each. position, normal (into the lumen) and index: the mesh; owner, next,
- * margin, next2, margin2: the branches each vertex lies in and near, and how far off those are (AirwaySDF.surface). Near the
- * next two branches a vertex does a share of what they do, equal on the boundary; and the inward movement is evened out over
- * the neighbours, so that no carina or lip of an orifice turns ragged.
+ * What the wall of a branch does at a place on or near it: (branch, place, out) puts into out how far it moves inward with
+ * full lungs, how much further with empty ones, and how far forward as part of the back wall (mm).
  */
-export function wallMoves(sdf, { position, normal, index, owner, next, margin, next2, margin2 }) {
-  const nv = owner.length, p = [0, 0, 0], at = { arc: 0, c: 1, s: 0, off: 0 };
+export function wallGives(sdf) {
+  const at = { arc: 0, c: 1, s: 0, off: 0 };
   const B = sdf.airway.branches.map((b, j) => {
     const [back, first, later] = GIVES[b.level], r = b.r0;
     // cartilage all round: it goes oval and three-cornered, each airway in its own way
     const oval = back ? 0 : 0.45, corners = back ? 0 : 0.25, n = 2.4 * j, m = 1.7 * j;
     return { r, back: back * r, first: first * r, later: later * r, top: !b.parent, length: b.length, c2: oval * Math.cos(n), s2: oval * Math.sin(n), c3: corners * Math.cos(m), s3: corners * Math.sin(m) };
   });
-  let all, first, later, dome;
-  const add = (j, k) => { // branch j's movement here, times k
-    const b = B[j], { arc, c, s, off } = sdf.around(j, p, at), out = Math.min(1, off / b.r);
-    if (b.top) k *= smoothstep(NECK[0], NECK[1], arc);
-    const lop = k * (1 + out * out * (b.c2 * (c * c - s * s) + b.s2 * 2 * c * s + b.c3 * c * (4 * c * c - 3) + b.s3 * s * (3 - 4 * s * s)));
-    first += lop * b.first; later += lop * b.later;
-    if (b.back === 0 || c <= 0) return;
+  return (j, p, out) => {
+    const b = B[j], { arc, c, s, off } = sdf.around(j, p, at), far = Math.min(1, off / b.r), k = b.top ? smoothstep(NECK[0], NECK[1], arc) : 1;
+    const lop = k * (1 + far * far * (b.c2 * (c * c - s * s) + b.s2 * 2 * c * s + b.c3 * c * (4 * c * c - 3) + b.s3 * s * (3 - 4 * s * s)));
+    out[0] = lop * b.first; out[1] = lop * b.later; out[2] = 0;
+    if (b.back === 0 || c <= 0) return out;
     const side = (off * s) / (0.88 * b.r); // the back wall: a dome between the ends of the rings, lower where the airway divides
-    if (side * side < 1) dome += k * b.back * (1 - side * side) * smoothstep(0, 0.4, (off * c) / b.r) * (b.top ? 1 : 1 - 0.5 * smoothstep(b.length - 1.5 * b.r, b.length, arc));
+    if (side * side < 1) out[2] = k * b.back * (1 - side * side) * smoothstep(0, 0.4, (off * c) / b.r) * (b.top ? 1 : 1 - 0.5 * smoothstep(b.length - 1.5 * b.r, b.length, arc));
+    return out;
   };
-  const near = (o, j, mm) => (j < 0 ? 0 : 1 - smoothstep(0, clamp(Math.min(B[o].r, B[j].r), 1.2, 6), mm));
+}
+
+/**
+ * The movements of a mesh's vertices, six numbers each. position, normal (into the lumen) and index: the mesh; owner, next,
+ * margin, next2, margin2: the branches each vertex lies in and near, and how far off those are (AirwaySDF.surface). Near the
+ * next two branches a vertex does a share of what they do, equal on the boundary; and the inward movement is evened out over
+ * the neighbours, so that no carina or lip of an orifice turns ragged.
+ */
+export function wallMoves(sdf, { position, normal, index, owner, next, margin, next2, margin2 }) {
+  const nv = owner.length, p = [0, 0, 0], g = [0, 0, 0], gives = wallGives(sdf), B = sdf.airway.branches;
+  let all, first, later, dome;
+  const add = (j, k) => { gives(j, p, g); first += k * g[0]; later += k * g[1]; dome += k * g[2]; };
+  const near = (o, j, mm) => (j < 0 ? 0 : 1 - smoothstep(0, clamp(Math.min(B[o].r0, B[j].r0), 1.2, 6), mm));
   let moves = new Float32Array(nv * 6), was = new Float32Array(nv * 6); const domes = new Float32Array(nv);
   for (let v = 0; v < nv; v++) {
     const o = owner[v];

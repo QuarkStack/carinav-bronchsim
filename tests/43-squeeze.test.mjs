@@ -7,6 +7,9 @@ import { AirwaySDF } from '../src/anatomy/sdf.js';
 import { buildAirwayMesh } from '../src/anatomy/mesh.js';
 import { GIVES } from '../src/anatomy/squeeze.js';
 import { Patient, PATIENT } from '../src/scope/patient.js';
+import { LensCare } from '../src/scope/lens-care.js';
+import { WaterSurface } from '../src/render/water-surface.js';
+import { makeAirwayMaterial } from '../src/render/airway-material.js';
 
 const { airway, upper } = anatomy([], { upper: true });
 const m = buildAirwayMesh(new AirwaySDF(airway, { membraneEase: 6, upper }), { cell: 0.5, split: true });
@@ -65,6 +68,27 @@ test('no gap opens where airways meet, and nothing moves above the chest', () =>
     if (was === undefined) at.set(key, move.join()); else { copies++; assert.equal(move.join(), was, 'all copies of a point on a boundary go the same way'); }
   }
   assert.ok(copies > 5000, `${copies}`);
+});
+
+test('what lies on the wall goes with it: thick mucus, and the pattern of the wall itself', () => {
+  const { sdf } = anatomy(), wall = makeAirwayMaterial(), w = new WaterSurface(wall), c = new LensCare({ sdf, presetId: 'standard', tipR: 2.45, nearMm: 3, gap: 20, seed: 3, secretions: 'thick' });
+  w.update(c.fluid, 1, null, null, c); w.update(c.fluid, 0, null, null, c);
+  const g = w.mucus.geometry.attributes, tree = [], off = [], by = [];
+  for (let i = 0; i < nv; i++) if (m.aBranch[i] >= 0) tree.push(i);
+  for (let k = 0; k < w.mucus.nv; k += 29) {
+    const thick = g.aLies.array[3 * k], q = [0, thick, 0].map((x, i) => x + g.position.array[3 * k + i]); // the wall under it
+    if (thick < 0.05) continue; // (its rim lies in the wall)
+    let best = 1e9, at = 0;
+    for (const i of tree) { const d = (P[3 * i] - q[0]) ** 2 + (P[3 * i + 1] - q[1]) ** 2 + (P[3 * i + 2] - q[2]) ** 2; if (d < best) { best = d; at = i; } }
+    off.push(Math.hypot(...[0, 1, 2].map((i) => m.aPress[3 * at + i] + m.aSpent[3 * at + i] - g.aPress.array[3 * k + i] - g.aSpent.array[3 * k + i])));
+    by.push(Math.hypot(...[0, 1, 2].map((i) => m.aPress[3 * at + i] + m.aSpent[3 * at + i])));
+  }
+  const share = (x, q) => x.sort((a, b) => a - b)[Math.floor(q * x.length)];
+  assert.ok(off.length > 60 && share(by, 0.9) > 4, `${off.length} points, on wall that moves by up to ${share(by, 0.9)} mm`);
+  assert.ok(share(off, 0.5) < 0.4 && share(off, 0.9) < 1.6, `half within ${share(off, 0.5)} mm of what the wall does, nine in ten within ${share(off, 0.9)}`);
+  // a pattern goes by where a point lies at rest: by where it is now, vessels slid over the wall in a cough (v0.21.0)
+  for (const f of [wall.fragmentShader, w.mucus.materials[0].fragmentShader])
+    for (const [use] of f.replace(/\/\/.*/g, '').matchAll(/\b(?:vnoise|vslope|tints?|fbm|capillaries|beads|beading|floor)\((?:vec3\()?vWorld[^;]*/g)) assert.match(use, /uTime/, 'only what runs along the wall anyway');
 });
 
 test('each cough of a fit empties the lungs a bit further; the breath in after it fills them, and the airways open again', () => {
