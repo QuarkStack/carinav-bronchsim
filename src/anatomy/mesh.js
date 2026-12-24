@@ -15,7 +15,8 @@
 //
 // Each vertex also carries the slices of the airways it lies in (slices.js), so that the material can draw the fluid
 // lying there: its place along its own branch and along the next two, and how much of each it shows, equal shares on
-// the boundary, so that a stream runs on over it without a break.
+// the boundary, so that a stream runs on over it without a break. In the mouth, the throat and the larynx, which are no
+// branches, it carries the slices of those.
 
 import { clamp, smoothstep } from '../math.js';
 import { slicesAlong } from './slices.js';
@@ -36,7 +37,7 @@ export function buildAirwayMesh(sdf, opts = {}) {
   try {
     const m = openFront(meshOf(sdf, opts), sdf.upper);
     leanToFolds(sdf.upper, m);
-    return withFolds(withBackWall(m, sdf.upper), foldMesh(sdf.upper));
+    return withFolds(withBackWall(m, sdf.upper), foldMesh(sdf.upper), sdf);
   } finally { sdf.upper.bare = false; }
 }
 
@@ -77,10 +78,13 @@ function withBackWall(m, upper) {
   return out;
 }
 
-/** The airway's arrays with those of the cords (foldMesh) after them. */
-function withFolds(m, f) {
-  const fill = { aTis: [FOLD_TISSUE], aBranch: [-1], aCarina: [0, 0, 0], aSlice: [-1, 0, 0, 0], aSeam: [0] }, nv = m.position.length / 3, out = { ...m };
-  for (const k of ['position', 'normal', 'aAround', 'aWall']) { out[k] = new Float32Array(m[k].length + f[k].length); out[k].set(m[k]); out[k].set(f[k], m[k].length); }
+/** The airway's arrays with those of the cords (foldMesh) after them, which lie in the slices of the larynx. */
+function withFolds(m, f, { airway, upper }) {
+  const S = slicesAlong(airway.branches, upper), top = upper.wall.notch_a_mm - 0.01;
+  f.aSlice = [];
+  for (let i = 0; i < f.n; i++) { const q = S.place(upper.W(Math.min(top, upper.height(f.position.slice(3 * i, 3 * i + 3))), 0)); f.aSlice.push(S.sliceAt(q.i, q.mm), 0, 0, 0); }
+  const fill = { aTis: [FOLD_TISSUE], aBranch: [-1], aCarina: [0, 0, 0], aSeam: [0] }, nv = m.position.length / 3, out = { ...m };
+  for (const k of ['position', 'normal', 'aAround', 'aWall', 'aSlice']) { out[k] = new Float32Array(m[k].length + f[k].length); out[k].set(m[k]); out[k].set(f[k], m[k].length); }
   for (const [k, v] of Object.entries(fill)) { out[k] = new Float32Array(m[k].length + f.n * v.length); out[k].set(m[k]); for (let i = 0; i < f.n; i++) out[k].set(v, m[k].length + i * v.length); }
   out.index = new Uint32Array(m.index.length + f.index.length);
   out.index.set(m.index); out.index.set(f.index.map((i) => i + nv), m.index.length);
@@ -332,8 +336,8 @@ function meshOf(sdf, opts) {
                                        // those two in one number: thousandths of the first before the point, the second after it
     aSeam: new Float32Array(nd),       // 0 well inside its branch, 1 on the boundary with the next, or past it
   };
-  const { first, count } = slicesAlong(airway.branches);
-  const sliceAt = (i, arc) => first[i] + clamp((arc / airway.branches[i].length) * count[i] - 0.5, 0, count[i] - 1);
+  const { runs, place, sliceAt } = slicesAlong(airway.branches, upper), larynx = airway.branches.length + 2, inLarynx = runs.length ? runs[2].length : 0;
+  const meets = (mm) => 1 - smoothstep(0, 2.5, mm), coded = (a, b) => Math.floor((1000 * a) / (1 + a + b)) + Math.min(0.999, b / (1 + a + b));
   // arc length from the top of the trachea to the start of each branch
   const arc0 = new Map();
   for (const b of airway.branches) arc0.set(b.id, b.parent ? arc0.get(b.parent) + airway.byId[b.parent].length : 0);
@@ -343,20 +347,32 @@ function meshOf(sdf, opts) {
     for (let k = 0; k < 3; k++) { out.position[q * 3 + k] = p[k] = position[v * 3 + k]; out.normal[q * 3 + k] = normal[v * 3 + k]; }
     out.aTis[q] = aTis[v]; out.aBranch[q] = i;
     for (let k = 0; k < 3; k++) out.aCarina[q * 3 + k] = web[v * 3 + k];
-    if (i < 0) { out.aAround.set([0, 1, 0, 8], q * 4); out.aWall.set([0, 0, 0, 9], q * 4); out.aSlice[q * 4] = -1; continue; }
+    const up = place(p); // in the mouth, the throat or the larynx, which runs on into the trachea (slice 0)
+    if (up) out.aSlice.set([sliceAt(up.i, up.mm), 0, 0, up.i === larynx ? coded(meets(inLarynx - up.mm), 0) : 0], q * 4);
+    if (i < 0) {
+      out.aWall.set([0, 0, 0, 9], q * 4);
+      if (!up) { out.aAround.set([0, 1, 0, 8], q * 4); out.aSlice[q * 4] = -1; }
+      else if (up.i === larynx) { sdf.around(0, p, at); out.aAround.set([at.arc, at.c, at.s, airway.branches[0].r0], q * 4); }
+      else { // how far to the back of its middle line it lies, and how far to the side
+        const m = runs[up.i - airway.branches.length].at(Math.max(0, up.mm)).pos, back = upper.back(p.map((c, k) => c - m[k])), side = upper.local(p)[2], l = Math.hypot(back, side) || 1;
+        out.aAround.set([up.mm, back / l, side / l, l], q * 4);
+      }
+      continue;
+    }
     const b = airway.branches[i];
     sdf.around(i, p, at);
     out.aAround.set([arc0.get(b.id) + at.arc, at.c, at.s, b.r0], q * 4);
     out.aWall.set([RINGS[b.level] || 0, FOLDS[b.level] || 0.4, sdf.flat[i], margin[v]], q * 4);
-    const o = owner[v], S = [sliceAt(o, sdf.around(o, p, at).arc), 0, 0], share = [0, 0];
+    const o = owner[v], arc = sdf.around(o, p, at).arc, S = [sliceAt(o, arc), 0, 0], share = [0, 0];
     [[next[v], margin[v]], [next2[v], margin2[v]]].forEach(([j, mm], k) => {
       if (j < 0) return;
       share[k] = 1 - smoothstep(0, clamp(0.6 * Math.min(airway.branches[o].r0, airway.branches[j].r0), 0.8, 2.5), mm);
       if (share[k] > 0) S[k + 1] = sliceAt(j, sdf.around(j, p, at).arc);
     });
     out.aSeam[q] = o === i ? share[0] : 1;
-    const all = 1 + share[0] + share[1];
-    out.aSlice.set([...S, Math.floor((1000 * share[0]) / all) + Math.min(0.999, share[1] / all)], q * 4);
+    if (up) continue;
+    if (runs.length && o === 0 && arc < 2.5) { S[1] = sliceAt(larynx, inLarynx); share[0] = meets(arc); }
+    out.aSlice.set([...S, coded(...share)], q * 4);
   }
   out.index = nd > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
   out.stats = { blocks: blocks.length, vertices: nv, copies: nd - nv, triangles: idx.length / 3, missingQuads: missing, ms: Date.now() - t0, cell: h };

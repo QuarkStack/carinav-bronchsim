@@ -153,7 +153,7 @@ function patientRows(p) {
     [`Lignocaine down the scope (limit ${mgPerKg} mg/kg of lean body weight, everything counted: about ${50 * Math.round((mgPerKg * leanKg) / 50)} mg in this 70 kg patient)`,
       p.doses ? `${p.lignocaineMg} mg in ${times(p.doses, 'dose')} of ${CARE.doseMl.value} mL of ${p.strength || 1}%: ${(p.lignocaineMg / leanKg).toFixed(1)} mg/kg` : 'None'],
     ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'fit')}, ${setOff(p.by)}` : 'None'],
-    ...(S ? [['Laryngospasm', S.times ? `${times(S.times, 'time')}, the cords shut for ${Math.round(S.s)} s in all${S.shut ? ' and still shut at the end' : ''}; ${setOff(S.by)}` : 'None']] : []),
+    ...(S ? [['Laryngospasm', S.times ? `${times(S.times, 'time')}, ${Math.round(S.s)} s in all${S.shut ? ' and not over at the end' : ''}; ${setOff(S.by)}` : 'None']] : []),
     ...(p.jaw ? [[`Jaw thrust${relaxed ? ' (relaxed throat)' : ''}`, p.jaw.times ? `Held ${times(p.jaw.times, 'time')}, ${Math.round(p.jaw.s)} s in all` : 'Not used']] : []),
   ];
 }
@@ -172,7 +172,7 @@ function spasmSection(each) {
     row('Lowest SpO₂', `${one.low}%`);
     sec.append(t);
   });
-  sec.append(el('p', 'sum-note', 'Seconds count from when the cords locked. How long a spasm holds and how much each step shortens it are estimates; the fall in oxygen follows published figures for an adult who stops breathing without extra oxygen, a little faster for the struggle.'));
+  sec.append(el('p', 'sum-note', 'Seconds count from when the cords began to close. How long a spasm holds and how much each step shortens it are estimates; the fall in oxygen follows published figures for an adult who stops breathing without extra oxygen, a little faster for the struggle.'));
   return sec;
 }
 

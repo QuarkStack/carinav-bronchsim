@@ -23,7 +23,8 @@
   gentle wipe of the lens still counts as wall contact, and as tip force, in the results.
 - Fluid is worked out slice by slice, not drop by drop: it has a level in each slice and a speed between slices. The
   threads, waves and bubbles are drawn from those, and there is no splashing yet. The scope takes up no room in it apart
-  from partly closing the airway at its tip. How fast it runs, how fast the small airways take it up and how fast suction
+  from partly closing the airway at its tip. In the throat the cords do not hold it back, even when they are shut, the patient does not
+  swallow, no saliva lies there at the start, and fluid that runs over into the larynx does not set off a cough (instilling it does). How fast it runs, how fast the small airways take it up and how fast suction
   returns it are estimates. The speed was chosen by eye: plain water on a smooth slope would run faster.
 - Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
   drawn out whole on the end of the scope. A cough moves fluid up the airway, but does not shift thick mucus that has stuck.
@@ -35,7 +36,8 @@
   suction do not yet. SpO₂ comes from a simple model of one well adult's lungs and blood; there is no heart rate, blood pressure or carbon dioxide,
   and no drug is given. Pulmonary oedema after a spasm is only in the learning points.
 - The face at the bedside is one still picture with depth, made to be seen from where the camera goes. The hands, the mask and the gauze are laid over it.
-- Only coughs are heard: no suction, no fluid, no monitor.
+- Only coughs and the stridor of a laryngospasm are heard: no suction, no fluid, no monitor. The stridor is a few recordings, made louder and quieter
+  as the cords let more or less air past, not worked out from the flow of air.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
   over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.

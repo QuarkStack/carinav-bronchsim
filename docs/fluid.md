@@ -1,4 +1,4 @@
-# Saline, secretions, blood and suction
+# Saline, lignocaine, secretions, blood and suction
 
 How fluid moves in the airways, what it does to the view, and where the numbers come from.
 
@@ -52,7 +52,7 @@ subsegment. Zoomed in past that framing, it centres on the tip. Fit goes back to
 left and right edges (R, L, A or P) turn with it and say which side of the patient is there, and the caption under
 it says where you are looking from (the front, the left, behind, the right).
 
-## Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1)
+## Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1, the throat 0.20.0)
 
 The patient lies flat on their back, so fluid runs toward the back. The airway is cut into about 700 slices, each about
 4 mm long. Each has a level, worked out from the airway's own shape, and passes fluid to a neighbour whose level is lower.
@@ -71,7 +71,24 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 - **An airway holds what it has room for.** Saline pushed into a full one goes on to the nearest that has room or, with
   the scope wedged, out into the small airways.
 
-What it looks like:
+### In the mouth, the throat and the larynx (0.20.0)
+
+With a mouth start the fluid goes on above the trachea: 36 more slices, from the teeth to the cords. What is instilled there runs, pools, is stirred up and is sucked
+out by the same rules.
+
+- **Where it gathers.** On their back, everything given behind the tongue runs to the back wall and on down to the floor of the throat: behind the larynx, and in the
+  piriform fossae on either side of it, up to the backs of the arytenoids. The valleculae lie in front in this position, so they drain.
+- **Where it runs over.** The pool holds about 2 mL. More than that spills between the arytenoids (the interarytenoid notch, the lowest place in the rim of the
+  larynx) and runs through the cords into the trachea. Saline or lignocaine put into the larynx itself goes straight down.
+- **Checked against people.** In 25 healthy volunteers sitting at 45 degrees, with the throat numbed so that they did not swallow, water run slowly into the throat reached
+  the larynx after 0.70 mL, give or take 0.06 ([Dua 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3154610)). The throat here, tilted to 45 degrees, holds 0.6 to 0.8 mL up to the notch.
+  No figure was found for lying flat: the 2 mL follow from the shape alone.
+- **Nothing is taken up** above the trachea. What lies there stays until it runs over, is sucked out or is coughed about. The oesophagus is shut, and the patient does not swallow.
+- **A cough** throws some of what lies in the larynx and at the top of the trachea up into the throat, from where it runs back.
+- **The walls get wet.** A flush or a squirt of lignocaine wets what lies within about 4 cm ahead of the lens all round, the cords included: a smooth film with soft, moving
+  highlights, which dries again over about half a minute. Fluid that runs down one side leaves its trail there, as in the bronchi.
+
+### What it looks like
 
 - **A stream** runs down the lower wall as a clear, glossy coat, turns over the edge of the carina into the
   bronchus that lies lower, and leaves the wall wetter behind it for about half a minute.

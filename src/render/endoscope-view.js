@@ -4,7 +4,7 @@
 // round blown highlights, vignette and the circular mask, and everything that lies on the lens or against it: drops
 // (out of focus, each a blurred, flipped image of what lies behind it with a milky, brighter rim where the scope's own
 // light catches it), mucus, blood and fog, the water of a saline flush, and the wall itself when the lens rests on
-// it; a squirt of lignocaine going past, and a cough, which flings the wall across the view. What there is of each comes
+// it; and a cough, which flings the wall across the view. What there is of each comes
 // from the run (lens-care.js and patient.js, through setCare and setPatient). Nothing is mirrored: the picture follows
 // the scope.
 // The name-as-you-go marker (a ring in the opening's mouth and an arrow down the bronchus) is drawn in the same
@@ -63,7 +63,6 @@ uniform vec2 uRush;    // a number that changes with each pass, and how fast it 
 uniform float uMilk;
 uniform vec3 uTint;  // blood in the water: what is left of red, green and blue in the pale things in it
 uniform float uClot; // how much of what the lens sticks in is clot
-uniform vec2 uSpray; // a squirt of lignocaine: how plain, and a number that changes with each flash of it
 uniform vec3 uCough; // how much of the view a cough has taken, a number that changes with each flash, and which kind it is (patient.js)
 vec3 tinted(vec3 c) { return c * uTint + vec3(0.30, 0.012, 0.010) * (1.0 - uTint); }
 varying vec2 vUv;
@@ -84,7 +83,8 @@ vec3 toSRGB(vec3 c) {
 // the drawn image at q (0 at the middle of the circle, 1 at its rim), held inside the part that was drawn
 // (textureLod, not texture: with an automatic level Direct3D would work through every drop at every point)
 vec2 bend = vec2(0.0); // how far the water on the lens shifts what is seen through it
-vec3 at(vec2 q) { q += bend; return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), 0.0).rgb; }
+vec3 at(vec2 q, float coarse) { q += bend; return textureLod(tScene, 0.5 + 0.5 * uFill * q * min(1.0, 1.01 / max(length(q), 1e-4)), coarse).rgb; }
+vec3 at(vec2 q) { return at(q, 0.0); }
 // a film lying on one side of the lens, ragged at its edge; as it clears it draws back to a crescent at the rim
 float film(vec2 q, vec2 side, float k, float seed) {
   float s = dot(q, side) + 0.3 * (n2(q * 3.5 + seed) - 0.5) + 0.12 * (n2(q * 9.0 + seed) - 0.5);
@@ -134,7 +134,8 @@ void main() {
   float soft = max(max(0.055 * mucus, 0.045 * blood), max(0.03 * uFog, max(0.010 * uWater.x, 0.05 * murk)));
   if (soft > 0.003) {
     vec2 u = vec2(soft, 0.0), v = vec2(0.0, soft), w = vec2(0.6 * soft), z = vec2(0.6 * soft, -0.6 * soft);
-    c = (2.0 * c + at(q + u) + at(q - u) + at(q + v) + at(q - v) + at(q + w) + at(q - w) + at(q + z) + at(q - z)) / 10.0;
+    float l = log2(max(1.0, 0.36 * uFill * float(textureSize(tScene, 0).x) * soft)); // (each from a copy as coarse as they lie apart, or a small, bright light would be seen nine times over)
+    c = (2.0 * at(q, l) + at(q + u, l) + at(q - u, l) + at(q + v, l) + at(q - v, l) + at(q + w, l) + at(q - w, l) + at(q + z, l) + at(q - z, l)) / 10.0;
   }
   // drops: each a small lens, flipping and shrinking what lies behind it, out of focus
   float dropGlow = 0.0;
@@ -255,22 +256,6 @@ void main() {
     c = min(c + pale * uArc.w * gone, vec3(1.0));
     c = mix(c, vec3(1.0, 0.99, 0.97), min(1.0, uArc.w * hot) * gone);
   }
-  // a squirt of lignocaine, caught for a frame or two: tapered strokes from the channel (3 o'clock) down the airway, thick
-  // and clipped to white at this end, faint at the other
-  if (uSpray.x > 0.01) {
-    float hot = 0.0, haze = 0.0, blur = smoothstep(0.55, 1.0, length(q));
-    for (int i = 0; i < 6; i++) {
-      float k = float(i), h = h21(vec2(k + 0.7, uSpray.y + 3.1)), g = h21(vec2(uSpray.y + 7.3, k + 1.9)), e = h21(vec2(k * 3.1 + 5.0, uSpray.y + 0.6));
-      float a = 1.9 * (h - 0.5), s0 = 0.75 * g * g, s1 = min(s0 + 0.12 + 0.45 * e, 0.97);
-      vec2 near = 1.06 * vec2(cos(a), sin(a)), far = vec2(0.05, 0.03) + 0.2 * (vec2(g, e) - 0.5);
-      vec2 A = mix(near, far, s0), w = mix(near, far, s1) - A, d = q - A;
-      float t = clamp(dot(d, w) / max(dot(w, w), 1e-5), 0.0, 1.0), r = 0.060 * (0.3 + e * e) * mix(1.0, 0.10, mix(s0, s1, t)) + 0.0015;
-      float l = length(d - w * t);
-      hot = max(hot, (1.0 - smoothstep(0.25 * r * (1.0 - blur), r * (1.0 + blur), l)) * mix(1.0, 0.45, t));
-      haze += exp(-l * l / (7.0 * r * r)) * mix(1.0, 0.3, t);
-    }
-    c = mix(min(c + vec3(0.13, 0.11, 0.10) * haze * uSpray.x, vec3(1.0)), vec3(1.0, 0.98, 0.955), hot * uSpray.x);
-  }
   // a cough: the back wall flung across the lens, too near and too fast to make out. Pale and blown out on one side, grey
   // where it is further off, with the dark of the airway showing now and then; another picture every one or two frames
   if (uCough.x > 0.01) {
@@ -319,7 +304,7 @@ export class EndoscopeView {
         uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
         uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
-        uSpray: { value: new THREE.Vector2() }, uCough: { value: new THREE.Vector3() },
+        uCough: { value: new THREE.Vector3() },
       },
       depthTest: false, depthWrite: false,
     });
@@ -487,8 +472,6 @@ export class EndoscopeView {
     u.uRush.value.set(care.arc.n, care.arc.v);
     u.uMilk.value = care.milk * seen;
     u.uTint.value.set(...tinge(care.tinge, 1)); u.uClot.value = care.inClot;
-    // a squirt: plainest as it starts, a new flash of it every 40 ms or so
-    u.uSpray.value.set(care.sprayS < 0.09 ? 1 : 0.7 * (1 - smoothstep(0.09, 0.33, care.sprayS)), care.sprayN * 8 + Math.floor(care.sprayS / 0.042));
     w.uUnder.value = Math.max(care.under, Math.min(1, 1.5 * care.murk));
     w.uShine.value = care.shine;
     w.uCloud.value.set(care.cloud, care.over, (MILKY * care.fluid.set.clouds) / FLUID.clouds.value, glow(care.cloud));
@@ -499,6 +482,7 @@ export class EndoscopeView {
   setLarynx(upper) {
     const u = this.material.uniforms, { cords, falseCords } = upper.folds;
     u.uGlottis.value.set(...upper.G); u.uLarynxUp.value.set(...upper.A); u.uLarynxBack.value.set(...upper.Pv);
+    u.uNotch.value.set(upper.wall.notch_a_mm, (upper.wall.p_mm[0] + upper.wall.p_mm[1]) / 2, upper.wall.half_width_mm);
     [cords, falseCords].forEach((f, k) => u.uCordAt.value[k].set(f.front, f.reach, f.height, f.lateral));
     u.uCordRest.value.set(cords.rest, falseCords.rest); u.uFalseTop.value.set(falseCords.round, falseCords.above, falseCords.back);
     this.setCords(upper);
@@ -551,7 +535,7 @@ export class EndoscopeView {
     if (this.target) this.target.dispose();
     this.target = new THREE.WebGLRenderTarget(size, size, {
       type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true,
-      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, // (coarser copies of it, for the blur of what lies on the lens)
     });
   }
 

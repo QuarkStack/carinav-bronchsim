@@ -43,9 +43,18 @@ test('one flush onto the larynx is borne, one after another are not; then the re
   assert.equal(given(5), 0); const n = given(20); assert.ok(n >= 6, `20 mL within 4 s: ${n} of 12`);
 });
 
+test('they close in over about three seconds, with a breath or two through the gap that is left; then none until they part again', () => {
+  const P = patient(5), C = upper.folds.cords; provoke(P); const n = P.breath.n, seen = []; assert.ok(P.spasm.air > 0.3 && P.spasm.air < 0.4 && P.breath.t < 0.05, 'a breath in as it begins');
+  for (let k = 0; k < 29; k++) { step(P, 0.1); seen.push([P.spasm.air, C.half[0]]); }
+  assert.equal(P.breath.n, n + 1, 'and one more, quick'); assert.ok(seen.every(([air], i) => !i || air < seen[i - 1][0]), 'less and less'); assert.ok(seen[2][1] < 2 && seen[2][1] > 0.3 && seen[28][1] < 0.1, JSON.stringify(seen.map((x) => x[1])));
+  step(P, 0.2); assert.equal(P.spasm.air, 0); assert.equal(P.spasm.closing, 0); step(P, 20); assert.ok(P.breath.t < 0.02, 'no breath');
+  let m = 0, from = null; for (let k = 0; k < 120 * 60 && P.spasm.shut; k++) { step(P, DT, away, { jaw: true, mask: true }); if (P.spasm.air >= SPASM.parted.value) { if (from === null) from = P.breath.n; m = P.breath.n - from; } }
+  assert.ok(!P.spasm.shut && m >= 1 && m <= 3, `${m + 1} breaths as they come apart`); step(P, 12); assert.ok(P.breath.len > 3.2, 'and then quiet breathing again');
+});
+
 test('the cords and the false cords stay shut until it is treated; then they come apart bit by bit, and wide with a breath in', () => {
   const P = patient(4), C = upper.folds.cords, F = upper.folds.falseCords, rest = F.rest;
-  provoke(P); step(P, 0.6);
+  provoke(P); step(P, 3.6);
   assert.ok(C.half[0] < 0 && C.half[1] < 0 && F.half[0] < 2.6 && P.spasm.air === 0, JSON.stringify([C.half, F.half]));
   const left = P.spasm.left; step(P, 5, tipAt(ON, 0.05), { jaw: true, mask: true }); assert.ok(left - P.spasm.left < 0.03, 'nothing helps while the scope touches the larynx');
   P.take(); let s = 0, part = 0; while (P.spasm.shut && s < 60) { step(P, DT, away, { jaw: true, mask: true }); s += DT; if (P.spasm.air > 0) part += DT; }

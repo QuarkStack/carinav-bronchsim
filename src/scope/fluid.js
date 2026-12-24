@@ -22,6 +22,10 @@
 // the lung. Where it stands still for some minutes and is not too diluted it clots: the clot sticks like thick mucus, in the
 // same place (`clot` is the part of `gel` that is clot), but it is firmer, washes away more slowly and comes up more slowly.
 //
+// With a mouth start the mouth, the throat and the larynx have slices too (24/12/2026; slices.js). Nothing is taken up there and
+// nothing is lost: what is not sucked out gathers behind the larynx until it spills over between the arytenoids, through the
+// cords. A cough brings it back up there.
+//
 // It reads the airway and changes nothing the scope feels. All of it is plain arithmetic at a fixed step, so a replay
 // floods the same airways again.
 
@@ -137,49 +141,74 @@ export function slicesOf(sdf) {
 }
 
 function buildSlices(sdf) {
-  const B = sdf.airway.branches, cells = [], { first, count } = slicesAlong(B);
-  B.forEach((b, i) => {
-    const n = count[i], h = b.length / n;
-    const a = b.dir, fall = a[1]; // how steeply the branch runs down, -1 to 1
+  const B = sdf.airway.branches, U = sdf.upper || null, cells = [], { first, count, runs, place } = slicesAlong(B, U);
+  // one slice: its middle, the way it runs, its radius, how far it reaches to either side, and which points are in it (holds: there or in the next)
+  const cut = (branch, k, h, c, a, r, wide, holds, mine) => {
+    const fall = a[1]; // how steeply it runs down, -1 to 1
     let side = cross(a, DOWN);
     const l = Math.hypot(side[0], side[1], side[2]);
     side = l > 1e-3 ? side.map((x) => x / l) : [1, 0, 0];
     const low = cross(side, a); // square to the axis, as near to down as it goes
-    const lowY = low[1] < 0 ? -1 : 1;
+    const lowY = low[1] < 0 ? -1 : 1, down = low.map((x) => x * lowY);
     const steep = smoothstep(0.6, 0.85, Math.abs(fall));
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n, c = [0, 1, 2].map((x) => b.start[x] + a[x] * h * (k + 0.5));
-      const r = b.r0 + (b.r1 - b.r0) * smoothstep(0.5, 1, t0 + 0.5 / n);
-      const own = [], all = [], step = (2 * r) / N, p = [0, 0, 0], down = low.map((x) => x * lowY);
-      const deep = clamp(sdf.raycast(c, down, 1.1 * r), 0.5 * r, 1.1 * r), sinks = Math.abs(fall) * steep;
-      const bottom = -(c[1] + down[1] * deep + 0.5 * h * sinks);
-      let m1 = 0;
-      for (let q = 0; q < 3; q++) {
-        const z = ((q + 0.5) / 3 - 0.5) * h;
-        for (let u = 0; u < N; u++) for (let v = 0; v < N; v++) {
-          const x = (u + 0.5) * step - r, y = ((v + 0.5) * step - r) * lowY;
-          for (let m = 0; m < 3; m++) p[m] = c[m] + a[m] * z + side[m] * x + low[m] * y;
-          if (sdf.capsule(i, p) >= 0) continue;
-          // height; along a gentle slope the slice counts as level. Each point stands for the room round it, so it is
-          // put anywhere within that: in rows, the surface would rise in jumps (of 2 mm in the trachea)
-          m1++;
-          const e = Math.max(bottom, -(p[1] - a[1] * z * (1 - steep)) + (((m1 * 0.618034) % 1) - 0.5) * step * down[1] + (((m1 * 0.754878) % 1) - 0.5) * (h / 3) * sinks);
-          all.push(e);
-          const at = sdf.locate(p);
-          if (at && at.index === i) own.push(e);
-        }
+    if (wide > r) { const to = sdf.raycast(c, down, 3 * r) - r; c = c.map((x, m) => x + down[m] * to); } // so that the wall under it is r away
+    const own = [], all = [], step = (2 * r) / N, W = wide > r ? Math.round((2 * wide) / step) : N, across = (2 * wide) / W, p = [0, 0, 0];
+    const deep = wide > r ? r : clamp(sdf.raycast(c, down, 1.1 * r), 0.5 * r, 1.1 * r), sinks = Math.abs(fall) * steep;
+    const bottom = -(c[1] + down[1] * deep + 0.5 * h * sinks);
+    let m1 = 0;
+    for (let q = 0; q < 3; q++) {
+      const z = ((q + 0.5) / 3 - 0.5) * h;
+      for (let u = 0; u < W; u++) for (let v = 0; v < N; v++) {
+        const x = (u + 0.5) * across - wide, y = ((v + 0.5) * step - r) * lowY;
+        for (let m = 0; m < 3; m++) p[m] = c[m] + a[m] * z + side[m] * x + low[m] * y;
+        if (!holds(p)) continue;
+        // height; along a gentle slope the slice counts as level. Each point stands for the room round it, so it is
+        // put anywhere within that: in rows, the surface would rise in jumps (of 2 mm in the trachea)
+        m1++;
+        const e = Math.max(bottom, -(p[1] - a[1] * z * (1 - steep)) + (((m1 * 0.618034) % 1) - 0.5) * step * down[1] + (((m1 * 0.754878) % 1) - 0.5) * (h / 3) * sinks);
+        all.push(e);
+        if (mine(p)) own.push(e);
       }
-      const pts = own.length >= 0.25 * all.length && own.length > 12 ? own : all;
-      pts.sort((x, y) => x - y);
-      const level = new Float64Array(STEPS + 1);
-      for (let s = 0; s <= STEPS; s++) level[s] = pts[Math.min(pts.length - 1, Math.round((s / STEPS) * (pts.length - 1)))];
-      level[0] = bottom;
-      for (let s = 1; s <= STEPS; s++) level[s] = Math.max(level[s], level[s - 1] + 1e-3);
-      cells.push({ i: cells.length, branch: i, k, c, r, h, a, side, low: down, deep, fall, steep: steep > 0.5, full: (pts.length * step * step * h) / 3, level, links: [], below: -1, store: -1 });
+    }
+    const pts = own.length >= 0.25 * all.length && own.length > 12 ? own : all;
+    pts.sort((x, y) => x - y);
+    const level = new Float64Array(STEPS + 1);
+    for (let s = 0; s <= STEPS; s++) level[s] = pts[Math.min(pts.length - 1, Math.round((s / STEPS) * (pts.length - 1)))];
+    level[0] = bottom;
+    for (let s = 1; s <= STEPS; s++) level[s] = Math.max(level[s], level[s - 1] + 1e-3);
+    cells.push({ i: cells.length, branch, k, c, r, wide, h, a, side, low: down, deep, fall, steep: steep > 0.5, full: (pts.length * across * step * h) / 3, level, links: [], below: -1, store: -1 });
+  };
+  B.forEach((b, i) => {
+    const n = count[i], h = b.length / n, a = b.dir;
+    for (let k = 0; k < n; k++) {
+      const r = b.r0 + (b.r1 - b.r0) * smoothstep(0.5, 1, k / n + 0.5 / n);
+      cut(i, k, h, [0, 1, 2].map((x) => b.start[x] + a[x] * h * (k + 0.5)), a, r, r, (p) => sdf.capsule(i, p) < 0, (p) => { const at = sdf.locate(p); return at && at.index === i; });
     }
   });
   const links = [];
-  const join = (x, y) => { const l = { a: x, b: y, mm: Math.max(2, Math.hypot(...cells[x].c.map((q, m) => q - cells[y].c[m]))), r: Math.min(cells[x].r, cells[y].r) }; cells[x].links.push(links.length); cells[y].links.push(links.length); links.push(l); };
+  const join = (x, y, sill = -Infinity) => { const l = { a: x, b: y, mm: Math.max(2, Math.hypot(...cells[x].c.map((q, m) => q - cells[y].c[m]))), r: Math.min(cells[x].r, cells[y].r), sill }; cells[x].links.push(links.length); cells[y].links.push(links.length); links.push(l); };
+  let notch = 0; // the first link a cough moves fluid through
+  if (U) {
+    const { bare, fall } = U; U.bare = true; U.fall = 0; // the throat at rest, and without the cords, which move
+    runs.forEach((b, j) => {
+      const i = B.length + j, n = count[i], h = b.length / n;
+      for (let k = 0; k < n; k++) {
+        const { pos, dir } = b.at((k + 0.5) * h);
+        cut(i, k, h, pos, dir, 8, b.wide, (p) => sdf.phi(p) < 0, (p) => { const q = place(p); return q && q.i === i; });
+      }
+    });
+    U.bare = bare; U.fall = fall;
+    const [mouth, throat, larynx] = [0, 1, 2].map((j) => ({ from: first[B.length + j], to: first[B.length + j] + count[B.length + j] - 1 }));
+    for (let i = mouth.from + 1; i <= throat.to; i++) join(i - 1, i);
+    // over the notch, which stands higher than the floor on either side of it: its highest point on the way across
+    const { notch_a_mm: top, p_mm: [front, behind] } = U.wall, down = runs[2].at(0).dir;
+    let sill = -Infinity;
+    for (let p = front - 1; p <= behind; p += 0.25) { const q = U.W(top + 3, p); sill = Math.max(sill, -q[1] - down[1] * sdf.raycast(q, down, 10)); }
+    notch = links.length;
+    join(throat.from + Math.floor(place(U.W(top, behind)).mm / cells[throat.from].h), larynx.from, sill);
+    for (let i = larynx.from + 1; i <= larynx.to; i++) join(i - 1, i);
+    join(larynx.to, 0);
+  }
   B.forEach((b, i) => {
     for (let k = 1; k < count[i]; k++) join(first[i] + k - 1, first[i] + k);
     const p = sdf.parentIdx[i];
@@ -204,7 +233,7 @@ function buildSlices(sdf) {
   // the slice each lies next to on the way to the trachea
   const back = new Int32Array(cells.length).fill(-1);
   for (const { a, b } of links) back[b] = a;
-  return { cells, links, stores, segs, back, first, count };
+  return { cells, links, stores, segs, back, first, count, runs, place, notch };
 }
 
 export class AirwayFluid {
@@ -293,13 +322,16 @@ export class AirwayFluid {
     return c.full / STEPS / (c.level[s + 1] - c.level[s]);
   }
 
-  /** The slice a point lies in, or -1 (outside the tree). */
+  /** The slice a point lies in, or -1 (outside the airways, or in front of the teeth). */
   at(p) {
+    const g = this.grid, q = g.place(p);
+    if (q) return q.mm < 0 ? -1 : g.first[q.i] + Math.min(g.count[q.i] - 1, Math.floor(q.mm / g.cells[g.first[q.i]].h));
     const w = this.sdf.locate(p);
     if (!w) return -1;
-    const g = this.grid;
     return g.first[w.index] + Math.min(g.count[w.index] - 1, Math.floor(w.t * g.count[w.index]));
   }
+  /** Whether slice i lies in the mouth, the throat or the larynx. */
+  above(i) { return i >= 0 && this.grid.runs.length > 0 && i >= this.grid.first[this.grid.first.length - 3]; }
   /** In a steep airway fluid stands level only where it is held up from below; otherwise it is a film down the wall. */
   runs(i) {
     const c = this.grid.cells[i];
@@ -412,11 +444,11 @@ export class AirwayFluid {
     // one pair of slices after another, from the far ends back to the trachea, so that what has just run on makes room
     // for what follows. (Worked out all at once, a slice fed from three sides was sent past level and back every tick.)
     for (let l = links.length - 1; l >= 0; l--) {
-      const { a, b, mm, r } = links[l];
+      const { a, b, mm, r, sill } = links[l];
       if (v[a] < DRY && v[b] < DRY) continue;
       const dz = lv[a] - lv[b], from = dz > 0 ? a : b, to = dz > 0 ? b : a, drop = Math.abs(dz);
       if (v[from] < DRY || drop < 1e-9) continue; // level with each other: nothing runs (and drop divides below)
-      const over = lv[from] - Math.max(this.floor[a], this.floor[b]); // over the sill between them
+      const over = lv[from] - Math.max(this.floor[a], this.floor[b], sill); // over the sill between them
       if (over <= 0.02) continue;
       const x = Math.min(1, over / (2 * r));
       let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
@@ -612,14 +644,15 @@ export class AirwayFluid {
 
   /**
    * A cough: the air rushing out carries fluid back up the airways, k 0..1 of the way a hard one does; what reaches the
-   * top of the trachea is coughed out. Fastest in the wide airways, and past the scope only where it leaves room.
+   * top of the trachea is coughed out, or, with a mouth start, up into the throat. Fastest in the wide airways, and past the
+   * scope only where it leaves room.
    */
   blow(k, dt) {
     if (!this.wet) return;
-    const { cells, links } = this.grid, v = this.v, f = Math.min(0.5, BLOWS * k * dt), stop = this._behind();
+    const { cells, links, runs, notch } = this.grid, v = this.v, f = Math.min(0.5, BLOWS * k * dt), stop = this._behind();
     const share = (i) => f * Math.min(1, (cells[i].r / 6) ** 2);
-    if (v[0] > DRY) this.coughed += this._loses(0, v[0] * share(0));
-    for (let l = 0; l < links.length; l++) { // from the top down, so that nothing goes further than one slice at a time
+    if (!runs.length && v[0] > DRY) this.coughed += this._loses(0, v[0] * share(0));
+    for (let l = notch; l < links.length; l++) { // from the top down, so that nothing goes further than one slice at a time
       const { a, b } = links[l];
       if (v[b] < DRY) continue;
       this._pass(b, a, v[b] * share(b) * (l === stop ? this.blockBy : 1));
@@ -637,7 +670,7 @@ export class AirwayFluid {
   /** The link from the tip's slice back toward the trachea. */
   _behind() {
     const c = this.grid.cells[this.block];
-    return this.block > 0 ? c.links.find((l) => this.grid.links[l].b === this.block) : -1;
+    return this.block >= 0 ? c.links.find((l) => this.grid.links[l].b === this.block) : -1;
   }
 
   _fromStore(st, q, put) {
@@ -670,7 +703,7 @@ export class AirwayFluid {
     let left = want;
     this._near.fill(0);
     const near = [i];
-    for (let ring = 0, a = 0; ring < 2; ring++) for (const end = near.length; a < end; a++) for (const l of g.cells[near[a]].links) { const L = g.links[l], j = L.a === near[a] ? L.b : L.a; if (!near.includes(j)) near.push(j); }
+    for (let ring = 0, a = 0; ring < 2; ring++) for (const end = near.length; a < end; a++) for (const l of g.cells[near[a]].links) { const L = g.links[l], j = L.a === near[a] ? L.b : L.a; if (L.sill === -Infinity && !near.includes(j)) near.push(j); } // (not over the notch)
     if (this.gelled) left -= this._slug(i, port, want, wedged, near, dt);
     for (const j of near) {
       if (left <= 0) break;
@@ -826,12 +859,12 @@ export class AirwayFluid {
     return { clot: c / 1000, airways: a / 1000, distal: b / 1000 };
   }
 
-  /** mL in the airways drawn, and further down but still within reach of suction; and of thick mucus stuck where it lies. */
+  /** mL in the airways drawn, above them in the mouth, throat and larynx, and further down but still within reach of suction; and of thick mucus stuck where it lies. */
   total() {
-    let a = 0, b = 0, g = 0;
-    if (this.wet) { for (const x of this.v) a += x; for (const s of this.stores) b += s.v; }
+    let a = 0, t = 0, b = 0, g = 0;
+    if (this.wet) { this.v.forEach((x, i) => { if (this.above(i)) t += x; else a += x; }); for (const s of this.stores) b += s.v; }
     if (this.gelled) for (const x of this.gel) g += x;
-    return { airways: a / 1000, distal: b / 1000, gone: this.gone / 1000, thick: g / 1000 };
+    return { airways: a / 1000, throat: t / 1000, distal: b / 1000, gone: this.gone / 1000, thick: g / 1000 };
   }
 }
 

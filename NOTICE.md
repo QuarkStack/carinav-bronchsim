@@ -13,6 +13,8 @@ Australian Consumer Law) allows.
 
 - The recordings of coughs in `audio/` come from a third party, under terms that allow them as part of this simulator but not by
   themselves. Neither of this repository's licences covers them: do not take them out to use or pass on.
+- The recordings of stridor in the same file were made for this simulator by its author. Neither licence covers them either: they are here
+  only as part of the simulator.
 
 ## Pictures
 
@@ -120,6 +122,8 @@ these published measurements, cited in the file by each value. No mesh, scan or 
 - Alqaryan et al., Surg Radiol Anat 2024 (CT measurements of the subglottis and cervical trachea in 102 adults).
 - Brancatisano T, Collett PW, Engel LA. Respiratory movements of the vocal cords. J Appl Physiol 1983;54:1269-1276. <https://pubmed.ncbi.nlm.nih.gov/6863086/>
 - PubMed 15630390 (vocal cord abduction on a sniff in 21 adults). <https://pubmed.ncbi.nlm.nih.gov/15630390/>
+- Dua K, et al. Am J Physiol Gastrointest Liver Physiol 2011;301:G197-G202 (how much water the throat holds before it runs into the larynx, in 25 volunteers with it
+  numbed, sitting at 45 degrees: used to check the pool behind the larynx, not to shape it). <https://pmc.ncbi.nlm.nih.gov/articles/PMC3154610>
 
 ## Scoring, drills and scope mechanics
 

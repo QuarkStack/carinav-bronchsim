@@ -1,11 +1,14 @@
 {
-  "file": "coughs.wav",
+  "file": "patient.wav",
   "clips": [
     {"kind": "first", "at": 0.1, "s": 0.6092},
     {"kind": "first", "at": 0.8092, "s": 0.359},
     {"kind": "later", "at": 1.2681, "s": 0.4061},
     {"kind": "later", "at": 1.7743, "s": 0.312},
     {"kind": "later", "at": 2.1862, "s": 0.3654},
-    {"kind": "later", "at": 2.6516, "s": 0.4004}
+    {"kind": "later", "at": 2.6516, "s": 0.4004},
+    {"kind": "stridor", "at": 3.152, "s": 1.3657},
+    {"kind": "stridor", "at": 4.6177, "s": 1.2378},
+    {"kind": "stridor", "at": 5.9555, "s": 1.6755}
   ]
 }

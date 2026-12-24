@@ -71,7 +71,7 @@ export class Patient {
     this.coughs = COUGHS.includes(o.coughs) ? o.coughs : 'none';
     this._rand = makeRng((o.seed ^ 0x3c6ef372) >>> 0);
     this._eye = makeRng((o.seed ^ 0x1b873593) >>> 0); // for the look of a cough only
-    this.breath = { t: v(PATIENT.breathS) * this._rand(), len: v(PATIENT.breathS), deep: 1 };
+    this.breath = { t: v(PATIENT.breathS) * this._rand(), len: v(PATIENT.breathS), deep: 1, n: 0 }; // (n: which breath it is)
     this.open = 0;          // 0 the cords as narrow as at the end of a breath out, 1 as wide as in a breath in
     this.level = 0;         // how irritated the airway is, and where the next cough starts
     this.limit = this._limit();
@@ -240,7 +240,11 @@ export class Patient {
     if (S.due && C) C.more = 0;
     const e = S.step(dt, { coughing: !!C, touched: this._on in LARYNX, clear: this.clear, jaw: this.jaw, mask, deep: this._deep, feel: this.feel.larynx });
     if (e) this._events.push(e);
-    if (S.shut) { this.level = 0; if (S.air === 0) { this.breath.t = 0; this.breath.deep = 1.15; } } // the first breath past the cords is a deep one
+    if (S.shut) {
+      const B = this.breath;
+      this.level = 0;
+      if (e || (!S.closing && S.air < v(SPASM.parted))) { B.t = 0; B.n++; B.deep = 1.15; B.len = v(PATIENT.breathS) * v(SPASM.quick); } // a deep breath in as they start to close, and the first past them again
+    }
     this.oxygen.step(dt, S.air, mask);
   }
 
@@ -253,7 +257,10 @@ export class Patient {
   _breathes(dt) {
     const B = this.breath, [opens, wide, closes] = v(PATIENT.opensS);
     B.t += dt;
-    if (B.t >= B.len) { B.t -= B.len; B.len = v(PATIENT.breathS) * (0.88 + 0.24 * this._rand()); B.deep = 0.9 + 0.2 * this._rand(); }
+    if (B.t >= B.len) {
+      B.t -= B.len; B.n++; B.len = v(PATIENT.breathS) * (0.88 + 0.24 * this._rand()); B.deep = 0.9 + 0.2 * this._rand();
+      if (this.spasm && this.spasm.shut) B.len *= v(SPASM.quick);
+    }
     const u = B.t / opens;
     if (u < 1) return B.deep * u * u;
     const w = (B.t - opens - wide) / closes;
@@ -265,7 +272,7 @@ export class Patient {
     const U = this.upper, { cords, falseCords } = U.folds, out = U.widths.out / 2, wide = U.widths.in / 2, C = this.cough, S = this.spasm;
     this._air = this._breathes(dt);
     let want = out + (wide - out) * this._air, quick = dt / 0.035, squeeze = falseCords.rest, how = dt / 0.08;
-    if (S && S.shut) { // shut tight, then coming apart bit by bit
+    if (S && S.shut) { // closing in, shut tight, then coming apart bit by bit
       const k = 1 - S.air;
       want += (SHUT - want) * k; squeeze += (CLAMP - squeeze) * k; quick = dt / 0.06;
     }

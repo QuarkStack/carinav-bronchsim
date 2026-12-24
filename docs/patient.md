@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.19.0)
+# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.20.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -51,7 +51,7 @@ seconds in which little sets it off. In each cough:
 - every cough shakes the picture;
 - it is heard: a recording picked at random, one of two for the first cough of a fit and one of four for the later ones, a little
   quieter when the cough is weaker (M or the Sound window turns it off; the choice of recording changes nothing in the run);
-- the air carries fluid back up the airway, and up to 14 drops land on the lens, from the last cough of a fit as from the first.
+- the air carries fluid back up the airway, with a mouth start up into the throat, and up to 14 drops land on the lens, from the last cough of a fit as from the first.
 
 The scope itself is not moved by a cough, and the bulging wall is drawn only. In practice mode a line says what set off a cough, once for
 each cause and place in a run. The panel counts the coughs, and the results say what set them off.
@@ -70,8 +70,9 @@ spray-as-you-go volume. One press is one dose, a second apart at least. The star
 No Australian hospital's protocol with its strengths was found in public. Here all three numb alike, as the trials suggest; what
 changes is the milligrams, and so how soon the limit comes.
 
-- It shows as a quick spray from 3 o'clock, wets the walls over the next 5 cm and joins the fluid in the airway, so it runs down and
-  can be sucked out like saline. It counts as fluid: the panel's Fluid line and the results add it to the saline as volume instilled,
+- It looks like a small flush of saline with more air in it (since 0.20.0): a cloud goes over the lens for about half a second, more than half of the dose gathers in a
+  small pool ahead, full of bubbles, and the last of it bends the view as it runs off the lens. The rest wets the walls over the next 6 cm, the cords included. It joins the fluid
+  in the airway, so it runs down and can be sucked out like saline. It counts as fluid: the panel's Fluid line and the results add it to the saline as volume instilled,
   and what comes back is measured against both.
 - It stings first: in the reference clip two of three squirts set off a cough.
 - It then numbs the part it lands in (larynx, trachea, right lung or left lung), and less the parts next to it. Each dose takes away
@@ -91,8 +92,12 @@ It is an emergency, and since 0.18.0 it is one here: it has to be treated, the o
   of pressing on them is not, nor is one flush after another. It settles again within about six seconds of being left alone. Lignocaine
   on the larynx first takes most of the risk away. Most of 189 Australian reports had the same cause, direct irritation of the airway
   ([Visvanathan 2005](https://pmc.ncbi.nlm.nih.gov/articles/PMC1744026)).
-- **What happens**: a cough under way ends, then the cords and the false cords above them shut tight together and stay shut. Nothing
-  gets through, air or scope: do not push. With the scope between them they close round it.
+- **What happens**: a cough under way ends, then the cords and the false cords above them close over about 3 s, while the patient breathes fast.
+  One or two breaths in crow past them (stridor), until no more air gets by. Then they are shut tight and stay shut, and there is silence. Nothing
+  gets through, air or scope: do not push. With the scope between them they close round it. The stridor comes back as they come apart, and is gone once they
+  are open. That course, noisy breathing and then none, is the usual one ([LITFL](https://litfl.com/laryngospasm/)); a spasm can also come with no warning,
+  which is not simulated. The 3 s are an estimate. The recordings follow the cords: a little higher the narrower they are, fainter as they come wide apart,
+  and nothing below a twentieth of the air.
 - **What ends it**: treatment. A spasm has a grip that starts near 1 and has to be worked down to nothing. With the larynx only left alone it loses
   0.005 a second, so it would outlast the oxygen. A jaw thrust with Larson's manoeuvre (firm pressure in the notch behind each earlobe) adds
   0.030, 100% oxygen under pressure by a tight mask 0.020, and deeper sedation, once it has come on over 8 to 30 s, 0.050. In a numbed larynx it goes up to half as
@@ -107,8 +112,8 @@ It is an emergency, and since 0.18.0 it is one here: it has to be treated, the o
 
   | | 95% | 90% | 85% | 80% | 70% |
   |---|---|---|---|---|---|
-  | In the blood | 16 s | 32 s | 45 s | 56 s | 78 s |
-  | On the monitor | 27 s | 46 s | 60 s | 72 s | 94 s |
+  | In the blood | 16 s | 33 s | 46 s | 57 s | 78 s |
+  | On the monitor | 28 s | 47 s | 60 s | 72 s | 94 s |
 
   Published figures: 85.5% a minute after the start of anaesthesia without extra oxygen, then about 30% a minute ([Sirian 2009](https://anaesthetics.ukzn.ac.za/Libraries/ab2/Physiology_of_apnoea_preoxygenation_CEACCP_2009.pdf)). They vary: in 33 healthy adults lying still
   under anaesthesia the finger took 94 s to reach 95% and 100 s to reach 90% ([Choi 2010](https://www.pubmed.gov/19719816/)). Here the patient is sedated, has just coughed and is pulling for air, so it goes faster. Extra oxygen beforehand

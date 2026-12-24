@@ -33,7 +33,7 @@ export function cardOf(d) {
   }
   const S = P.spasm;
   return { title: teach ? 'Laryngospasm: an emergency' : 'At the bedside', out, lines,
-    note: teach ? (S.air === 0 ? 'The cords are shut: no sound, no air moving.' : 'Noisy breathing: the cords are coming apart. Keep going.') : '' };
+    note: !teach ? '' : S.air === 0 ? 'The cords are shut: no sound, no air moving.' : S.closing > 0 ? 'A crowing stridor: the cords are closing.' : 'Stridor again: the cords are coming apart. Keep going.' };
 }
 
 export class BedsideCard {

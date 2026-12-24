@@ -160,6 +160,13 @@ class SweptTube {
     return (v * v * v * s0 + (3 * u3 - 6 * u2 + 4) * s1 + (-3 * u3 + 3 * u2 + 3 * u + 1) * s2 + u3 * s3) / 6;
   }
 
+  /** The place on its middle line s mm from its first point, and the way it runs there. */
+  at(s) {
+    let i = 0;
+    while (i < this.n - 2 && s > this.s[i + 1]) i++;
+    return { pos: this.P[i].map((c, k) => c + this.T[i][k] * (s - this.s[i])), dir: this.T[i] };
+  }
+
   /** Distance (negative inside) and world gradient in g. open: with its front left open, the side walls running straight on. */
   dist(q, g, open = false) {
     // nearest point on the polyline: last time's segment first, then the blocks that could hold a nearer one
@@ -512,6 +519,9 @@ export class UpperAirway {
   /** How far p is up the larynx (mm above the glottis), and how far a direction leads backwards. */
   height(p) { const G = this.G, A = this.A; return (p[0] - G[0]) * A[0] + (p[1] - G[1]) * A[1] + (p[2] - G[2]) * A[2]; }
   back(d) { return dot(d, this.Pv); }
+
+  /** How far along the mouth and throat p lies, mm from the front teeth, by the nearest point of their middle line. */
+  along(p) { this.U1.dist(p, this._h); return this.U1.lastS + this.u1S.offset; }
 
   /** How much of `fall` the front of the throat takes up at height a (0..1); how fast that changes per mm is left in this._tilts. */
   sag(a) {

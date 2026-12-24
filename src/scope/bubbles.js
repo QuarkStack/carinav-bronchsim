@@ -29,11 +29,11 @@ export class Bubbles {
     this._wild = 0;    // 0..1, how hard suction churns it up
   }
 
-  /** Air that came in with ml of saline landing in slice i. */
-  air(ml, i) {
+  /** Air that came in with ml of saline landing in slice i; fizz: so many times as much, most of it gone again in a second or two. */
+  air(ml, i, fizz = 1) {
     if (i < 0) return;
-    this._owed += PER_ML * ml;
-    for (; this._owed >= 1; this._owed--) this._make(i, 4);
+    this._owed += PER_ML * fizz * ml;
+    for (; this._owed >= 1; this._owed--) this._make(i, 4, fizz > 1 && this.rand() < 0.7 ? 2.5 : LIFE_S);
   }
 
   /** A new one in slice i, within `about` mm of its middle. */

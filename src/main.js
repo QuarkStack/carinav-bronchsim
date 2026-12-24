@@ -701,8 +701,12 @@ function startReplay(buffer) {
   if (h.versions && h.versions.scopes && h.versions.scopes !== app.data.scopes.version) toast(`Replay made with scopes ${h.versions.scopes}; this build has ${app.data.scopes.version}, so it may differ`);
   else if (h.versions && h.versions.anatomy && h.versions.anatomy !== thisAnatomy) toast(`Replay made with anatomy ${h.versions.anatomy}; this build has ${thisAnatomy}, so it may differ`);
   else if (mouth && (h.versions || {}).upper !== app.data.upper.version) toast(`Replay made with upper airway ${(h.versions || {}).upper || '0.1.0'}; this build has ${app.data.upper.version}, so it may differ`);
+  else if (mouth && before020(h.sim)) toast(`Replay made with version ${h.sim}: fluid in the throat and a laryngospasm go differently since 0.20.0, so it may differ`);
   if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
+
+/** Whether a version of the simulator is older than 0.20.0. */
+const before020 = (sim) => { const [a, b] = String(sim || '0.0').split('.').map(Number); return a === 0 && b < 20; };
 
 function setReplaySpeed(s) {
   app.replaySpeed = s;
@@ -1296,6 +1300,13 @@ function coughSound(d) {
   sounds.cough({ first: P.cough.first, k: P.cough.k, inS: app.mode === 'replay' ? inS / app.replaySpeed : inS });
 }
 
+/** The crowing breaths of a laryngospasm, for as long as the cords let some air past: once a frame, so that they stop when the run does. */
+function breathSound() {
+  if (app.dialog) return; // (the Sound window has one to try)
+  const d = app.drill, S = d && d.phase === 'running' && d.patient.spasm;
+  if (S && S.shut) sounds.stridor(d.patient.breath.n, S.air); else sounds.hush();
+}
+
 /** In practice, what set off a cough, each cause and place once a run, or a laryngospasm. Training keeps them for the results. */
 function patientNotes(d) {
   const told = (d.coughsTold ||= new Set());
@@ -1359,6 +1370,7 @@ function loop(now) {
   while (acc >= STEP && n < 24) { tick(); acc -= STEP; n++; }
   if (n >= 24) acc = 0;
   if (n) physMs = physMs * 0.9 + ((performance.now() - t0) / n) * 0.1;
+  breathSound();
   draw(dt);
   fpsAcc += real; fpsN++;
   if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; showFps(); }

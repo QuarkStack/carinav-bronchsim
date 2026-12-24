@@ -112,7 +112,7 @@ uniform int uMarkN;
 uniform highp sampler2D uFluid; // how the fluid lies in each slice of the airway (water-surface.js)
 uniform float uWet;      // 0: no fluid anywhere, and none of it is worked out
 uniform float uGel;      // 0: no thick mucus either
-uniform float uGore;     // 0: nor any blood
+uniform float uGore;     // 0: nor any blood, nor a wall that has been splashed
 uniform float uCollapse; // a cough: how far the back wall of the trachea and main bronchi bulges forward, 0..1
 uniform vec3 uLight;
 attribute vec4 aSlice;   // the slices this point lies in, on its own branch and the next two, and the shares of those two (mesh.js)
@@ -135,9 +135,9 @@ varying vec4 vFluid;     // 1 where it stands in a pool, 0 where it runs; its sh
 varying float vSeam;     // 0 well inside this branch, 1 on the boundary with the next
 varying float vWave;     // how high the waves stand on it (mm)
 varying float vCoat;     // how much mucus sticks to the wall round here, 0..1
-varying vec2 vGore;      // how much of that is clot; and how much blood there is in what the fluid has left on the wall
+varying vec3 vGore;      // how much of that is clot; how much blood there is in what the fluid has left on the wall; and how wet a jet has left it all round
 varying vec3 vAxis;      // the way the airway runs
-void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave, out vec2 gore) { // between the middles of two slices, a bit of each
+void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave, out vec3 gore) { // between the middles of two slices, a bit of each
   int a = int(slice);
   float f = slice - float(a);
   vec4 pa = texelFetch(uFluid, ivec2(0, a), 0), pb = texelFetch(uFluid, ivec2(0, a + 1), 0);
@@ -145,7 +145,7 @@ void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave,
   pool = vec4(mix(dot(pa.xyz, p) - pa.w, dot(pb.xyz, p) - pb.w, f), q.xyz);
   vec4 e = mix(texelFetch(uFluid, ivec2(2, a), 0), texelFetch(uFluid, ivec2(2, a + 1), 0), f);
   fluid = vec4(q.w, e.xyz); wave = e.w;
-  gore = uGore > 0.0 ? mix(texelFetch(uFluid, ivec2(4, a), 0).xy, texelFetch(uFluid, ivec2(4, a + 1), 0).xy, f) : vec2(0.0);
+  gore = uGore > 0.0 ? mix(texelFetch(uFluid, ivec2(4, a), 0).xyz, texelFetch(uFluid, ivec2(4, a + 1), 0).xyz, f) : vec3(0.0);
 }
 #if UPPER > 0
 ${FOLD_GLSL}
@@ -170,13 +170,13 @@ void main() {
     if (i >= uMarkN) break;
     vMark = max(vMark, uMarkK[i] * (1.0 - smoothstep(0.4 * uMarks[i].w, uMarks[i].w, distance(w.xyz, uMarks[i].xyz))));
   }
-  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0; vCoat = 0.0; vAxis = vec3(0.0); vGore = vec2(0.0);
+  vPool = vec4(-9.0, 0.0, 0.0, 0.0); vFluid = vec4(0.0); vSeam = aSeam; vWave = 0.0; vCoat = 0.0; vAxis = vec3(0.0); vGore = vec3(0.0);
   if (uGel > 0.0 && aSlice.x >= 0.0) {
     ivec2 i = ivec2(int(aSlice.x), int(aSlice.x) + 1);
     vCoat = mix(texelFetch(uFluid, ivec2(3, i.x), 0).x, texelFetch(uFluid, ivec2(3, i.y), 0).x, fract(aSlice.x));
   }
   if (uWet > 0.0 && aSlice.x >= 0.0) {
-    float wave; vec2 gore;
+    float wave; vec3 gore;
     vAxis = texelFetch(uFluid, ivec2(3, int(aSlice.x)), 0).yzw;
     fluidAt(aSlice.x, w.xyz, vPool, vFluid, vWave, vGore);
     if (aSlice.w > 0.0) {
@@ -236,11 +236,13 @@ varying vec4 vFluid;
 varying float vSeam;
 varying float vWave;
 varying float vCoat;
-varying vec2 vGore;
+varying vec3 vGore;
 varying vec3 vAxis;
 vec3 P;       // the place on the wall seen here: vWorld, or where the waves on the water over it bend the sight of it to
+vec3 Q;       // and the place a film of fluid on it goes by: vWorld, or, where the wall moves, one that moves with it
 float bends;  // and how much light they bend onto it (1 as it was)
-float roundPx, depthPx; // how much the place round the airway, and the depth of fluid, change from one point to the next (mm)
+float film;   // 1 where a wall that is wet is wet all round, 0 where fluid runs, or ran, down one side of it
+float depthPx; // how much the depth of fluid changes from one point to the next (mm)
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
 ${NOISE}
@@ -442,6 +444,18 @@ vec3 swells(vec3 on, float v, float way, out float bend) { // on: the place, mov
   return g;
 }
 
+// And of the coat on a wall: in those swells where it runs, or ran down one side of the airway; in broader and lower ones,
+// with no threads between them, where it is the film that is left all round (in the throat, and where a jet splashed).
+void coatTilt(inout Wall w, float v, float way, float runs) {
+  float even = film * (1.0 - runs);
+  if (even < 0.99) w.tilt = swells(Q, v, way, w.bend) * mix(0.8, 1.0, runs);
+  if (even > 0.0) {
+    vec4 a = vslope(Q * 0.3 + vec3(3.0, 17.0, 0.10 * uTime));
+    vec3 q = 0.75 * Q + a.w * vec3(7.0, 5.6, 6.3); // (waves, bent by the noise: with no lattice of their own, they round the lights off)
+    w.tilt = mix(w.tilt, 0.36 * cos(q.yzx + 0.6 * q.zxy) + 0.22 * cos(1.9 * q.zxy - 1.1 * q.xyz + 2.0) + 0.25 * a.xyz, even); w.bend = mix(w.bend, 0.8, even);
+  }
+}
+
 // Fluid on the wall (fluid.js, water-surface.js): a clear, glossy coat that rounds off at its edge and goes on over the lip of
 // the next bronchus, since each point of the wall there lies between a slice of the one and a slice of the other. Under a
 // pool the wall is darker and redder and has no glints of its own, and the pool has a bright edge where it climbs the
@@ -456,20 +470,21 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
     if (red > 0.0) w.albedo = bled(w.albedo, red, depth);
     return;
   }
-  float n0 = vnoise(vWorld * 0.36);
-  float trail = vPool.w * smoothstep(-1.2, 0.2, depth + 1.0 * (n0 - 0.5));
+  float n0 = vnoise(Q * 0.36);
+  float trail = max(vPool.w * smoothstep(-1.2, 0.2, depth + 1.0 * (n0 - 0.5)), vGore.z); // where fluid ran, or a jet splashed it
   if (vGore.y > 0.001) w.albedo = bled(w.albedo, vGore.y, 0.09 * trail * smoothstep(0.25, 0.75, vnoise(vWorld * 1.3 + 77.0) + 0.6 * trail - 0.3)); // a smear of the blood that ran here
+  float left = mix(0.85 * trail, smoothstep(0.0, 0.6, trail), film); // the coat that leaves
   if (cover < 0.02) { // only wet from what ran here before
     w.wet = mix(w.wet, 1.0, 0.85 * trail);
     w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.25 * trail);
-    w.coat = 0.85 * trail; w.slope *= 1.0 - w.coat;
-    if (w.coat > 0.01) w.tilt = 0.8 * swells(vWorld, 0.0, 1.0, w.bend);
+    w.coat = left; w.slope *= 1.0 - w.coat;
+    if (w.coat > 0.01) coatTilt(w, 0.0, 1.0, 0.0);
     return;
   }
   float way = vPool.z < 0.0 ? -1.0 : 1.0, v = smoothstep(2.0, 32.0, abs(vPool.z));
   float seam = 1.0 - smoothstep(0.3, 1.0, vSeam); // it is drawn along one airway: its own shape fades where it meets the next
   // the stream's edge is frayed by a pattern that lies still
-  float n1 = vnoise(vWorld * 0.9 + 21.0);
+  float n1 = vnoise(Q * 0.9 + 21.0);
   float lie = depth + (1.0 - pool) * (1.1 * (n0 - 0.5) + 0.7 * (n1 - 0.5) - 0.9 * (1.0 - cover));
   float on = smoothstep(-0.25, 0.35, lie) * smoothstep(0.02, 0.2, cover);
   float under = on * pool * smoothstep(0.0, 0.5, depth), runs = on * (1.0 - under);
@@ -483,8 +498,9 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   // It is seen by what its surface mirrors, so only that surface is worked out here: it stands in low, smooth swells drawn
   // out along the airway, with finer ones that travel with it where it runs, and rounds off at its edge
   float lip = clamp((lie + 0.25) / 0.6, 0.0, 1.0);
-  w.coat = max(runs, 0.85 * trail * (1.0 - under));
-  w.tilt = swells(vWorld, v, way, w.bend) * mix(0.8, 1.0, runs) + vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
+  w.coat = max(runs, left * (1.0 - under));
+  coatTilt(w, v, way, runs);
+  w.tilt += vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
   // a pool ends in a fine bright line where it climbs the wall: no thinner than a point of the picture, but fainter, and
   // softer and fainter very near the lens, which cannot focus there
   float wr = 0.035 + 0.6 * depthPx + 0.025 * max(0.0, 7.0 - d), de = depth / wr;
@@ -624,7 +640,12 @@ void main() {
 #if UPPER > 0
   if (uFall > 0.0 && vTis > 0.99 && vTis < 4.5 && vBranch > -1.5) P -= uLarynxBack * (uFall * sag(dot(vWorld - uGlottis, uLarynxUp))); // the pattern goes with what has fallen back
 #endif
-  webPx = fwidth(vCarina.x); roundPx = vAround.w * length(fwidth(vAround.yz)); depthPx = fwidth(vPool.x);
+  Q = vTis > 4.5 ? vAround.xyz + 31.0 * vAround.w : P;
+  film = smoothstep(0.0, 0.3, vGore.z);
+#if UPPER > 0
+  film = max(film, clamp(vTis, 0.0, 1.0));
+#endif
+  webPx = fwidth(vCarina.x); depthPx = fwidth(vPool.x);
   vec3 L = uLight - vWorld;
   float d2 = dot(L, L);
   // a back face close to a lens that is pressed onto the mucosa means the view is inside the wall: show it as the lens
@@ -659,7 +680,10 @@ void main() {
 #endif
   float glint = 0.0, rough = 1.0; // rough: how plain the relief is (scaling the height itself would draw a step at the water's edge)
   if (uGel > 0.0 && vCoat > 0.05) coated(w, mmPerPx);
-  if (uWet > 0.0 && vPool.x > -2.5 && vPool.y + vPool.w > 0.01) wetWall(w, glint, rough, mmPerPx, sqrt(d2));
+  if (uWet > 0.0 && ((vPool.x > -2.5 && vPool.y + vPool.w > 0.01) || vGore.z > 0.01)) wetWall(w, glint, rough, mmPerPx, sqrt(d2));
+#if UPPER > 0
+  if (vTis > 4.5) w.tilt = mat3(uLarynxBack, cross(uLarynxBack, uLarynxUp) * sign(vAround.w), uLarynxUp) * w.tilt; // (on a cord that is worked out along it, out from its edge and up)
+#endif
   // where suction was held: a redder patch, and petechiae, dark red points of a fifth to half a millimetre
   if (vMark > 0.01) {
     vec3 p = vWorld / 0.6, cell = floor(p);
@@ -676,6 +700,7 @@ void main() {
   w.albedo *= mix(vec3(1.0), vec3(1.0, 0.80, 0.74), uUnder);
   w.wet = mix(w.wet, 1.0, 0.8 * uShine);
   float gloss = (1.0 - close) * (1.0 - uUnder) * (1.0 + 0.8 * uShine) * (1.0 - 0.8 * clamp(uFold, 0.0, 1.0));
+  gloss *= 1.0 - film * vFluid.x * smoothstep(0.0, 0.6, vPool.x); // (in the throat a wall under a pool can face the light: no glint comes from there)
 #if DETAIL > 0
   vec3 n = perturb(vWorld, normalize(vNormal), w.height, 0.8, rough);
 #else
@@ -701,14 +726,14 @@ void main() {
   // the scope's light, spread and fainter by as much where the film turns so fast that it would be finer than a point of
   // the picture (it would break into dots) or is too near to focus, and the lit airway mirrored in it
   if (w.coat > 0.01) {
-    vec3 n0 = normalize(vNormal), side = n0 - l * dot(n0, l); // (no point of it leans further from the light than 0.36, about 20 degrees)
-    vec3 nc = tilted(normalize(l + side * min(1.0, 0.36 / max(length(side), 1e-3))), w.tilt, 2.0);
+    vec3 n0 = normalize(vNormal), side = n0 - l * dot(n0, l); // (no point of it leans further from the light than 0.36, about 20 degrees, or about 45 where all the wall is wet)
+    vec3 nc = tilted(normalize(l + side * min(1.0, (0.36 + 0.40 * film) / max(length(side), 1e-3))), w.tilt, 2.0);
     float c = clamp(dot(nc, l), 0.0, 1.0), fine = min(0.5 * w.bend * mmPerPx / sqrt(max(ndl, 0.15)), 0.12), wide = fine + 0.020 * max(0.0, 7.0 - sqrt(d2)), e = 1.0 / (1.0 / 900.0 + wide * wide);
     float mirror = 0.03 + 0.97 * pow(max(1.0 - c, 0.0), 4.0), hot = pow(max(c, 0.0), e) * 6.0 * pow(max(e, 0.0) / 900.0, 0.8) + pow(max(c, 0.0), 60.0) * 0.22;
     spec = mix(spec, hot + mirror * 0.75 * smoothstep(0.15, 0.95, c), w.coat);
   }
   spec *= mix(0.10, 1.0, smoothstep(2.5, 9.5, sqrt(d2))); // next to the lens it is out of focus: a faint sheen, not white
-  spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT) + glint;
+  spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT * (1.0 - w.coat)) + glint; // (wet, they shine like the rest)
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
   vec3 lit = (w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall;
@@ -769,7 +794,7 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) }, uLarynxBack: { value: new THREE.Vector3(0, 1, 0) },
-      uCollapse: { value: 0 }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
+      uNotch: { value: new THREE.Vector3() }, uCollapse: { value: 0 }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)

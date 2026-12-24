@@ -126,8 +126,9 @@ Windows work out both halves of a choice for every point.
 
 ## Sound
 
-The patient's coughs are heard, one recording for each cough of a fit. **Sound** (start menu, or pause menu) has a switch, the volume and
-a button to try one; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
+The patient is heard: a recording for each cough of a fit, and with laryngospasm on, a crowing stridor with each breath in as the cords close and
+again as they come apart. While they are shut there is nothing to hear. **Sound** (start menu, or pause menu) has a switch, the volume and
+a button to try each; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
 the first click or key press on it, so a page opened straight into a run is silent until then. Sound changes nothing in a run or a replay.
 
 ## Debug panel (backtick)
