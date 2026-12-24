@@ -20,7 +20,7 @@
 import { clamp, smoothstep } from '../math.js';
 import { slicesAlong } from './slices.js';
 import { foldMesh, leanToFolds, FOLD_TISSUE } from './folds.js';
-import { FALLS } from './upper.js';
+import { FALLS, MOUTH_FRONT } from './upper.js';
 
 const BLOCK = 8; // cells per block side
 // how strongly the cartilage shows through: rings in the trachea, plates that fade out toward the segments
@@ -34,10 +34,18 @@ export function buildAirwayMesh(sdf, opts = {}) {
   if (!opts.split || !sdf.upper) return meshOf(sdf, opts);
   sdf.upper.bare = true;
   try {
-    const m = meshOf(sdf, opts);
+    const m = openFront(meshOf(sdf, opts), sdf.upper);
     leanToFolds(sdf.upper, m);
     return withFolds(withBackWall(m, sdf.upper), foldMesh(sdf.upper));
   } finally { sdf.upper.bare = false; }
+}
+
+/** The mouth is open at the front: without the flat wall that would close it just behind the teeth. */
+function openFront(m, upper) {
+  const { incisors: I, oralDir: D } = upper, P = m.position, end = MOUTH_FRONT + 0.4;
+  const shut = (i) => (P[3 * i] - I[0]) * D[0] + (P[3 * i + 1] - I[1]) * D[1] + (P[3 * i + 2] - I[2]) * D[2] < end;
+  const index = m.index.filter((_, k, all) => { const t = k - (k % 3); return !(shut(all[t]) && shut(all[t + 1]) && shut(all[t + 2])); });
+  return { ...m, index };
 }
 
 /**

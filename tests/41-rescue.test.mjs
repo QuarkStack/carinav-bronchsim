@@ -1,0 +1,84 @@
+// The bedside and the emergency of a laryngospasm (24/12/2026): the way out of the patient and back, the gauze, what each step
+// does and when it counts, how the oxygen falls and comes back, when the team takes over, and that a replay does it all again.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { anatomy, scopes, scoring } from './helpers.mjs';
+import { Oxygen, OXYGEN, saturation } from '../src/scope/oxygen.js';
+import { ACTS, RESCUE } from '../src/scope/rescue.js';
+import { ReachDrill, optionsOf, rerunReplay } from '../src/drills/drill-reach.js';
+import { BTN } from '../src/input/control-frame.js';
+import { cardOf, choicesOf, LINES, ENDS } from '../src/ui/bedside-card.js';
+
+const DT = 1 / 120, still = { advance: 0, roll: 0, lever: 0, suction: 0, buttons: 0 };
+const { airway, sdf } = anatomy([], { upper: true });
+const drill = (o = {}) => new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', start: 'mouth', spasm: true, seed: 'r-1', autoFinish: false, ...o });
+const go = (d, s, f = {}) => { for (let k = 0; k < Math.round(s / DT) && !d.rescue.ends; k++) d.tick({ ...still, ...f }); return d; };
+/** Started and drawn right out of the patient. */
+const outside = (o) => go(drill(o), 2, { advance: -1 });
+const shock = (d) => { d.patient.spasm.irritate(9, 'cords', 'touch'); go(d, 0.1); assert.ok(d.patient.spasm.shut); return d; };
+
+test('the oxygen: a well patient stays at 97 to 98%; with the cords shut it is lost in about two and a half minutes, and the monitor is late', () => {
+  const o = new Oxygen(), run = (s, air, mask) => { for (let k = 0; k < s / DT; k++) o.step(DT, air, mask); return o.spo2; };
+  assert.ok(o.spo2 >= 97); assert.equal(run(60, 1, false), o.spo2); const well = o.spo2;
+  assert.ok(run(30, 0, false) >= well - 3, `${o.spo2}% after half a minute`); const real = 100 * saturation(o.p)[0]; assert.ok(o.spo2 - real >= 2, 'it reads better than it is');
+  run(45, 0, false); assert.ok(o.spo2 < 93 && o.spo2 > 88, `${o.spo2}% after 75 s`); run(50, 0, false); assert.ok(o.spo2 < 80, `${o.spo2}% after 125 s`);
+  const then = o.spo2; run(4, 1, true); assert.ok(o.spo2 < then, 'and goes on falling after the cords have opened'); assert.ok(run(45, 1, true) > 95, `${o.spo2}% within a minute of 100% oxygen`);
+  for (const S of [OXYGEN, RESCUE]) for (const k in S) assert.ok(S[k].basis && S[k].note, k);
+});
+
+test('held right back, the scope comes out of the patient; its own controls then do nothing until it goes back in', () => {
+  const d = drill(); while (d.rod.insertion > 0.4) go(d, DT, { advance: -1 }); go(d, 0.5, { advance: -1 }); assert.equal(d.rescue.out, false, 'it takes a moment'); go(d, 0.3, { advance: -1 }); assert.equal(d.rescue.out, true); assert.equal(d.readout().out, true);
+  const at = d.rod.insertion; go(d, 1, { advance: 1, suction: 1, buttons: BTN.flush | BTN.spray }); assert.equal(d.rod.insertion, at); assert.equal(d.care.count.salineMl + d.care.count.doses + d.care.count.suctionS, 0);
+  assert.equal(d.act('mask'), true); assert.equal(d.rescue.mask, true); assert.equal(d.act('in'), true); assert.equal(d.rescue.mask, false, 'the mask comes off first'); assert.equal(d.act('wipe'), false);
+  go(d, 0.5, { advance: 1 }); assert.equal(d.rod.insertion, at, 'on its way'); go(d, 1.5, { advance: 1 }); assert.equal(d.rescue.out, false); assert.ok(d.rod.insertion > at + 10);
+  for (const id of ['mask', 'wipe', 'in', 'nonsense']) assert.equal(d.act(id), false, `${id} with the scope in`);
+  go(d, 6, { advance: -1 }); assert.equal(d.rescue.out, true, 'and out again');
+});
+
+test('the gauze: the lens is clean a moment after it is chosen, and not before; a trachea start has it too', () => {
+  const { airway: a, sdf: s } = anatomy();
+  for (const o of [{}, { airway: a, sdf: s, start: 'trachea' }]) {
+    const d = outside(o); d.care.dirty('clot'); go(d, 3); assert.ok(d.care.dirt() > 0.5); d.act('wipe'); go(d, 0.3); assert.ok(d.care.dirt() > 0.5); go(d, 0.4); assert.ok(d.care.dirt() < 0.01);
+    assert.equal(d.finish().lensCare.cleared.gauze, 1); assert.deepEqual(d.summary.acts.map((e) => e.act), ['wipe']);
+  }
+});
+
+test('every step at once: the cords open within half a minute, SpO2 stays above 90%, and the scope may go back in', () => {
+  const d = shock(outside()); go(d, 3); d.act('help'); go(d, 2); d.act('mask'); go(d, 60, { buttons: BTN.jaw });
+  const [s] = d.rescue.spasms; assert.ok(s.over > 12 && s.over < 32, JSON.stringify(s)); assert.ok(s.low > 90); assert.equal(d.rescue.ends, null); assert.ok(d.rescue.there);
+  assert.deepEqual([s.clear, s.help, s.mask, s.jaw, s.sedate, s.by, s.where].map((x) => (typeof x === 'number' ? Math.round(x) : x)), [0, 3, 5, 5, null, 'touch', 'cords']);
+  assert.equal(d.act('in'), true); go(d, 2, { advance: 1 }); assert.ok(d.rod.insertion > 5);
+  assert.deepEqual(d.finish().patient.spasm.each, [s]); assert.equal(d.summary.patient.spasm.ends, undefined);
+});
+
+test('nothing done: the emergency team takes over at 70%; help called for but nothing else: when it comes; and a second spasm ends it too', () => {
+  const a = shock(outside()); go(a, 300); assert.equal(a.rescue.ends, 'hypoxia'); assert.equal(a.rescue.spasms[0].low, 70); assert.ok(a.patient.spasm.shut); assert.equal(a.finish().patient.spasm.ends, 'hypoxia');
+  const b = shock(outside()); b.act('help'); assert.equal(b.act('help'), false, 'once'); go(b, 300); assert.equal(b.rescue.ends, 'team'); assert.ok(Math.abs(b.rescue.t - 2.1 - RESCUE.helpS.value) < 1);
+  const c = shock(outside()); c.act('mask'); go(c, 40, { buttons: BTN.jaw }); assert.equal(c.patient.spasm.shut, false); shock(c); assert.equal(c.rescue.ends, null); go(c, 10); assert.equal(c.rescue.ends, 'again'); assert.equal(c.rescue.spasms.length, 2);
+});
+
+test('treated late: the cords open, but after a fall below 85% the procedure stops; deeper sedation helps by itself, and makes another less likely', () => {
+  const d = shock(outside()); go(d, 95); d.act('mask'); go(d, 120, { buttons: BTN.jaw }); assert.equal(d.rescue.ends, 'low'); const [s] = d.rescue.spasms; assert.ok(s.over > 95 && s.low < 85 && s.low > 70, JSON.stringify(s));
+  const e = shock(outside()); e.act('sedate'); assert.equal(e.rescue.deep, 0); go(e, 60); assert.equal(e.rescue.deep, 1); assert.ok(e.rescue.spasms[0].over > 20 && e.rescue.spasms[0].over < 50, JSON.stringify(e.rescue.spasms));
+  const load = (P) => { const was = P.spasm.load; P._irritate(1, 'larynx', 'touch', 'cords'); return P.spasm.load - was; }; assert.ok(Math.abs(load(e.patient) - 0.5 * load(outside().patient)) < 0.01);
+});
+
+test('a replay goes out, does the same at the same moments and ends the same; one from before the bedside wipes the lens as it did', () => {
+  const d = go(drill({ coughs: 'brisk' }), 2, { advance: 0.5 }); d.act('sedate'); go(d, 3, { advance: -1 }); d.care.dirty('clot'); go(d, 1); d.act('wipe'); go(d, 1); d.act('help'); d.act('mask'); go(d, 2, { buttons: BTN.jaw }); d.act('in'); go(d, 3, { advance: 0.7 }); d.finish();
+  assert.deepEqual(d.acts.map((e) => e.act), ['sedate', 'wipe', 'help', 'mask', 'in']); assert.ok(ACTS.every((x) => d.acts.some((e) => e.act === x)));
+  const again = rerunReplay(d.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring }); assert.equal(again.drill.rod.stateHash(), d.rod.stateHash()); assert.deepEqual(again.drill.summary.acts, d.summary.acts); assert.deepEqual(again.drill.summary.patient, d.summary.patient);
+  assert.equal(optionsOf({ summary: {} }).acts, null); assert.equal(optionsOf({}).acts, undefined);
+  const old = go(drill({ acts: null }), 0.8, { advance: -1 }); old.care.dirty('clot'); go(old, 0.8, { advance: -1 }); go(old, 0.1); assert.equal(old.rescue.out, false); assert.ok(old.care.dirt() < 0.01); assert.equal(old.finish().lensCare.cleared.gauze, 1);
+});
+
+test('the card: in training the same choices in the same order, spasm or not, and never a hint; in practice what is due, with the scope in too', () => {
+  const plain = ['help', 'mask', 'jaw', 'sedate', 'wipe', 'in'], show = (d) => { const c = cardOf(d); return c && [c.title, c.note, c.lines.map((l) => [l.id, l.n, l.done, l.due, l.why])]; };
+  const t = drill({ mode: 'training' }); go(t, 1, { advance: 0.5 }); shock(t); assert.equal(cardOf(t), null, 'nothing while the scope is in'); go(t, 4, { advance: -1 });
+  const calm = outside({ mode: 'training' }); assert.deepEqual(show(t), show(calm)); assert.deepEqual(cardOf(t).lines.map((l) => l.id), plain); assert.ok(cardOf(t).lines.every((l) => l.can && !l.due && !l.why));
+  t.act('help'); t.act('mask'); assert.deepEqual(cardOf(t).lines.filter((l) => l.done).map((l) => l.id), ['help', 'mask']); assert.deepEqual(cardOf(t).lines.map((l) => l.id), plain, 'the order stays'); t.act('in'); assert.equal(cardOf(t), null);
+  const p = drill(); go(p, 1, { advance: 0.5 }); assert.equal(cardOf(p), null); shock(p); const c = cardOf(p); assert.deepEqual(c.lines.map((l) => l.id), ['clear', 'help', 'mask', 'jaw', 'sedate'], 'with the scope in, no gauze'); assert.equal(c.out, false);
+  assert.ok(c.lines.find((l) => l.id === 'help').due && c.lines.find((l) => l.id === 'help').can); assert.equal(c.lines.find((l) => l.id === 'mask').can, false, 'the mask needs the scope out'); assert.deepEqual(c.lines.filter((l) => l.n).map((l) => l.n), [1, 2, 3, 4], 'the same numbers as at the bedside');
+  go(p, 4, { advance: -1 }); go(p, 0.1, { buttons: BTN.jaw }); const o = cardOf(p); assert.deepEqual(o.lines.map((l) => l.id), ['clear', ...plain]); assert.ok(o.lines.find((l) => l.id === 'jaw').done && !o.lines.find((l) => l.id === 'jaw').due); assert.ok(o.lines[0].done);
+  const { airway: a, sdf: s } = anatomy(); assert.deepEqual(choicesOf(outside({ airway: a, sdf: s, start: 'trachea', spasm: false })), ['wipe', 'in']);
+  assert.deepEqual(choicesOf(outside({ spasm: false, throat: 'relaxed' })), ['jaw', 'wipe', 'in']); for (const id of plain) assert.ok(LINES[id][0]); for (const id of ['team', 'hypoxia', 'again', 'low']) assert.ok(ENDS[id]);
+});

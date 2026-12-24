@@ -173,8 +173,10 @@ export class Hud {
     this.nameBtn = el('button', 'btn small primary hud-name', 'Name the opening (N, or Square)');
     this.nameBtn.title = 'Aim the centre of the view at an opening, then name it';
     this.nameBtn.hidden = true;
+    this.spo2El = el('div', 'hud-spo2');
+    this.spo2El.title = 'Oxygen saturation at the finger: it is about half a minute late';
     const time = el('div', 'hud-time');
-    time.append(this.timer, this.status);
+    time.append(this.timer, this.spo2El, this.status);
     run.append(time, this.whereEl, this.modeEl, this.nameBtn);
     // the folds: a line with the title and the main figure, and what opens under it
     this.foldEls = {};
@@ -360,6 +362,8 @@ export class Hud {
       paused: 'Paused', finished: 'Finished',
     };
     this.status.textContent = phaseText[ro.phase] || ro.phase;
+    this.spo2El.hidden = ro.spo2 == null; // (for now only a laryngospasm changes it)
+    if (ro.spo2 != null) { put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.low = ro.spo2 < 85 ? '2' : ro.spo2 < 90 ? '1' : ''; }
     this.status.dataset.phase = ro.phase;
     put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);
     this.progressEl.textContent = String(ro.progress);
@@ -371,8 +375,8 @@ export class Hud {
       t.classList.toggle('entered', st.entered);
       t.classList.toggle('current', this.whereOn && sc.current === s);
     }
-    const where = ro.live.region ? UPPER_REGIONS[ro.live.region] : ro.live.branch ? WHERE[ro.live.branch] || LABEL_NAMES[ro.live.branch] || ro.live.branch : null;
-    this.whereEl.textContent = this.whereOn && where ? `Tip in ${ro.live.region ? where.charAt(0).toLowerCase() + where.slice(1) : where}` : '';
+    const at = ro.live, where = at.region ? UPPER_REGIONS[at.region].replace(/^./, (c) => c.toLowerCase()) : at.branch ? WHERE[at.branch] || LABEL_NAMES[at.branch] || at.branch : null;
+    this.whereEl.textContent = !this.whereOn ? '' : ro.out ? 'Scope out of the patient' : at.region === 'outside' ? `Tip ${where}` : where ? `Tip in ${where}` : '';
     this.contactsEl.textContent = String(ro.contacts);
     this.excessEl.textContent = String(ro.excess);
     this.redEl.textContent = `${ro.redOutS.toFixed(1)} s`;

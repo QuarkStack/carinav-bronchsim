@@ -37,6 +37,7 @@ import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphi
 import { SoundDialog } from './ui/sound-dialog.js';
 import { Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
+import { BedsideCard, cardOf } from './ui/bedside-card.js';
 import { buildStart, readStart } from './ui/start-screen.js';
 import { loading } from './ui/loading.js';
 import { $, el, lowerFirst } from './ui/dom.js';
@@ -120,7 +121,7 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters) })) fitLegend(); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm) })) fitLegend(); }
 
 /** The keys and controller buttons an action has now (feedback 19/12/2026), as { keys: ['N'], pads: ['Square'] }. */
 function controlsFor(action) {
@@ -228,8 +229,10 @@ window.addEventListener('keydown', (e) => {
   if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
   if (e.repeat) return;
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
+  if (!app.namer && care.shown && !app.overlay && !app.dialog && /^Digit[1-6]$/.test(e.code)) { care.number(Number(e.code.slice(5))); return; }
   if (app.namer && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { namerRing(e.code === 'ArrowLeft' ? -1 : 1); return; }
   if (app.namer && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); commitName(app.namer.sel); return; }
+  if (atBedside() && !app.overlay && !app.dialog && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); care.pick(); return; }
   if (e.code === 'KeyC') setAid('clock', !app.ui.clock);
   if (e.code === 'KeyT') setAid('tracker', !app.ui.tracker);
   if (e.code === 'KeyP') setAid('where', !app.ui.where);
@@ -444,8 +447,7 @@ function newRun() {
     setAllAids(false);
     toast('Lost scope: the tip is somewhere past the main carina. Work out where you are.');
   }
-  const preset = app.drill.preset;
-  scopeView.setFov(v(preset.fov_deg) || 120);
+  beginView(app.drill);
   $('replay-bar').hidden = true;
   showLegend(); // (the jaw thrust is in it only where it does something)
   rebuildDebug();
@@ -533,7 +535,7 @@ const GIVEAWAY_AIDS = ['labels', 'tracker', 'where', 'learn'];
 
 function namingLive() {
   const d = app.drill;
-  return !!(d && d.naming && app.mode === 'live' && !app.overlay && !app.dialog && app.meshReady && (d.phase === 'running' || d.phase === 'ready'));
+  return !!(d && d.naming && !d.rescue.out && app.mode === 'live' && !app.overlay && !app.dialog && app.meshReady && (d.phase === 'running' || d.phase === 'ready'));
 }
 
 /** Name (N, Square or the side panel button): open the choices for the opening the view is aimed at. */
@@ -627,20 +629,41 @@ function commitName(i) {
 function namerInput(f) {
   const n = app.namer;
   if (f.buttons & BTN.pause) { closeNamer(); return; }
-  if (f.buttons & BTN.name) { commitName(n.sel); return; }
-  const pm = padMenu(), was = n.prevPad || {};
-  n.prevPad = pm;
-  if (pm) {
-    const hit = (k) => pm[k] && !was[k];
-    if (hit('close')) { closeNamer(); return; }
-    if (hit('select')) { commitName(n.sel); return; }
-    if (hit('up') || hit('down')) { n.sel = (n.sel + (hit('up') ? -1 : 1) + n.options.length) % n.options.length; renderNamer(); }
-    if (hit('left') || hit('right')) namerRing(hit('left') ? -1 : 1);
-  }
-  const a = f.advance, edge = Math.abs(a) > 0.05 && !(Math.abs(n.prevAdv) > 0.05);
-  n.prevAdv = a;
-  if (edge) { n.sel = (n.sel + (a > 0 ? -1 : 1) + n.options.length) % n.options.length; renderNamer(); }
+  const k = cardPress(n, f);
+  if (k === 'close') closeNamer();
+  else if (k === 'select') commitName(n.sel);
+  else if (k === 'left' || k === 'right') namerRing(k === 'left' ? -1 : 1);
+  else if (k) { n.sel = (n.sel + (k === 'up' ? -1 : 1) + n.options.length) % n.options.length; renderNamer(); }
 }
+
+/** What the controls ask of an open card, once for each press: 'up', 'down', 'left', 'right', 'select', 'close' or null. c keeps what they did last. */
+function cardPress(c, f) {
+  const pm = padMenu(), was = c.prevPad || {}, edge = Math.abs(f.advance) > 0.05 && !(Math.abs(c.prevAdv) > 0.05);
+  c.prevPad = pm; c.prevAdv = f.advance;
+  if (f.buttons & BTN.name) return 'select';
+  const hit = pm && ['close', 'select', 'up', 'down', 'left', 'right'].find((k) => pm[k] && !was[k]);
+  return hit || (edge ? (f.advance > 0 ? 'up' : 'down') : null);
+}
+
+// ---------------------------------------------------------------- at the bedside: the scope right out of the patient
+const care = new BedsideCard($('care'), doForPatient);
+const carePress = {}; // what the controls last did on the card
+
+/** The scope is out of the patient in a live run: the controls work the card, and the jaw thrust, until it is back in. */
+function atBedside() { const d = app.drill; return !!(d && app.mode === 'live' && d.phase === 'running' && d.rescue.out); }
+
+/** Something is asked for, from the card or with a key: the jaw thrust, which is a control of its own, or one of ACTS (scope/rescue.js). */
+function doForPatient(id) {
+  const d = app.drill;
+  if (!d || app.mode !== 'live') return;
+  if (id === 'jaw') { composer.jaw = !composer.jaw; return; }
+  if (!d.act(id)) return;
+  if (id === 'wipe') care.sel = 'in';
+  if (id === 'help' && !d.rescue.now) toast('Help is on its way.', 2500);
+}
+
+/** The scope's own angle of view for a run, which goes in from over the face where it starts at the mouth. */
+function beginView(d) { scopeView.setFov(v(d.preset.fov_deg) || 120); scopeView.bedside.begin(d.start === 'mouth'); }
 
 function startReplay(buffer) {
   let rp;
@@ -651,7 +674,7 @@ function startReplay(buffer) {
     app.shownTarget = undefined;
     hud.setTarget(null);
     closeNamer();
-    scopeView.setFov(v(app.drill.preset.fov_deg) || 120);
+    beginView(app.drill);
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
     app.uiMode = null;
@@ -1018,14 +1041,17 @@ function tick() {
     // back to neutral would otherwise start after the card closed, feedback 20/12/2026)
     composer.restore(snap); composer.cancelNeutral();
     namerInput(f);
-    if (d && d.phase === 'running' && app.mode === 'live') {
-      const hold = { advance: 0, roll: quant(snap.roll), lever: quant(snap.lever), suction: 0, buttons: snap.jaw ? BTN.jaw : 0 };
-      d.tick(hold);
-      coughSound(d);
-      gateTick(d, hold);
-      if (app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
-      if (d.phase === 'finished') onFinished();
-    }
+    if (d && d.phase === 'running' && app.mode === 'live') advanceRun(d, holding(snap));
+    return;
+  }
+  if (atBedside()) { // the same with the scope out of the patient, but for the jaw thrust and the call for help
+    const jaw = composer.jaw;
+    composer.restore(snap); composer.jaw = jaw; composer.cancelNeutral();
+    if (f.buttons & BTN.pause) { togglePause(true); return; }
+    if (f.buttons & BTN.help) doForPatient('help');
+    const k = cardPress(carePress, f);
+    if (care.shown && care.now.out) { if (k === 'select') care.pick(); else if (k === 'up' || k === 'down') care.move(k === 'up' ? -1 : 1); }
+    advanceRun(d, holding(composer.save()));
     return;
   }
   const b = f.buttons;
@@ -1035,6 +1061,7 @@ function tick() {
   if (b & BTN.clock) setAid('clock', !app.ui.clock);
   if (b & BTN.tracker) setAid('tracker', !app.ui.tracker);
   if (b & BTN.where) setAid('where', !app.ui.where);
+  if (b & BTN.help) { if (d && d.spasm) doForPatient('help'); else toast('Calling for help only does something with laryngospasm switched on (start screen).', 5000); }
   if (b & BTN.pause) {
     if (app.overlay === 'pause') togglePause(false);
     else if (d && (d.phase === 'running' || d.phase === 'ready')) togglePause(true);
@@ -1063,6 +1090,18 @@ function tick() {
     frame = { ...frame, buttons: frame.buttons & ~BTN.jaw };
     toast('A jaw thrust only does something from the mouth, with laryngospasm or a relaxed throat switched on (start screen).', 5000);
   }
+  advanceRun(d, frame);
+  if (injected && !app.inject.length) {
+    app.injectDone = { hash: d.rod.stateHash(), ticks: d.ticks };
+    composer.roll = frame.roll; composer.lever = frame.lever;
+  }
+}
+
+/** The scope held still where it is, with the jaw thrust kept as it is. */
+const holding = (at) => ({ advance: 0, roll: quant(at.roll), lever: quant(at.lever), suction: 0, buttons: at.jaw ? BTN.jaw : 0 });
+
+/** One tick of a live run, and what the page makes of it. */
+function advanceRun(d, frame) {
   d.tick(frame);
   coughSound(d);
   gateTick(d, frame);
@@ -1070,11 +1109,8 @@ function tick() {
   lensNotes(d);
   patientNotes(d);
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
-  if (injected && !app.inject.length) {
-    app.injectDone = { hash: d.rod.stateHash(), ticks: d.ticks };
-    composer.roll = frame.roll; composer.lever = frame.lever;
-  }
   if (d.phase === 'finished') onFinished();
+  else if (d.rescue.ends) { $('toast').hidden = true; finishRun(); } // the anaesthetic or emergency team has taken over
 }
 
 // The canvases stop above the bottom bar, so no opaque element covers them (an occluded strip of a WebGL canvas
@@ -1091,7 +1127,7 @@ function layout() {
   if (!hud.fitted) hud.fit(tall ? Math.max(H - W - 200, H * 0.12) : null);
   const at = arrange({
     W, H, tall, panel: tall ? hudEl.offsetHeight : hudEl.offsetWidth,
-    map: app.ui.overview ? (MAP_SIZES[settings.map.size] || MAP_SIZES.m)[1] : 0, learn: !!app.ui.learn,
+    map: app.ui.overview && !care.shown ? (MAP_SIZES[settings.map.size] || MAP_SIZES.m)[1] : 0, learn: !!app.ui.learn || care.shown, // (the bedside card takes both their places)
     left: !tall && dbg && !dbg.hidden ? dbg.offsetWidth : 0, // the debug panel sits along the left edge
   });
   const css = document.documentElement.style, seen = `${at.circle.cx} ${tall && hudEl.offsetHeight} ${JSON.stringify(at.learn)}`;
@@ -1099,8 +1135,8 @@ function layout() {
     layout.seen = seen;
     css.setProperty('--picx', `${at.circle.cx}px`);
     css.setProperty('--hudh', `${tall ? hudEl.offsetHeight : 0}px`);
-    if (at.learn) {
-      const l = $('learn').style;
+    if (at.learn) for (const id of ['learn', 'care']) {
+      const l = $(id).style;
       l.left = `${at.learn.x}px`; l.top = `${at.learn.y}px`; l.width = `${at.learn.w}px`; l.maxHeight = `${at.learn.h}px`;
     }
   }
@@ -1132,14 +1168,15 @@ function draw(dt) {
   octx.setTransform(1, 0, 0, 1, 0, 0);
   octx.clearRect(0, 0, overlay.width, overlay.height);
   if (!d || !app.meshReady) { renderer.setClearColor(0x0b0d10, 1); renderer.clear(); return; }
-  const lens = smoothedLens(d.lens, dt);
-  scopeView.setPose(lens.pos, lens.fwd, lens.up, d.patient.look.jolt);
+  const ro = d.readout(), R = d.rescue, tip = smoothedLens(d.lens, dt);
+  const lens = scopeView.stepOut(dt, tip, () => mouthOf(d), { out: R.out && !R.returning, wipes: R.wipes, jaw: ro.jaw, mask: R.mask, spo2: ro.spo2, breath: d.patient.breathOut }), inside = lens === tip;
+  scopeView.setPose(lens.pos, lens.fwd, lens.up, inside ? d.patient.look.jolt : undefined);
   scopeView.setPatient(d.patient);
   scopeView.setCare(d.care, gfx.drops); // the saline, the suction and what is on the lens
   scopeView.updateExposure(app.sdf, lens.pos, lens.fwd, lens.up, dt);
-  scopeView.setMarkers(namingMarkers(d, dt), settings.markers);
+  scopeView.setMarkers(inside ? namingMarkers(d, dt) : [], settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
-  if (app.ui.overview) {
+  if (L.ov) {
     overview.updateRod(d.rod);
     overview.setFocus(d.scorer.live.branch, dt);
     overview.render(L.ov);
@@ -1150,10 +1187,12 @@ function draw(dt) {
     oc.style.bottom = `${L.bar + L.ov.y + L.ov.h - oc.offsetHeight}px`;
   } else $('ov-ctl').hidden = true;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (app.ui.overview) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
-  hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
-  const ro = d.readout();
-  touch.setJaw(d.jawMatters, ro.jaw);
+  if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
+  if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
+  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null });
+  care.show(app.mode === 'live' ? cardOf(d) : null, { pad: '↑ ↓ to choose, Cross to do it', keys: '1 to 6, or ↑ ↓ and Enter', touch: '' }[app.inputKind]);
+  document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
+  document.body.classList.toggle('bedside', care.shown && care.now.out); // (and the touch controls, which would do nothing, make way for it)
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
   if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
@@ -1161,6 +1200,14 @@ function draw(dt) {
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
   });
   rumble(d);
+}
+
+/** Where the face stands for the view from outside: over the mouth, or for a run that starts in the trachea in front of wherever the scope is. */
+function mouthOf(d) {
+  const U = d.start === 'mouth' && app.sdf.upper, turned = d.approach === 'front';
+  if (U) { const e = U.entry(); return { teeth: U.incisors, into: e.dir, up: e.up, turned }; }
+  const f = d.lens.fwd, up = [0, -1, 0].map((c, i) => c + f[1] * f[i]), l = Math.hypot(...up);
+  return { teeth: d.lens.pos, into: f, up: up.map((c) => c / l), turned };
 }
 
 /**
@@ -1249,15 +1296,15 @@ function coughSound(d) {
   sounds.cough({ first: P.cough.first, k: P.cough.k, inS: app.mode === 'replay' ? inS / app.replaySpeed : inS });
 }
 
-/** In practice, what set off a cough, each cause and place once a run, and what a laryngospasm needs. Training keeps them for the results. */
+/** In practice, what set off a cough, each cause and place once a run, or a laryngospasm. Training keeps them for the results. */
 function patientNotes(d) {
   const told = (d.coughsTold ||= new Set());
   const how = (action) => { const { keys, pads } = controlsFor(action), k = (app.inputKind === 'pad' ? pads : app.inputKind === 'touch' ? [] : keys)[0]; return k ? ` (${k})` : ''; };
   for (const { type, by, where } of d.patient.take()) {
     if (d.mode === 'training') continue;
     const touched = `the scope touched ${COUGHED_AT[where] || 'the wall'}`;
-    if (type === 'spasm') toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. Stop, draw back above the cords, leave the larynx alone and hold a jaw thrust${how('jaw')}.`, 9000);
-    else if (type === 'spasm-over') toast(`The cords are opening again. Numb the larynx${how('spray')} before you go back.`, 6000);
+    if (type === 'spasm') { closeNamer(); toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. The card lists what the patient needs.`, 7000); }
+    else if (type === 'spasm-over') toast(`The cords are open again. Keep the oxygen on until SpO₂ is back, then numb the larynx${how('spray')} and wait half a minute before you pass it.`, 9000);
     else if (!told.has(by + where)) {
       told.add(by + where);
       toast(by === 'touch' ? `A cough: ${touched}. Lignocaine${how('spray')} numbs it, within about half a minute.`

@@ -8,11 +8,13 @@
 // until the trainee chooses Finish. Both keep a thinned trace of the tip (path) for the results map.
 // Drills (M3 part 2a): 'segment-reach' (enter all 18) or 'name-as-you-go' (name each opening on the way, scored on
 // checklist steps 4 to 10, see naming.js; never finishes by itself). Answers are events with their tick: the
-// replay's summary carries them, and a re-run or the viewer applies them at the same ticks (o.namings).
+// replay's summary carries them, and a re-run or the viewer applies them at the same ticks (o.namings). So is what is chosen
+// at the bedside with the scope right out (o.acts, rescue.js), where the scope's own controls do nothing.
 
 import { ScopeRod } from '../scope/rod.js';
 import { LensCare, seedNumber, STRENGTHS, doseMg } from '../scope/lens-care.js';
 import { Patient } from '../scope/patient.js';
+import { Rescue } from '../scope/rescue.js';
 import { SECRETIONS } from '../scope/secretions.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
 import { ReplayRecorder, readReplay, replayFrames, quantFrame } from '../debug/replay.js';
@@ -24,7 +26,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.17.0-m4';
+export const SIM_VERSION = '0.18.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -89,6 +91,7 @@ export class ReachDrill {
    * @param o.drill          'segment-reach' (default) or 'name-as-you-go'
    * @param o.sideFirst      'R' or 'L': the lung the trainee plans to do first (name-as-you-go)
    * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
+   * @param o.acts           the same for what was chosen at the bedside; null: a run from before there was one (v0.18.0)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
@@ -146,7 +149,8 @@ export class ReachDrill {
     }
     this.namings = [];
     this.landmarks = this.naming && this.start === 'mouth' ? landmarksOf(o.sdf) : []; // named on the way in from the mouth
-    this._scheduled = Array.isArray(o.namings) ? o.namings.slice().sort((a, b) => a.tick - b.tick) : [];
+    this.acts = [];
+    this._scheduled = [...(o.namings || []), ...(o.acts || [])].sort((a, b) => a.tick - b.tick);
     this._fluidDue = Array.isArray(o.fluidChanges) ? o.fluidChanges.slice() : [];
     this.phase = 'ready';
     this._started = false;
@@ -183,6 +187,7 @@ export class ReachDrill {
       sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
       gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid, secretions: this.secretions,
     });
+    this.rescue = new Rescue(this.patient, this.care, o.acts === null);
   }
 
   /**
@@ -332,11 +337,18 @@ export class ReachDrill {
     return { correct: chosen === branch, event: e };
   }
 
+  /** Do one of ACTS (rescue.js) for the patient. Returns whether it could be done now. */
+  act(id) {
+    if (this.phase !== 'running' || !this.rescue.act(id)) return false;
+    this.acts.push({ tick: this.ticks, act: id });
+    return true;
+  }
+
   _applyScheduled() {
     while (this._scheduled.length && this._scheduled[0].tick <= this.ticks) {
       const e = this._scheduled.shift();
       if (this.phase === 'ready') this._begin();
-      this.namings.push({ ...e });
+      if (e.act) this.act(e.act); else this.namings.push({ ...e });
     }
   }
 
@@ -349,6 +361,7 @@ export class ReachDrill {
       this._begin();
     }
     while (this._fluidDue.length && this._fluidDue[0][0] <= this.ticks) this.tuneFluid(this._fluidDue.shift()[1]);
+    if (this.rescue.out) frame = { ...frame, advance: 0, suction: 0, buttons: frame.buttons & BTN.jaw }; // the scope is in the hand, not in the patient
     const q = this.recorder.push(frame);
     this.patient.update(this.dt, this, this.jawMatters && (q.buttons & BTN.jaw) !== 0);
     this.rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever });
@@ -358,9 +371,10 @@ export class ReachDrill {
     this.scorer.update(this.dt, this.rod, this.lens, this.lensMm);
     if (this.upperSteps) this.scorer.live.region = this.upperSteps.region;
     this.care.update(this.dt, {
-      suction: q.suction, flush: (q.buttons & BTN.flush) !== 0, spray: (q.buttons & BTN.spray) !== 0, withdraw: q.advance < 0, insertion: this.rod.insertion,
+      suction: q.suction, flush: (q.buttons & BTN.flush) !== 0, spray: (q.buttons & BTN.spray) !== 0,
       lens: this.lens, gap: this.lensMm, wet: this.upperSteps && this.upperSteps.region ? 1 : 0.3,
     });
+    this.rescue.update(this.dt, this.rod.insertion, q.advance < 0);
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -450,7 +464,7 @@ export class ReachDrill {
     this.phase = 'finished';
     this.scorer.finish(this.scorer.t);
     if (ran && this.ticks % PATH_EVERY !== 1) this._trace(); // the last position too
-    this.summary = { ...this.scorer.summary(), drill: this.drill, mode: this.mode, completeS: this.completeS, ticks: this.ticks, started: ran, lensCare: this.care.summary(), patient: this._patient(), ...extra };
+    this.summary = { ...this.scorer.summary(), drill: this.drill, mode: this.mode, completeS: this.completeS, ticks: this.ticks, started: ran, lensCare: this.care.summary(), patient: this._patient(), acts: this.acts, ...extra };
     if (this.naming) {
       this.summary.sideFirst = this.sideFirst;
       this.summary.namings = this.namings.map((e) => ({ ...e }));
@@ -483,7 +497,7 @@ export class ReachDrill {
   _patient() {
     const { count, coughs, spasm } = this.patient, { doses } = this.care.count, r1 = (x) => Math.round(x * 10) / 10;
     return { reflex: coughs, coughs: count.coughs, bouts: count.bouts, by: { ...count.by }, doses, strength: this.lignocaine, lignocaineMg: doses * doseMg(this.lignocaine),
-      ...(spasm ? { spasm: { times: spasm.count.times, s: r1(spasm.count.s), by: { ...spasm.count.by }, shut: spasm.shut } } : {}),
+      ...(spasm ? { spasm: { times: spasm.count.times, s: r1(spasm.count.s), by: { ...spasm.count.by }, shut: spasm.shut, ...this.rescue.summary() } } : {}),
       ...(this.throat !== 'awake' ? { throat: this.throat } : {}),
       ...(this.jawMatters ? { jaw: { times: count.jaw, s: r1(count.jawS) } } : {}) };
   }
@@ -506,7 +520,8 @@ export class ReachDrill {
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
       lens: this.care.state(), instilledMl: this.care.count.salineMl + this.care.count.lignocaineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, blocked: this.care.blocked, doses: this.care.count.doses, lignocaineMg: this.care.count.doses * doseMg(this.lignocaine), lignocaine: this.lignocaine, coughs: this.patient.count.coughs,
-      jaw: this.patient.jaw, spasm: !!(this.patient.spasm && this.patient.spasm.shut), fallen: this.throat === 'relaxed' && !this.patient.jaw,
+      spo2: this.patient.oxygen && this.patient.oxygen.spo2, out: this.rescue.out,
+      jaw: this.patient.jaw, spasm: this.rescue.lately, fallen: this.throat === 'relaxed' && !this.patient.jaw,
     };
   }
 }
@@ -514,7 +529,7 @@ export class ReachDrill {
 /** The options that make a run again from its replay's header. */
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
-  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
+  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, lostStart: h.lostStart,
   start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 

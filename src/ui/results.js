@@ -8,6 +8,8 @@ import { BLOODY } from '../scope/secretions.js';
 import { CARE, DOSE_LIMIT } from '../scope/lens-care.js';
 import { slotStatus } from '../render/results-map.js';
 import { AIDS, fmtTime } from '../render/hud.js';
+import { STEPS } from '../scope/rescue.js';
+import { LINES, ENDS } from './bedside-card.js';
 import { $, el, lowerFirst } from './dom.js';
 
 /**
@@ -41,6 +43,8 @@ export function fillResults(s, o) {
     ['Deepest airway reached (generation, main bronchi = 1)', s.deepestBranch ? `${s.deepestBranch} (${s.deepestGeneration})` : '-'],
     ['Anatomy', o.anatomy],
   ];
+  const spasm = (s.patient && s.patient.spasm) || {};
+  $('sum-spasm').replaceChildren(...(spasm.ends ? [el('p', 'sum-ends', ENDS[spasm.ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : [])); // (an emergency: before the rest)
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
@@ -152,6 +156,24 @@ function patientRows(p) {
     ...(S ? [['Laryngospasm', S.times ? `${times(S.times, 'time')}, the cords shut for ${Math.round(S.s)} s in all${S.shut ? ' and still shut at the end' : ''}; ${setOff(S.by)}` : 'None']] : []),
     ...(p.jaw ? [[`Jaw thrust${relaxed ? ' (relaxed throat)' : ''}`, p.jaw.times ? `Held ${times(p.jaw.times, 'time')}, ${Math.round(p.jaw.s)} s in all` : 'Not used']] : []),
   ];
+}
+
+const CAUSES = { touch: 'the scope touched the larynx', lignocaine: 'the squirt of lignocaine set it off', saline: 'the saline set it off' };
+
+/** Each laryngospasm: what was done for it and how soon, and what it did to the saturation (runs recorded before v0.18.0 do not say). */
+function spasmSection(each) {
+  const sec = el('section', 'sum-checklist'), after = (s) => (s < 1 ? 'At once' : `After ${Math.round(s)} s`);
+  each.forEach((one, i) => {
+    sec.append(el('h3', null, `Laryngospasm${each.length > 1 ? ` ${i + 1}` : ''}, ${fmtTime(one.at)} into the run: ${CAUSES[one.by]}`));
+    const t = el('table', 'sum-table words'), row = (k, val, cls) => { const tr = el('tr', cls); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); };
+    for (const id of STEPS) { const [text, , why] = LINES[id], s = one[id]; row(`${s === null ? '✗' : '✓'} ${text}`, s === null ? `Not done. ${why}` : after(s), s === null ? 'missed' : ''); }
+    if (one.sedate !== null) row(`✓ ${LINES.sedate[0]}`, after(one.sedate));
+    row('Cords open again', one.over === null ? 'Not while the run lasted' : after(one.over));
+    row('Lowest SpO₂', `${one.low}%`);
+    sec.append(t);
+  });
+  sec.append(el('p', 'sum-note', 'Seconds count from when the cords locked. How long a spasm holds and how much each step shortens it are estimates; the fall in oxygen follows published figures for an adult who stops breathing.'));
+  return sec;
 }
 
 /** Target drill results: one row per target, in order (milestone 3 part 2b). */

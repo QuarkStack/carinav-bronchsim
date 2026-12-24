@@ -550,7 +550,26 @@ Wall upperWall(float mmPerPx, float epiT) {
   vec3 leaf = mix(vec3(0.83, 0.32, 0.215), vec3(0.87, 0.44, 0.24), smoothstep(0.42, 0.75, 0.6 * patches.g + 0.4 * tint(P * 0.45 + 5.0).g));
   leaf = mix(leaf, vec3(0.74, 0.27, 0.21), 0.35 * blot);
   c = mix(c, leaf * (0.96 + 0.08 * patches.a), epiT);
-  w.albedo = mix(c, vec3(0.55, 0.10, 0.09), (0.45 - 0.2 * inlet * (1.0 - epiT)) * caps);
+  // the mouth, in front of the bend: the tongue below, darker and rough with papillae either side of its groove, and the
+  // palate above, paler, with ridges across it behind the front teeth
+  float back = dot(P - uGlottis, uLarynxBack), mouth = 1.0 - smoothstep(-24.0, -8.0, back);
+  if (mouth > 0.0) {
+    float side = dot(P - uGlottis, cross(uLarynxBack, uLarynxUp)), level = aUp - 71.0 - 0.087 * (back + 32.0);
+    float tongue = mouth * smoothstep(3.0, -2.0, level + 5.0 * (patches.b - 0.5) + 0.35 * max(0.0, abs(side) - 14.0)), palate = mouth - tongue;
+    float groove = exp(-side * side / 1.4) * tongue * smoothstep(-52.0, -44.0, back), nap = 0.5 * vnoise(P * 2.6 + 21.0) + 0.5 * vnoise(P * 6.3 + 5.0);
+    vec3 dorsum = mix(vec3(0.70, 0.245, 0.21), vec3(0.78, 0.40, 0.335), 0.8 * nap + 0.6 * (patches.a - 0.5));
+    dorsum = mix(dorsum, vec3(0.68, 0.14, 0.125), 0.55 * beads(P * 0.6, 0.6 * mmPerPx, 0.3)); // the larger, red ones
+    c = mix(c, dorsum * (1.0 - 0.4 * groove), tongue);
+    c = mix(c, vec3(0.86, 0.45, 0.355) * (0.94 + 0.1 * patches.a), 0.8 * palate);
+    float across = (back + 47.0 + 0.10 * abs(side)) * 2.3 + 5.0 * patches.b + 2.0 * patches.r, ridge = 0.5 + 0.5 * sin(across);
+    ridge *= palate * smoothstep(0.5, 3.0, abs(side)) * smoothstep(15.0, 6.0, abs(side)) * smoothstep(-36.0, -42.0, back);
+    c = mix(c, vec3(0.90, 0.56, 0.45), 0.25 * ridge);
+#if DETAIL > 0
+    w.height = w.height * (1.0 - 0.6 * mouth) + 0.14 * nap * tongue - 0.5 * groove + 0.24 * ridge;
+#endif
+    w.wet = mix(w.wet, 0.35, 0.8 * tongue);
+  }
+  w.albedo = mix(c, vec3(0.55, 0.10, 0.09), (0.45 - 0.2 * inlet * (1.0 - epiT)) * caps * (1.0 - 0.7 * mouth));
   return w;
 }
 

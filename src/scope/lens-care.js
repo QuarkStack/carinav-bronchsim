@@ -9,7 +9,7 @@
 // - a gentle wipe on the wall takes off fog, drops and thin mucus, but only spreads blood;
 // - a flush of 2 to 5 mL with brief suction takes most of everything; without the suction it leaves drops behind;
 // - what has stuck (thick mucus, clot) halves with each flush and suction. After two or three tries it is quicker to
-//   take the scope right out and wipe the tip with gauze: the handle all the way back, held for a moment.
+//   take the scope right out and wipe the tip with gauze (rescue.js).
 // Where the fluid goes is worked out in fluid.js: it runs on down with gravity, pools, and has to be sucked out. Here it
 // wets the lens, and suction draws it only while the channel is in it.
 // The times the airway takes to shut and spring open, and the look of the water, are read from published clips.
@@ -42,7 +42,6 @@ export const CARE = {
       + 'time (Sackner 1973, Czarnik 1991); no published time was found',
   },
   bleedS: { value: 3, basis: 'estimate', note: 'and this long, blood on the lens' },
-  gauzeS: { value: 0.7, basis: 'estimate', note: 'the handle held right back this long wipes the tip with gauze' },
   blockMl: {
     value: { standard: 0.5, therapeutic: 1.1, ultrathin: 0.2 }, basis: 'estimate',
     note: 'thick mucus drawn up without saline blocks the channel after about this much: about a quarter of what a 2.0, 2.8 or 1.2 mm '
@@ -183,7 +182,6 @@ export class LensCare {
     this.fog = 0; this.cold = o.cold ? 1 : 0;
     this.stuck = { mucus: 0, blood: 0 }; // the part of each that will not wash off at once
     this.tries = 0;
-    this._outS = 0; this._out = false;
     this._worst = 0; this._by = 'wipe'; this._byT = -9; this._ownSpots = false;
 
     // secretions from the start of the run (secretions.js), and the airways that held them
@@ -226,11 +224,10 @@ export class LensCare {
   _tell(type) { if (this._events.length < 20) this._events.push(type); }
 
   /**
-   * One tick of the run. suction: 0..1; flush, spray: the control is held; withdraw: the handle is being pulled back;
-   * insertion: mm of scope in; lens: { pos, fwd, up }; gap: free distance ahead of the lens (mm); wet: how much fluid
-   * the wall carries here (lens-fx.js).
+   * One tick of the run. suction: 0..1; flush, spray: the control is held; lens: { pos, fwd, up }; gap: free distance ahead
+   * of the lens (mm); wet: how much fluid the wall carries here (lens-fx.js).
    */
-  update(dt, { suction = 0, flush = false, spray = false, withdraw = false, insertion = 100, lens = null, gap = 50, wet = 0.3 } = {}) {
+  update(dt, { suction = 0, flush = false, spray = false, lens = null, gap = 50, wet = 0.3 } = {}) {
     this.t += dt;
     this.red += (this.redAt(gap) - this.red) * Math.min(1, dt / RED_S);
     this._where(lens, flush || spray);
@@ -239,7 +236,6 @@ export class LensCare {
     this._draw(dt, clamp(suction, 0, 1), lens);
     this._water(dt, lens);
     this._wall(dt, lens, gap, wet);
-    this._gauze(dt, insertion, withdraw);
     this._tally(dt);
   }
 
@@ -626,12 +622,8 @@ export class LensCare {
     if (this.blood > s.blood) this.blood = s.blood + (this.blood - s.blood) * f;
   }
 
-  /** The scope right out, with the handle still held back: the tip is wiped with saline gauze. */
-  _gauze(dt, insertion, withdraw) {
-    if (insertion > 2) { this._outS = 0; this._out = false; return; }
-    this._outS = insertion < 0.5 && withdraw ? this._outS + dt : 0;
-    if (this._out || this._outS < CARE.gauzeS.value) return;
-    this._out = true;
+  /** With the scope right out, the tip is wiped with saline gauze (rescue.js): whatever is on it comes off. */
+  wipe() {
     if (this.dirt() < 0.05) return;
     this.fx.drops = []; this.fx.smear = 0; this.blood = 0; this.fog = 0; this.cold = 0;
     this.stuck.mucus = 0; this.stuck.blood = 0;

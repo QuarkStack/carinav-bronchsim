@@ -1,5 +1,5 @@
 // Test 8, privacy: nothing private or identifying goes public with this folder. Always checked: no email addresses,
-// no images, scans or CT-derived private tables, no local folder paths, no CT comparison fields in the public airway
+// no images but the few drawn for the bedside, no scans or CT-derived private tables, no local folder paths, no CT comparison fields in the public airway
 // table, no third-party requests from the page, and three.js unmodified. With the private list beside the folder
 // (../private/privacy-hashes.json, salted hashes only; see tests/tools/privacy-list.mjs), also no listed word or
 // phrase anywhere. Run this from the private copy before publishing.
@@ -39,8 +39,9 @@ test('no email addresses in any file', () => {
 test('no images, scans, archives or private CT-derived files', () => {
   const badExt = /\.(png|jpe?g|gif|bmp|tiff?|webp|dcm|nii|nrrd|mha|zip|7z|gz|rar|pdf|docx?)$/i;
   const badName = new RegExp(['internal\\.json', 'ct-study', 'ct-measurements', 'check-results', 'overlay', 'unmarked', 'privacy-hashes'].join('|'), 'i');
+  const drawn = ['face', 'face-map', 'gauze', 'hands', 'mask'].map((n) => `pictures/${n}.webp`); // (made for the sim, NOTICE.md)
   for (const f of all) {
-    assert.ok(!badExt.test(f.rel), `${f.rel}: images, scans and archives stay out of the public folder`);
+    assert.ok(drawn.includes(f.rel) || !badExt.test(f.rel), `${f.rel}: images, scans and archives stay out of the public folder`);
     assert.ok(!badName.test(path.basename(f.rel)), `${f.rel}: private file name`);
   }
 });

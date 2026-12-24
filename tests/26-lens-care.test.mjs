@@ -192,20 +192,11 @@ test('suction in the open, or with water to draw, does not take the wall', () =>
   assert.ok(w.under > 0.3 && w.count.suckedMl > 0.2, `${w.under} ${w.count.suckedMl}`); assert.equal(w.fold, 0);
 });
 
-test('taking the scope right out and holding wipes the tip with gauze, whatever is on it', () => {
-  const dirtyAll = () => { const c = make(); for (const w of ['drops', 'thick', 'clot', 'fog']) c.dirty(w); return c; };
-  const c = dirtyAll();
-  run(c, 2, { insertion: 40, withdraw: true });
-  assert.ok(c.dirt() > 0.5, 'not while it is in');
-  run(c, 2, { insertion: 0 });
-  assert.ok(c.dirt() > 0.5, 'not without holding it back');
-  run(c, 0.5, { insertion: 0, withdraw: true });
-  assert.ok(c.dirt() > 0.5, 'it takes a moment');
-  run(c, 0.4, { insertion: 0, withdraw: true });
-  assert.ok(c.dirt() < 0.01, `left ${c.dirt()}`);
+test('gauze takes off whatever is on the lens', () => {
+  const c = make(); for (const w of ['drops', 'thick', 'clot', 'fog']) c.dirty(w);
+  run(c, 0.1); assert.ok(c.dirt() > 0.5); c.wipe(); run(c, 0.1); assert.ok(c.dirt() < 0.01, `left ${c.dirt()}`);
   assert.equal(c.summary().cleared.gauze, 1); assert.deepEqual(c.take(), ['gauze']);
-  run(c, 3, { insertion: 0, withdraw: true });
-  assert.equal(c.summary().cleared.gauze, 1, 'once each time out');
+  c.wipe(); run(c, 0.1); assert.equal(c.summary().cleared.gauze, 1, 'a clean one is not counted');
 });
 
 test('the same seed leaves the same lens; a cold lens fogs in the mouth and clears as it warms', () => {
@@ -263,7 +254,7 @@ test('controls: F and R2 flush, G and Create give lignocaine; older saves gain t
   assert.ok(ACTIONS.flush.held && !ACTIONS.spray.held && KEY_ACTIONS.includes('flush') && KEY_ACTIONS.includes('spray'));
   const old = (o, version = 5) => { const s = defaultSettings(); s.version = version; delete s.keys.spray; s.buttons.create = 'none'; if (version < 6) { delete s.keys.flush; s.buttons.r2 = 'none'; } return mergeSettings(o(s) || s); };
   const plain = old(() => {});
-  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 8);
+  assert.equal(plain.buttons.r2, 'flush'); assert.deepEqual(plain.keys.flush, ['KeyF']); assert.equal(plain.version, 9);
   assert.equal(plain.buttons.create, 'spray'); assert.deepEqual(plain.keys.spray, ['KeyG']);
   const used = old((s) => { s.buttons.r2 = 'where'; s.keys.labels = ['KeyF']; });
   assert.equal(used.buttons.r2, 'where'); assert.deepEqual(used.keys.flush, []); assert.deepEqual(used.keys.labels, ['KeyF']);

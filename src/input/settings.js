@@ -4,7 +4,7 @@
 // dialog edits it. Settings are not recorded in replays: they shape the control frames, and the frames are.
 
 export const SETTINGS_KEY = 'bronchsim.controls';
-export const SETTINGS_VERSION = 8;
+export const SETTINGS_VERSION = 9;
 
 /** Actions a controller button or a key can be given. Held actions act while down; the rest act on the press. */
 export const ACTIONS = {
@@ -25,7 +25,8 @@ export const ACTIONS = {
   suction: { label: 'Suction', held: true },
   flush: { label: 'Saline flush', held: true },
   spray: { label: 'Lignocaine: one 2 mL dose' },
-  jaw: { label: 'Jaw thrust: tap for on and off, or hold' },
+  jaw: { label: "Jaw thrust with Larson's manoeuvre: tap for on and off, or hold" },
+  help: { label: 'Call for help (with laryngospasm switched on)' },
   advance: { label: 'Advance', held: true },
   withdraw: { label: 'Withdraw', held: true },
   rollLeft: { label: 'Rotate anticlockwise', held: true },
@@ -44,13 +45,13 @@ export const PAD_BUTTONS = [
 
 /** Keyboard actions, in the order the dialog lists them. */
 export const KEY_ACTIONS = ['advance', 'withdraw', 'rollLeft', 'rollRight', 'tipUp', 'tipDown', 'leverNeutral', 'fine',
-  'suction', 'flush', 'spray', 'jaw', 'recentre', 'labels', 'overview', 'pause', 'name'];
+  'suction', 'flush', 'spray', 'jaw', 'help', 'recentre', 'labels', 'overview', 'pause', 'name'];
 
 /** Keys the page keeps for itself (the aids that have a key of their own, sound, the outside view, the debug panel, start). */
 export const RESERVED_KEYS = {
   KeyC: 'clock ring', KeyT: 'segment tracker', KeyP: 'tip position', KeyI: 'learning points', KeyM: 'sound on or off', BracketLeft: 'outside view', BracketRight: 'outside view', Minus: 'outside view zoom', Equal: 'outside view zoom',
   Backquote: 'debug panel', Enter: 'start',
-  Digit1: 'naming choices', Digit2: 'naming choices', Digit3: 'naming choices', Digit4: 'naming choices',
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`Digit${n}`, 'choices on a card'])),
 };
 
 /** Outside view sizes: label and scale on the default box (about 240 by 310 px on a wide screen). */
@@ -209,13 +210,13 @@ export function defaultSettings() {
       cross: 'recentre', circle: 'leverNeutral', square: 'name', triangle: 'labels',
       l1: 'clutch', r1: 'fine', l2: 'suction', r2: 'flush',
       create: 'spray', options: 'pause', l3: 'leverHold', r3: 'none',
-      dpadUp: 'tipDown', dpadDown: 'tipUp', dpadLeft: 'jaw', dpadRight: 'none',
+      dpadUp: 'tipDown', dpadDown: 'tipUp', dpadLeft: 'jaw', dpadRight: 'help',
       ps: 'none', touchpad: 'overview', mute: 'none',
     },
     keys: {
       advance: ['ArrowUp'], withdraw: ['ArrowDown'], rollLeft: ['ArrowLeft'], rollRight: ['ArrowRight'],
       tipUp: ['KeyW'], tipDown: ['KeyS'], leverNeutral: ['Space'], fine: ['ShiftLeft', 'ShiftRight'],
-      suction: ['KeyQ'], flush: ['KeyF'], spray: ['KeyG'], jaw: ['KeyJ'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
+      suction: ['KeyQ'], flush: ['KeyF'], spray: ['KeyG'], jaw: ['KeyJ'], help: ['KeyH'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
     },
     // controller sticks: response curve, dead zone, and the stick lever's mode. Hold (the lever stays where the
     // stick leaves it, like the real lever) is the default since feedback of 08/12/2026; L3 switches to spring-back
@@ -270,9 +271,10 @@ export function mergeSettings(saved) {
   // takes the new one
   if (isObj(saved) && (saved.version ?? 1) < 5 && s.markers.maxDeg === 40) s.markers.maxDeg = MARKER_RANGES.maxDeg[3];
   // version 6 (22/12/2026) added the saline flush, on R2 and F, version 7 (23/12/2026) lignocaine, on Create and G, and
-  // version 8 (24/12/2026) the jaw thrust, on D-pad left and J: a button that was still free gets it, and the key does
-  // unless it had been given to something else (then the action has no key until one is chosen)
-  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ']]) {
+  // versions 8 and 9 (24/12/2026) the jaw thrust, on D-pad left and J, and the call for help, on D-pad right and H: a button
+  // that was still free gets it, and the key does unless it had been given to something else (then the action has no key
+  // until one is chosen)
+  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ'], [9, 'help', 'dpadRight', 'KeyH']]) {
     if (!isObj(saved) || (saved.version ?? 1) >= from) continue;
     if (s.buttons[button] === 'none' && !Object.values(s.buttons).includes(action)) s.buttons[button] = action;
     if (KEY_ACTIONS.some((a) => a !== action && (s.keys[a] || []).includes(key))) s.keys[action] = [];

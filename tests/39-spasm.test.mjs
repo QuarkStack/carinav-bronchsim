@@ -1,5 +1,5 @@
-// Laryngospasm and the jaw thrust (milestone 4 step 1c): what sets a spasm off, how long it lasts, that numbing the larynx
-// prevents it, that a run without it is the run it always was, and the control that holds the jaw thrust.
+// Laryngospasm and the jaw thrust (milestone 4 step 1c): what sets a spasm off, that it stays until it is treated, that numbing
+// the larynx prevents it, that a run without it is the run it always was, and the control that holds the jaw thrust.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anatomy, scopes, scoring } from './helpers.mjs';
@@ -15,10 +15,10 @@ const DT = 1 / 120;
 const { airway, sdf, upper } = anatomy([], { upper: true });
 const none = { dosed: false, gaveMl: 0, fluid: { blow() {} }, coughedOn() {} };
 const tipAt = (p, N, r = 2.4) => ({ n: 1, x: [...p], s: [0], radius: [r], contact: [N] });
-const ON = upper.W(0, 6, 4), ABOVE = upper.W(30, 4, 0), away = tipAt(ABOVE, 0);
+const ON = upper.W(0, 6, 4), ABOVE = upper.W(45, 4, 0), away = tipAt(ABOVE, 0);
 const patient = (seed, o = {}) => new Patient({ sdf, seed: seed * 7919, coughs: 'none', breathes: true, spasm: true, ...o });
-const step = (P, s, rod = away, { jaw = false, care = none, pos = ABOVE } = {}) => { for (let k = 0; k < Math.round(s / DT); k++) P.update(DT, { rod, lens: { pos }, care }, jaw); };
-const shutFor = (P, o) => { let s = 0; while (P.spasm.shut && s < 200) { step(P, DT, away, o); s += DT; } return s; };
+const step = (P, s, rod = away, { jaw = false, mask = false, deep = 0, care = none, pos = ABOVE } = {}) => { for (let k = 0; k < Math.round(s / DT); k++) P.update(DT, { rod, lens: { pos }, care, rescue: { mask, deep } }, jaw); };
+const shutFor = (P, o, rod = away) => { let s = 0; while (P.spasm.shut && s < 400) { step(P, 0.1, rod, o); s += 0.1; } return s; };
 /** Pressing on the cords until they lock shut: the seconds it took. */
 const provoke = (P, N = 0.15) => { let s = 0; while (!P.spasm.shut && s < 20) { step(P, DT, tipAt(ON, N)); s += DT; } return s; };
 
@@ -43,22 +43,24 @@ test('one flush onto the larynx is borne, one after another are not; then the re
   assert.equal(given(5), 0); const n = given(20); assert.ok(n >= 6, `20 mL within 4 s: ${n} of 12`);
 });
 
-test('the cords and the false cords stay shut, the longer the more the larynx is touched; then they open with a breath in', () => {
+test('the cords and the false cords stay shut until it is treated; then they come apart bit by bit, and wide with a breath in', () => {
   const P = patient(4), C = upper.folds.cords, F = upper.folds.falseCords, rest = F.rest;
   provoke(P); step(P, 0.6);
-  assert.ok(C.half[0] < 0 && C.half[1] < 0 && F.half[0] < 2.6, JSON.stringify([C.half, F.half]));
-  const left = P.spasm.left; step(P, 5, tipAt(ON, 0.05)); assert.ok(left - P.spasm.left < 0.05, 'the clock stands while something touches the larynx');
-  assert.ok(P.spasm.count.s > 5); step(P, 5); assert.ok(Math.abs(P.spasm.left - (left - 5)) < 0.05); assert.ok(C.half[0] < 0);
-  P.take(); const s = shutFor(P); assert.ok(s > 5 && s < 40, `${s} s more`); assert.deepEqual(P.take().map((e) => e.type), ['spasm-over']);
-  step(P, 1); const then = C.half[0]; step(P, 3); assert.ok(C.half[0] > then && F.half[0] > rest - 0.2, 'open again');
+  assert.ok(C.half[0] < 0 && C.half[1] < 0 && F.half[0] < 2.6 && P.spasm.air === 0, JSON.stringify([C.half, F.half]));
+  const left = P.spasm.left; step(P, 5, tipAt(ON, 0.05), { jaw: true, mask: true }); assert.ok(left - P.spasm.left < 0.03, 'nothing helps while the scope touches the larynx');
+  P.take(); let s = 0, part = 0; while (P.spasm.shut && s < 60) { step(P, DT, away, { jaw: true, mask: true }); s += DT; if (P.spasm.air > 0) part += DT; }
+  assert.ok(s > 12 && s < 26, `${s} s`); assert.ok(part > 3 && part < 7, `${part} s of it noisy breathing`); assert.deepEqual(P.take().map((e) => e.type), ['spasm-over']);
+  step(P, 3); assert.ok(C.half[0] > 2 && F.half[0] > rest - 0.2, 'open again');
   let most = 0; for (let k = 0; k < 480; k++) { step(P, DT); most = Math.max(most, C.half[0]); } assert.ok(most > 0.45 * upper.widths.in, 'and wide with a breath in');
 });
 
-test('it lets go sooner with a jaw thrust and in a numbed larynx, later with the scope between the cords', () => {
-  const start = () => { const P = patient(9); provoke(P); return P; }, plain = shutFor(start());
-  const jaw = shutFor(start(), { jaw: true }); assert.ok(Math.abs(jaw - plain / SPASM.jaw.value) < 0.1, `${plain} s, ${jaw} s with a jaw thrust`);
-  const N = start(); for (const z in N.feel) N.feel[z] = N._feels[z] = 0.2; assert.ok(shutFor(N) < 0.55 * plain);
-  const B = start(); let s = 0; const between = tipAt(upper.W(0, 3, 0), 0); while (B.spasm.shut && s < 200) { step(B, DT, between); s += DT; } assert.ok(s > 1.9 * plain, `${s} s with the scope between them`);
+test('left alone it outlasts the oxygen; every treatment shortens it, and they add up; not with the scope in the larynx', () => {
+  const start = () => { const P = patient(9); provoke(P); return P; }, alone = shutFor(start());
+  const jaw = shutFor(start(), { jaw: true }), mask = shutFor(start(), { mask: true }), both = shutFor(start(), { jaw: true, mask: true }), all = shutFor(start(), { jaw: true, mask: true, deep: 1 });
+  assert.ok(alone > 150 && mask < 50 && jaw < mask && both < jaw && all < 0.6 * both, JSON.stringify([alone, mask, jaw, both, all]));
+  const N = start(); for (const z in N.feel) N.feel[z] = N._feels[z] = 0.2; assert.ok(shutFor(N, { jaw: true }) < 0.75 * jaw, 'numb');
+  const P = start(); let s = 0; while (P.oxygen.spo2 > 70) { step(P, 0.5); s += 0.5; } assert.ok(P.spasm.air === 0 && s > 120 && s < 180, `${s} s to 70%`);
+  assert.ok(shutFor(start(), { jaw: true }, tipAt(upper.W(0, 3, 0), 0)) > 4 * jaw, 'with the scope between the cords');
   assert.ok(upper.folds.cords.half[0] > 1.5, 'closing no further than the scope lets them');
 });
 
@@ -77,7 +79,7 @@ test('a run with it switched on, in which nothing sets it off, is the same run; 
   const run = (o, secs, frame) => { const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', start: 'mouth', seed: 'sp-1', coughs: 'brisk', autoFinish: false, ...o }); for (let k = 0; k < 120 * secs; k++) d.tick(frame(k, d)); return d; };
   const calm = (k) => ({ advance: k < 300 ? 1 : 0, roll: 0, lever: k > 100 ? -0.5 : 0, suction: 0, buttons: 0 });
   const a = run({}, 6, calm), b = run({ spasm: true }, 6, calm); assert.equal(a.rod.stateHash(), b.rod.stateHash()); assert.deepEqual(a.finish().patient.by, b.finish().patient.by);
-  assert.equal(a.header.spasm, undefined); assert.equal(a.summary.patient.spasm, undefined); assert.equal(b.header.spasm, true); assert.deepEqual(b.summary.patient.spasm, { times: 0, s: 0, by: { touch: 0, lignocaine: 0, saline: 0 }, shut: false });
+  assert.equal(a.header.spasm, undefined); assert.equal(a.summary.patient.spasm, undefined); assert.equal(b.header.spasm, true); assert.deepEqual(b.summary.patient.spasm, { times: 0, s: 0, by: { touch: 0, lignocaine: 0, saline: 0 }, shut: false, each: [] });
   // the larynx squirted from the start pose reaches nothing: set it off by hand, as a touch would, at a moment both runs share
   const shock = (k, d) => { if (k === 240) d.patient.spasm.irritate(9, 'cords', 'touch'); return { ...calm(k), buttons: k > 500 && k < 800 ? BTN.jaw : 0 }; };
   const c = run({ spasm: true, coughs: 'none' }, 30, shock), s = c.finish().patient;
@@ -105,15 +107,17 @@ test('the jaw thrust: a tap keeps it on until the next, a longer press only whil
   key.press(); go(0.1); key.let(); c.restore(kept); assert.equal(go(0.1), true, 'a press made while the menu was open is put back'); c.reset(); assert.equal(go(0.1), false, 'a new run starts without it');
 });
 
-test('its key is J and its button D-pad left; saves from before gain them unless they were in use', () => {
-  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 8);
-  assert.deepEqual([d.keys.jaw, d.buttons.dpadLeft], [['KeyJ'], 'jaw']); assert.ok(ACTIONS.jaw && KEY_ACTIONS.includes('jaw'));
-  const old = (change) => { const s = defaultSettings(); s.version = 7; delete s.keys.jaw; s.buttons.dpadLeft = 'none'; change(s); return mergeSettings(s); };
-  const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys.jaw, plain.buttons.dpadLeft], [8, ['KeyJ'], 'jaw']);
-  const used = old((s) => { s.buttons.dpadLeft = 'clock'; s.keys.recentre = ['KeyJ']; }); assert.deepEqual([used.buttons.dpadLeft, used.keys.jaw, used.keys.recentre], ['clock', [], ['KeyJ']]);
+test('its key is J and its button D-pad left, and H and D-pad right call for help; saves from before gain them unless they were in use', () => {
+  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 9);
+  for (const [action, button, key, before, text] of [['jaw', 'dpadLeft', 'KeyJ', 7, 'Jaw thrust'], ['help', 'dpadRight', 'KeyH', 8, 'Call for help']]) {
+    assert.deepEqual([d.keys[action], d.buttons[button]], [[key], action]); assert.ok(ACTIONS[action] && KEY_ACTIONS.includes(action));
+    const old = (change) => { const s = defaultSettings(); s.version = before; delete s.keys[action]; s.buttons[button] = 'none'; change(s); return mergeSettings(s); };
+    const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys[action], plain.buttons[button]], [9, [key], action]);
+    const used = old((s) => { s.buttons[button] = 'clock'; s.keys.recentre = [key]; }); assert.deepEqual([used.buttons[button], used.keys[action], used.keys.recentre], ['clock', [], [key]]);
+    for (const kind of ['keys', 'pad']) { const has = (on) => legendItems(d, { kind, [action]: on }).some((x) => x.text === text); assert.equal(has(true), true); assert.equal(has(false), false, 'only in a run it matters in'); }
+  }
   const m = mapButtons(d, { dpadLeft: true }, {}, BTN), on = mapButtons(d, { dpadLeft: true }, { dpadLeft: true }, BTN);
-  assert.ok(m.held & BTN.jaw && m.pressed & BTN.jaw); assert.ok(on.held & BTN.jaw && !(on.pressed & BTN.jaw));
-  for (const kind of ['keys', 'pad']) { const has = (jaw) => legendItems(d, { kind, jaw }).some((x) => x.text === 'Jaw thrust'); assert.equal(has(true), true); assert.equal(has(false), false, 'only in a run it matters in'); }
+  assert.ok(m.held & BTN.jaw && m.pressed & BTN.jaw); assert.ok(on.held & BTN.jaw && !(on.pressed & BTN.jaw)); assert.ok(mapButtons(d, { dpadRight: true }, {}, BTN).pressed & BTN.help);
 });
 
 test('replay files carry it; in files from before, that bit was a button that did nothing', () => {

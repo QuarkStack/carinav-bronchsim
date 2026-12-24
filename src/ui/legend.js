@@ -19,7 +19,7 @@ const PAD_CAPS = {
 
 /** What each action is called here (short; Controls has the full names). */
 const WORDS = {
-  fine: 'Fine', suction: 'Suction', flush: 'Saline flush', spray: 'Lignocaine', jaw: 'Jaw thrust', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
+  fine: 'Fine', suction: 'Suction', flush: 'Saline flush', spray: 'Lignocaine', jaw: 'Jaw thrust', help: 'Call for help', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
   labels: 'Labels', clock: 'Clock', overview: 'Outside view', tracker: 'Segments', where: 'Tip position',
   leverHold: 'Lever hold', advance: 'Advance', withdraw: 'Withdraw', rollLeft: 'Rotate left', rollRight: 'Rotate right',
   tipUp: 'Tip up', tipDown: 'Tip down',
@@ -45,9 +45,9 @@ export function menuCaps(settings, kind) {
  * caps: { icon, text, cls, title } each; or: a second way of doing it, in words.
  * o.kind: 'keys', 'pad' or 'touch' (no entries: the controls on the screen carry their own names); o.naming: the
  * name-as-you-go drill is on (the aids that show names stay off in it and are left out); o.gyro: tilting the controller
- * rotates the scope; o.jaw: a jaw thrust matters in this run.
+ * rotates the scope; o.jaw, o.help: a jaw thrust, a call for help matters in this run.
  */
-export function legendItems(settings, { kind = 'keys', naming = false, gyro = false, jaw = false } = {}) {
+export function legendItems(settings, { kind = 'keys', naming = false, gyro = false, jaw = false, help = false } = {}) {
   const out = [];
   if (kind === 'touch') return out;
   const put = (caps, text, more = {}) => { const c = caps.filter(Boolean); if (c.length) out.push({ caps: c, text, ...more }); };
@@ -57,7 +57,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
     put([k('advance'), k('withdraw')], 'Advance', { or: 'wheel' });
     put([k('rollLeft'), k('rollRight')], 'Rotate', { or: 'drag' });
     put(flip ? [k('tipDown'), k('tipUp')] : [k('tipUp'), k('tipDown')], 'Tip up, down', { or: 'right drag' });
-    for (const a of ['suction', 'flush', 'spray', ...(jaw ? ['jaw'] : []), 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
+    for (const a of ['suction', 'flush', 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
     if (!naming) put([k('labels')], WORDS.labels);
     put([{ text: 'C' }], WORDS.clock);
     put([k('overview')], WORDS.overview);
@@ -76,7 +76,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
   put([stick(lever, 'StickV'), ...both('tipUp', 'tipDown')], settings.invertLever.stick ? 'Lever (up = tip up)' : 'Lever (down = tip up)');
   if (gyro) put(caps('clutch'), settings.clutchMode === 'steer' ? 'Rotate while held' : 'Freeze rotation', { held: settings.clutchMode !== 'steer' });
   const aids = naming ? ['clock', 'overview'] : ['labels', 'clock', 'overview', 'tracker', 'where'];
-  for (const a of ['suction', 'flush', 'spray', ...(jaw ? ['jaw'] : []), 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
+  for (const a of ['suction', 'flush', 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
   return out;
 }
 

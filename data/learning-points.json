@@ -1,7 +1,7 @@
 {
   "schema": "carinav.learning-points",
-  "version": "0.4.0",
-  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any); spasm and fallen take the place of those while the cords are locked shut, or while a relaxed throat has fallen back. For teaching; not a protocol.",
+  "version": "0.4.1",
+  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any); spasm and fallen take the place of those from a laryngospasm until a minute after it, or while a relaxed throat has fallen back. For teaching; not a protocol.",
   "refs": {
     "nomenclature": "Jackson and Huber, Dis Chest 1943; Boyden, Segmental Anatomy of the Lungs, 1955; subsegment letters as in Yamashita 1978",
     "litfl": "Life in the Fast Lane, Bronchoscopic anatomy (educational review)",
@@ -89,10 +89,10 @@
       "A smooth ring of scar, or swollen red tissue at the cricoid, is often taken for asthma for years: past intubation, or granulomatosis with polyangiitis. Note its distance below the cords, its length and the lumen left. Refer to ENT or an airway service; do not biopsy or push past a tight one."
     ], "refs": ["one", "bts", "stenosis", "general"] },
     "spasm": { "title": "Laryngospasm", "points": [
-      "The cords clamp shut, with a crowing stridor or no sound at all. Draw back above them, suck away blood and secretions, then leave the larynx alone. Never push through.",
-      "100% oxygen by a tight mask with continuous pressure, a jaw thrust, and firm pressure inwards and forwards in the notch behind each earlobe (Larson's point). It is usually brief.",
-      "Not easing, or the saturation falling: call anaesthetics. Propofol 0.25 to 0.5 mg/kg IV, then suxamethonium 0.25 to 0.5 mg/kg IV (4 mg/kg IM with no cannula), ready to intubate.",
-      "Then watch for another, and for pulmonary oedema from breathing in against shut cords (4% of 189 Australian reports). Numb the larynx before you go back."
+      "An emergency: the cords clamp shut, with a crowing stridor or no sound at all. Draw the scope out of the larynx and suck away blood and secretions. Never push through.",
+      "Call for help at once. 100% oxygen by a tight mask with steady pressure (CPAP), a jaw thrust, and firm pressure inwards and forwards in the notch behind each earlobe (Larson's point).",
+      "Not easing, or SpO₂ falling: anaesthetics give propofol 0.25 to 0.5 mg/kg IV, then suxamethonium 0.25 to 0.5 mg/kg IV (4 mg/kg IM with no cannula), ready to intubate.",
+      "Go back in only after a brief one, with the larynx numbed. Watch for another, and for pulmonary oedema from breathing in against shut cords (4% of 189 Australian reports)."
     ], "refs": ["qrh", "spasms", "larson", "general"] },
     "fallen": { "title": "A relaxed throat", "points": [
       "Sedation lets the base of the tongue and the epiglottis fall back, more with each breath in. In nine healthy adults given propofol the gap behind the epiglottis closed in two and halved in the rest.",

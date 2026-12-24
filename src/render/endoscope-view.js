@@ -14,6 +14,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { makeAirwayMaterial, airwayGeometry, FISHEYE } from './airway-material.js';
+import { Bedside } from './bedside.js';
 import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
@@ -336,7 +337,10 @@ export class EndoscopeView {
     this.debris = new Debris(this.material);
     this.drawn = new DrawUpView(this.material);  // what suction draws up out of the small airways
     this.mucus = this.water.mucus;                // and the thick mucus
-    this.scene.add(this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh);
+    this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh]; // what lies in the airway
+    this.scene.add(...this.inside);
+    this.bedside = new Bedside(this.scene, this.material.uniforms.uHalf, this.material.uniforms.uPx);
+    this.mouth = false; // the airway drawn begins with the mouth
   }
 
   /**
@@ -392,7 +396,8 @@ export class EndoscopeView {
     this.mesh = new THREE.Mesh(airwayGeometry(meshData), this.material);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
-    this._define('UPPER', this.mesh.geometry.attributes.aTis.array.some((t) => t > 0) ? 1 : 0);
+    this.mouth = this.mesh.geometry.attributes.aTis.array.some((t) => t > 0);
+    this._define('UPPER', this.mouth ? 1 : 0);
   }
 
   /**
@@ -526,6 +531,21 @@ export class EndoscopeView {
     this.material.uniforms.uBeam.value.set(fwd[0], fwd[1], fwd[2]).normalize();
   }
 
+  /**
+   * Where the view is seen from: the tip's own camera (lens), or with the scope right out somewhere on its way back to look
+   * down on the face. at: gives where the mouth is (Bedside.place); s: see Bedside.update. Returns the pose to draw from.
+   */
+  stepOut(dt, lens, at, s) {
+    const B = this.bedside, was = B.k;
+    B.update(dt, s);
+    if (B.k > 0 && (was === 0 || !B.frame)) B.place(at());
+    const p = B.pose(lens, this.halfFov, this.mouth), out = !!p && !(this.mouth && B.d < 95);
+    this.material.uniforms.uHalf.value = (p ? p.half : this.halfFov) / FILL;
+    if (this.mesh) this.mesh.visible = !out;
+    for (const m of this.inside) m.layers.set(p ? 1 : 0); // (each is shown or hidden by itself as well)
+    return p || lens;
+  }
+
   _ensureTarget(size) {
     if (this.target && this.target.width === size && this.target.samples === this.samples) return;
     if (this.target) this.target.dispose();
@@ -545,6 +565,7 @@ export class EndoscopeView {
     this._ensureTarget(size);
     this.material.uniforms.uPx.value = 2 / size;
     this._markerFrame(dt);
+    this.bedside.draw(this.exposure, this.mouth);
     const ran = this._ran(dt);
     if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
@@ -583,6 +604,14 @@ export class EndoscopeView {
 
   /** Auto-exposure from distance-field rays in the view cone: keeps the near wall at a steady brightness. */
   updateExposure(sdf, pos, fwd, up, dt) {
+    const B = this.bedside;
+    if (B.k > 0) { // drawing back from the mouth: brighter by as much as the light on it falls off, up to a limit
+      this.outside ||= this.exposure;
+      this.exposure = this.outside * Math.min(4, ((B.d + 14) / 18) ** 1.6);
+      this.material.uniforms.uInWall.value = 0; this.postMat.uniforms.uNear.value.z = 0;
+      return;
+    }
+    this.outside = 0;
     this.material.uniforms.uInWall.value = smoothstep(-0.6, -0.3, sdf.phi(pos)); // the lens is on or in the wall
     const right = this.pose.right, cloud = this.material.uniforms.uCloud.value, stain = this.material.uniforms.uStain.value;
     const g = this.material.uniforms.uGain.value, d0 = this.material.uniforms.uD0.value;

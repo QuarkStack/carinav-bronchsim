@@ -2,7 +2,7 @@
 // advancing never rotates the scope by accident. Lever slider on the left edge (stays where it is left),
 // advance slider on the right edge (springs to centre, sets speed), rotation dial at the bottom right (only
 // the angle around its centre counts), two-finger twist on the view, buttons to hold for suction and the saline
-// flush, and buttons for a dose of lignocaine, the jaw thrust (tap for on and off; only in a run it matters in), recentre, fine, labels, overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
+// flush, and buttons for a dose of lignocaine, the jaw thrust (tap for on and off) and a call for help (each only in a run it matters in), recentre, fine, labels, overview and pause. The lever slider can be inverted in Controls (the thumb then follows the finger, with
 // up meaning tip down).
 
 import { BTN } from './control-frame.js';
@@ -28,7 +28,7 @@ export class TouchControls {
       <div class="tc-advance" aria-label="Advance and withdraw"><div class="tc-track"></div><div class="tc-thumb"></div><span>Advance</span></div>
       <div class="tc-dial" aria-label="Rotate scope"><div class="tc-dial-mark"></div><span>Rotate</span></div>
       <div class="tc-buttons tc-hold">
-        <button data-hold="suction">Suction</button><button data-hold="flush">Flush</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button>
+        <button data-hold="suction">Suction</button><button data-hold="flush">Flush</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button><button data-b="help" hidden>Help</button>
       </div>
       <div class="tc-buttons">
         <button data-b="recentre">Recentre</button><button data-b="fine">Fine</button>
@@ -121,12 +121,12 @@ export class TouchControls {
 
   show(on) { if (this.el) this.el.style.display = on ? '' : 'none'; }
 
-  /** The jaw thrust's button: whether it is there, and whether the thrust is on. */
-  setJaw(there, on) {
-    if (!this.el || this._jaw === `${there}${on}`) return;
-    this._jaw = `${there}${on}`;
-    const b = this.el.querySelector('[data-b="jaw"]');
-    b.hidden = !there; b.classList.toggle('on', on);
+  /** The buttons for the jaw thrust and the call for help: for each, null where it does nothing, or whether it is on. */
+  setRescue(o) {
+    const now = JSON.stringify(o);
+    if (!this.el || this._rescue === now) return;
+    this._rescue = now;
+    for (const k of ['jaw', 'help']) { const b = this.el.querySelector(`[data-b="${k}"]`); b.hidden = o[k] === null; b.classList.toggle('on', !!o[k]); }
   }
 
   contribute(acc) {

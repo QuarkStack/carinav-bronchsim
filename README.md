@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.17.0-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.18.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -10,7 +10,7 @@ inspection checklist), or drive to a target segment, in practice mode or trainin
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
 cleared with a wipe on the wall, a saline flush, suction or gauze. Saline runs down the airways with gravity, pools and has to be sucked out. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. From the
 mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard, and lignocaine down the scope
-settles it. Laryngospasm and a relaxed throat that needs a jaw thrust can be switched on. There is no oxygen level, sedation or movement of the lungs yet.
+settles it. Laryngospasm, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. There is no sedation to give and no movement of the lungs yet.
 
 ## Run it
 
@@ -49,7 +49,7 @@ One file per subject, in `docs/`:
 
 - [drills.md](docs/drills.md): the three drills, where a run can start, the scoring, learning points, and how the window is laid out
 - [fluid.md](docs/fluid.md): saline, suction, mucus, blood and the lens, with the published figures they were checked against
-- [patient.md](docs/patient.md): breathing, the cords, cough, lignocaine, laryngospasm, a relaxed throat and the jaw thrust
+- [patient.md](docs/patient.md): breathing, the cords, cough, lignocaine, laryngospasm and the oxygen level, the bedside, a relaxed throat and the jaw thrust
 - [controls.md](docs/controls.md): keyboard, mouse, touch and DualSense, graphics settings, the debug panel, replays
 - [scope.md](docs/scope.md): how the scope bends and how it is modelled
 - [anatomy.md](docs/anatomy.md): where the airway comes from, and the private airway file
@@ -66,9 +66,10 @@ One file per subject, in `docs/`:
   that is set; `rod-contact.js` holds clearance, contact, friction anchors and the hard limit; both are mixed into
   `ScopeRod.prototype`; `rod-units.js` has the force unit). `lens-care.js` is the lens, the flush and the suction, `fluid.js`
   the fluid in the airways, `secretions.js` and `bleeding.js` what else is in it, `draw-up.js` and `bubbles.js` what
-  suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm and `throat.js`
-  a relaxed throat
+  suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm, `oxygen.js`
+  the oxygen level, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat
 - `src/audio`, `audio`: the sounds of a run, and the recordings of coughs
+- `pictures`: the patient's face from outside, with its depth, and the gauze, hands and mask laid over it (`src/render/bedside.js`)
 - `serve.py`, `start-windows.bat`: the local server and the double-click launcher
 - `src/input`: keyboard and mouse, touch, DualSense over WebHID, Gamepad API, the control composer and the saved
   control settings

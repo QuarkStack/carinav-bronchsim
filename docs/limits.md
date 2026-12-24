@@ -30,8 +30,11 @@
 - How readily the patient coughs, how long a cough lasts and how much a dose of lignocaine numbs are estimates, apart from the few
   timings read from a reference clip. A cough does not move the scope. The patient does not gag, move or hold their breath, and
   lignocaine has no toxic effects here: the results only compare the dose with its limit.
-- When a laryngospasm comes, how long it lasts and how much a jaw thrust shortens it are estimates; so are how far each breath in draws a
-  relaxed throat back and how hard it rests on the scope. Neither blocks the patient's breathing or lowers the oxygen level yet.
+- When a laryngospasm comes, how much each treatment shortens it and how soon help comes are estimates; so are how far each breath in draws a
+  relaxed throat back and how hard it rests on the scope. Only a laryngospasm lowers the oxygen level: a relaxed throat, sedation and long
+  suction do not yet. SpO₂ comes from a simple model of one well adult's lungs and blood; there is no heart rate, blood pressure or carbon dioxide,
+  and no drug is given. Pulmonary oedema after a spasm is only in the learning points.
+- The face at the bedside is one still picture with depth, made to be seen from where the camera goes. The hands, the mask and the gauze are laid over it.
 - Only coughs are heard: no suction, no fluid, no monitor.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds

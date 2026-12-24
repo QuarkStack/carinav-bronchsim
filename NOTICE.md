@@ -14,6 +14,11 @@ Australian Consumer Law) allows.
 - The recordings of coughs in `audio/` come from a third party, under terms that allow them as part of this simulator but not by
   themselves. Neither of this repository's licences covers them: do not take them out to use or pass on.
 
+## Pictures
+
+- `pictures/face.webp` was made with an image generator and shows no real person. The other files in `pictures/` (its depth, the gauze,
+  the hands and the mask) were drawn for this simulator.
+
 ## Third-party data under a licence
 
 - **Montesantos S, Katz I, Pichelin M, Caillibotte G.** The creation and statistical evaluation of a deterministic
@@ -77,6 +82,11 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Association of Anaesthetists. Quick Reference Handbook, 3-6 Laryngospasm and stridor, version 1 (steps and doses). <https://www.rightdecisions.scot.nhs.uk/sjh-theatres-and-anaesthetics/anaesthetic-emergencies/3-6-laryngospasm-and-stridor>
 - Visvanathan T, Kluger M, Webb R, Westhorpe R. Crisis management during anaesthesia: laryngospasm. Qual Saf Health Care. 2005;14(3):e3 (189 Australian reports: causes, how it shows, pulmonary oedema). <https://pmc.ncbi.nlm.nih.gov/articles/PMC1744026>
 - Life in the Fast Lane. Laryngospasm (educational review: Larson's point, course). <https://litfl.com/laryngospasm/>
+- Larson CP Jr. Laryngospasm: the best treatment. Anesthesiology. 1998;89(5):1293-1294. <https://pubmed.ncbi.nlm.nih.gov/9822036/>
+- Life in the Fast Lane. Preoxygenation (oxygen in the lungs, how fast it is used, how soon the saturation falls). <https://litfl.com/preoxygenation/>
+- Pertzov B, et al. Significant delay in the detection of desaturation between finger transmittance and earlobe reflectance oximetry probes during fiberoptic bronchoscopy: analysis of 104 cases. Lung. 2019;197(1):67-72 (how late the finger probe is). <https://link.springer.com/article/10.1007/s00408-018-0180-0>
+- Severinghaus JW. Simple, accurate equations for human blood O2 dissociation computations. J Appl Physiol. 1979;46(3):599-602.
+- Bohringer C. Distraction of the anesthesiologist and lack of resuscitation drugs resulting in delayed treatment of laryngospasm. PSNet, Agency for Healthcare Research and Quality. 2023 (positive pressure should not be the main treatment). <https://psnet.ahrq.gov/web-mm/distraction-anesthesiologist-and-lack-resuscitation-drugs-resulting-delayed-treatment>
 - Stahl DL, Richard KM, Papadimos TJ. Complications of bronchoscopy: a concise synopsis. Int J Crit Illn Inj Sci. 2015;5(3):189-195 (how often). <https://pmc.ncbi.nlm.nih.gov/articles/PMC4613418/>
 - Kuna ST, Woodson LC, Solanki DR, Esch O, Frantz DE, Mathru M. Effect of progressive mandibular advancement on pharyngeal airway size in anesthetized adults. Anesthesiology. 2008;109(4):605-612 (how far the throat falls back, and what moving the jaw gives back). <https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140>
 - Vonk PE, Uniken Venema JAM, Hoekema A, et al. Jaw thrust versus the use of a boil-and-bite mandibular advancement device as a screening tool during drug-induced sleep endoscopy. J Clin Sleep Med. 2020;16(7):1021-1027. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7954074>

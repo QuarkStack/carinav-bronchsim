@@ -4,8 +4,9 @@
 // the lever and roll state so devices can be mixed freely.
 
 // A replay keeps the low seven bits but labels and overview, and flush, spray and jaw (replay.js); the page's own buttons
-// (labels, overview, clock, tracker, where, name) are left out, as nothing in a run depends on them.
-export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024, flush: 2048, spray: 4096, jaw: 8192 };
+// (labels, overview, clock, tracker, where, name, help) are left out: nothing in a run depends on them, or, as with a name given
+// and help called for, what they did is kept beside the frames with its moment.
+export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024, flush: 2048, spray: 4096, jaw: 8192, help: 16384 };
 export const Q = 1024;
 const JAW_TAP_S = 0.4; // a press on the jaw thrust shorter than this is a tap
 /**

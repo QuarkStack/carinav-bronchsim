@@ -1,6 +1,7 @@
 // The patient (milestone 4 step 1c, 23/12/2026): breathing, which opens and closes the vocal cords; coughing, when the
 // scope, a squirt or saline irritates the airway; and lignocaine, which numbs it. Two more are there only if they are asked
-// for: laryngospasm (spasm.js) and a relaxed throat, which falls back (throat.js). Stepped once a tick, before the scope.
+// for: laryngospasm (spasm.js), with the oxygen it costs (oxygen.js), and a relaxed throat, which falls back (throat.js). Stepped
+// once a tick, before the scope.
 //
 // The cords (folds.js) and the front of a relaxed throat are the only parts of this that the scope can feel, and they never
 // push it: with the scope between them the cords close as far as it lets them. Everything else is for the view
@@ -16,6 +17,8 @@
 import { makeRng } from '../rng.js';
 import { hyp3 } from '../dmath.js';
 import { Laryngospasm, SPASM } from './spasm.js';
+import { Oxygen } from './oxygen.js';
+import { RESCUE } from './rescue.js';
 import { RelaxedThroat } from './throat.js';
 
 /** The numbers behind it, and where each comes from. clip: read from the reference clips; estimate: set by eye, to be tuned. */
@@ -52,6 +55,7 @@ const REACH_MM = 15;      // of the scope's end that is felt
 const EVERY = 4;          // ticks between looks at what the tip touches
 const GAP = 0.15;         // mm the cords keep off the scope
 const SPAN = [-5, 11];    // mm above the glottis that both pairs of cords take up
+const CLEAR = 38;         // mm above it, the tip is over the epiglottis: out of the larynx
 const SHUT = -0.25, SQUEEZE = 2.3, CLAMP = 1.5; // mm from the midline: the cords shut; the false cords in a cough, and in a spasm
 const v = (o) => o.value;
 const LARYNX = v(SPASM.feels); // the parts a touch of which keeps a spasm going
@@ -91,7 +95,9 @@ export class Patient {
     this._flip = 0; this._to = [0, 0, 0]; this._how = 1; this._near = 1;
     if (o.sdf.upper) o.sdf.upper.fall = 0;
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
+    this.clear = false;     // the tip is above the larynx
     this.spasm = this.upper && o.spasm ? new Laryngospasm(o.seed) : null;
+    this.oxygen = this.spasm ? new Oxygen() : null; // (for now only a spasm shuts the airway)
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
   }
 
@@ -108,16 +114,16 @@ export class Patient {
 
   /**
    * One tick, before the scope moves: rod, the scope as the last tick left it; lens; care, the run's LensCare (what was squirted
-   * in the last tick, and the fluid a cough moves); jaw: a jaw thrust is held.
+   * in the last tick, and the fluid a cough moves); rescue: what is being done for the patient (rescue.js); jaw: a jaw thrust is held.
    */
-  update(dt, { rod, lens, care }, jaw = false) { // (the run itself: drill-reach.js)
+  update(dt, { rod, lens, care, rescue = null }, jaw = false) { // (the run itself: drill-reach.js)
     if (jaw) { this.count.jawS += dt; if (!this.jaw) this.count.jaw++; }
-    this.jaw = jaw;
+    this.jaw = jaw; this._deep = rescue ? rescue.deep : 0;
     this._squirted(dt, lens, care);
     const coughs = READY[this.coughs] > 0;
     if ((coughs || this.spasm) && this._n++ % EVERY === 0) this._touched(EVERY * dt, rod);
-    if (this.spasm) this._locks(dt);
-    if (coughs && !(this.spasm && this.spasm.shut)) this._coughs(dt, lens, care);
+    if (this.spasm) this._locks(dt, !!rescue && rescue.mask);
+    if (coughs && !(this.spasm && this.spasm.shut)) this._coughs(dt, lens, care, !!rescue && rescue.out);
     this._cords(dt, rod);
     if (this.throat) this.throat.step(dt, rod, Math.min(1, this._air), jaw);
     this._shown(dt, lens);
@@ -186,6 +192,7 @@ export class Patient {
   }
 
   _irritate(k, zone, by, where) {
+    k *= 1 - RESCUE.calms.value * this._deep;
     if (this.spasm) this.spasm.irritate(k * this.feel[zone], where, by);
     k *= READY[this.coughs] * this.feel[zone] * (this.rest > 0 || this.cough ? 0.3 : 1);
     this.level += k;
@@ -194,7 +201,7 @@ export class Patient {
 
   // ---------------------------------------------------------------- the cough
 
-  _coughs(dt, lens, care) {
+  _coughs(dt, lens, care, out) {
     const C = this.cough;
     this.level -= this.level * (dt / v(PATIENT.settlesS));
     if (!C) {
@@ -217,7 +224,7 @@ export class Patient {
     this.look.blast = s < 0 ? 0 : C.k * Math.min(1, s / 0.04) * Math.max(0, 1 - Math.max(0, s - 0.15) / (v(PATIENT.burstS) - 0.15));
     if (this.look.blast > 0) {
       care.fluid.blow(this.look.blast, dt);
-      if (!C.wet && s > 0.08) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null, this._depth(lens)); }
+      if (!C.wet && s > 0.08 && !out) { C.wet = true; care.coughedOn(C.k, this.whereIs(lens.pos) !== null, this._depth(lens)); }
     }
     if (C.t < burst + (C.more ? C.gap - v(PATIENT.shutS) : v(PATIENT.burstS) + 0.3)) return;
     if (C.more) { C.more--; C.t = v(PATIENT.latencyS) - 0.02; C.k *= 0.93; C.takes *= v(PATIENT.fades); C.gap = this._gap(); C.first = false; C.wet = false; return; }
@@ -228,13 +235,17 @@ export class Patient {
   }
 
   /** Laryngospasm: it waits for the cough under way, which is then the last of its fit, and there are none while it lasts. */
-  _locks(dt) {
+  _locks(dt, mask) {
     const S = this.spasm, C = this.cough;
     if (S.due && C) C.more = 0;
-    const e = S.step(dt, { coughing: !!C, touched: this._on in LARYNX, between: this._line.some(([a]) => a < 1), jaw: this.jaw, feel: this.feel.larynx });
+    const e = S.step(dt, { coughing: !!C, touched: this._on in LARYNX, clear: this.clear, jaw: this.jaw, mask, deep: this._deep, feel: this.feel.larynx });
     if (e) this._events.push(e);
-    if (S.shut) { this.level = 0; this.breath.t = 0; this.breath.deep = 1.15; } // it ends with a deep breath in
+    if (S.shut) { this.level = 0; if (S.air === 0) { this.breath.t = 0; this.breath.deep = 1.15; } } // the first breath past the cords is a deep one
+    this.oxygen.step(dt, S.air, mask);
   }
+
+  /** How much of a breath out passes the mouth now, 0..1. */
+  get breathOut() { return Math.max(0, 1 - this._air) * (this.spasm ? this.spasm.air : 1); }
 
   // ---------------------------------------------------------------- the cords
 
@@ -254,8 +265,8 @@ export class Patient {
     const U = this.upper, { cords, falseCords } = U.folds, out = U.widths.out / 2, wide = U.widths.in / 2, C = this.cough, S = this.spasm;
     this._air = this._breathes(dt);
     let want = out + (wide - out) * this._air, quick = dt / 0.035, squeeze = falseCords.rest, how = dt / 0.08;
-    if (S && (S.shut || S.eases > 0)) { // shut tight, then opening again bit by bit
-      const k = S.shut ? 1 : S.eases;
+    if (S && S.shut) { // shut tight, then coming apart bit by bit
+      const k = 1 - S.air;
       want += (SHUT - want) * k; squeeze += (CLAMP - squeeze) * k; quick = dt / 0.06;
     }
     if (C) {
@@ -276,7 +287,7 @@ export class Patient {
     out.length = 0;
     for (let i = rod.n - 1, q = null; i >= 0; i--) {
       const c = U.local([x[3 * i], x[3 * i + 1], x[3 * i + 2]]);
-      if (!q) { if (c[0] > SPAN[1] + 8) return; if (c[0] > SPAN[0] && c[0] < SPAN[1]) out.push([...c, rod.radius[i]]); } // the tip
+      if (!q) { this.clear = c[0] > CLEAR; if (c[0] > SPAN[1] + 8) return; if (c[0] > SPAN[0] && c[0] < SPAN[1]) out.push([...c, rod.radius[i]]); } // the tip
       else if (Math.min(c[0], q[0]) < SPAN[1] && Math.max(c[0], q[0]) > SPAN[0]) for (let k = 1; k <= 4; k++) out.push([0, 1, 2].map((j) => q[j] + ((c[j] - q[j]) * k) / 4).concat(rod.radius[i]));
       else if (c[0] > SPAN[1] + 8) return;
       q = c;

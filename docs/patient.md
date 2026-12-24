@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm and a relaxed throat (0.17.0)
+# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.18.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -85,19 +85,45 @@ changes is the milligrams, and so how soon the limit comes.
 
 A choice on the start screen for a mouth start, off unless you switch it on. In flexible bronchoscopy it is uncommon: with bronchospasm
 it is reported in 0.26 to 2% ([Stahl 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4613418/)). Switched on, it comes far more often than that, so that it can be practised.
+It is an emergency, and since 0.18.0 it is one here: it has to be treated, the oxygen falls while it lasts, and the run ends if it is not dealt with in time.
 
 - **What sets it off**: touching, squirting or flushing a larynx that has not been numbed. A brush against the cords is borne; a second or two
   of pressing on them is not, nor is one flush after another. It settles again within about six seconds of being left alone. Lignocaine
   on the larynx first takes most of the risk away. Most of 189 Australian reports had the same cause, direct irritation of the airway
   ([Visvanathan 2005](https://pmc.ncbi.nlm.nih.gov/articles/PMC1744026)).
 - **What happens**: a cough under way ends, then the cords and the false cords above them shut tight together and stay shut. Nothing
-  gets through: do not push. With the scope between them they close round it.
-- **What ends it**: leaving the larynx alone. It lasts 20 to 40 s from the last touch, about two and a half times shorter with a jaw thrust, shorter in a
-  numbed larynx, longer with the scope still between the cords. Then they open over about three seconds, with a deep breath in.
-- Oxygen under pressure, pressing behind the earlobes, propofol and suxamethonium are in the learning points that take the place of
-  the larynx's while it lasts. They are not simulated, nor is the falling oxygen level.
-- Practice says what set it off and what to do; training leaves that to the results, which give the number, the seconds the cords were
-  shut and the causes.
+  gets through, air or scope: do not push. With the scope between them they close round it.
+- **What ends it**: treatment. A spasm has a grip that starts near 1 and has to be worked down to nothing. With the larynx only left alone it loses
+  0.005 a second, so it would outlast the oxygen. A jaw thrust with Larson's manoeuvre (firm pressure in the notch behind each earlobe) adds
+  0.030, 100% oxygen under pressure by a tight mask 0.020, and deeper sedation, once it has come on over 8 to 30 s, 0.050. In a numbed larynx it goes up to half as
+  fast again. With the scope still in the larynx only 15% of all this counts, and none while the scope touches it. Everything at once
+  opens the cords in about 12 to 30 s; over the last of it they come apart bit by bit. These rates are estimates. Positive pressure
+  is the weakest of the three, as it should not be the main treatment ([Bohringer 2023](https://psnet.ahrq.gov/web-mm/distraction-anesthesiologist-and-lack-resuscitation-drugs-resulting-delayed-treatment)).
+- **Oxygen** (`src/scope/oxygen.js`): one number, the pressure of oxygen in the lungs, used up at 250 mL a minute and made good only as far as the cords
+  let air past. Without extra oxygen beforehand the saturation is down to about 90% a minute after breathing stops ([Life in the Fast Lane](https://litfl.com/preoxygenation/)).
+  The SpO₂ beside the clock is a finger probe's, about 24 s late: over 90 bronchoscopies one showed each fall 36 s after a probe on the
+  ear ([Pertzov 2019](https://link.springer.com/article/10.1007/s00408-018-0180-0)). With nothing done it reads 95% at 50 s, 90% at 80 s, 85% at 100 s and 70% at two and a half minutes, and it goes on
+  falling for a while after the cords have opened.
+- **Help** comes 60 s after it is called for (an estimate). Drugs and doses are left to the anaesthetic team, on the learning points: this is
+  not a simulator of anaesthesia.
+- **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, if SpO₂ comes down to 70%
+  whether anyone has called or not, and at a second spasm. If the cords open after SpO₂ has been below 85%, the procedure stops once it is back
+  to 92%. After a brief spasm with a quick return to normal you may numb the larynx and go back in.
+- **Practice and training**: practice shows a card with what the patient needs (scope out of the larynx, help, oxygen, jaw thrust), why, and a
+  tick for each once it is done. Training shows no more than the room would: the cords, the monitor and, with the scope out, the same choices as
+  always. The results of both say when each step was done, when the cords opened and the lowest SpO₂.
+
+## At the bedside
+
+With the scope all the way back, holding withdraw for 0.7 s takes it out of the patient (`src/scope/rescue.js`). The camera draws back from between the
+teeth to look down on the face, from the head end or from the front as chosen under Approach, with gauze at one side. A card gives the
+choices, always the same ones in the same order: call for help, 100% oxygen by a tight mask with CPAP, a jaw thrust with Larson's
+manoeuvre, ask anaesthetics to deepen the sedation (these four with laryngospasm on), wipe the lens on the gauze, and go back in. Help,
+the jaw thrust and deeper sedation can be had with the scope in as well; the mask cannot, as it would not seal round it. It comes off
+when the scope goes back in. The clock and the patient go on meanwhile. A run that starts in the trachea has the gauze too.
+
+The face is one picture with depth, stood up in front of the modelled mouth, tongue and teeth (`src/render/bedside.js`); the gauze, the hands and the mask are
+pictures laid over it. The lips turn blue as SpO₂ falls below 90%. None of it touches the scope or the run.
 
 ## A relaxed throat and the jaw thrust
 
@@ -113,10 +139,10 @@ back towards the back wall of the throat, further with each breath in, and close
   scope still goes through without a jaw thrust, but you see little on the way.
 - What is drawn, what the scope feels and the landmarks all follow one number, how far the throat has fallen back (`src/scope/throat.js`,
   `src/anatomy/upper.js`). The larynx, the mouth and the back wall stay where they are.
-- Snoring, a blocked airway and the oxygen level are not simulated.
+- Snoring is not simulated, and a relaxed throat does not lower the oxygen level yet.
 
 ## Replays
 
-A replay keeps the doses, how brisk the patient was, the choices above and the jaw thrust, and breathes, coughs and goes into spasm just as the
+A replay keeps the doses, how brisk the patient was, the choices above, the jaw thrust and what was done at the bedside, and breathes, coughs and goes into spasm just as the
 run did. Older replays play back without a cough. In them, and with the cough reflex off, a run that starts in the trachea goes exactly as
 before, to the last bit.

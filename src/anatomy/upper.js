@@ -36,6 +36,9 @@ void fallBack(inout vec3 at, inout vec3 normal) {
   normal = normalize(normal - uLarynxUp * (uFall * (d.x * s.y - d.y * s.x) * dot(normal, uLarynxBack)));
 }`;
 
+/** How far behind the front teeth the drawn mouth begins (mm). */
+export const MOUTH_FRONT = 1.5;
+
 /** The upper airway data file (sizes, sources and model settings), relative to sim/. */
 export const UPPER_FILE = 'data/anatomy/upper-airway.v0.1.json';
 
@@ -389,6 +392,7 @@ export class UpperAirway {
     this.oralLen = oralLen;
     this.incisors = W(inc[0], inc[1]);
     this.oralDir = norm(sub(W(arcStart[0], arcStart[1]), this.incisors));
+    this.oralUp = this.entry().up;
 
     // route polyline (a, p) for tests and aids: incisors -> cords -> top of the trachea
     const route = [];
@@ -463,7 +467,7 @@ export class UpperAirway {
     // the cords, at rest half-way between a quiet breath in and out, and the false cords above them
     this.widths = { in: val('glottic_width_in_mm'), out: val('glottic_width_out_mm') };
     this.folds = { cords: new Fold(M.glottis, (this.widths.in + this.widths.out) / 4), falseCords: new Fold(M.false_cords, M.false_cords.half_mm) };
-    this.bare = false; // true: the field without them, for the drawn airway, which has them apart (mesh.js)
+    this.bare = false; // true: the field for the drawn airway (mesh.js), which has them apart and the front of the mouth wide open
     this.fall = 0;     // how far a relaxed throat has fallen back (mm)
     this.ae = M.ae_folds;
     this.wall = M.postcricoid_wall;
@@ -568,6 +572,7 @@ export class UpperAirway {
     const lg = this._g, h = this._h, A = this.A, P = this.Pv, X = this.L, E = this.epi, G = this.G;
     // lumen pieces, joined by smooth unions: one that is k or more farther out than the rest does nothing
     let d = this.U1.dist(p, lg), gx = lg[0], gy = lg[1], gz = lg[2], piece = 'pharynx', v = this.U3.dist(p, h, d + 2);
+    if (this.bare) d = this._openMouth(p, d);
     if (v < d) { gx = h[0]; gy = h[1]; gz = h[2]; piece = 'larynx'; }
     if (v < Infinity) d = smin(d, v, 2);
     for (let i = 0; i < 2; i++) {
@@ -617,6 +622,21 @@ export class UpperAirway {
 
   // The pieces below take the place in the epiglottis's frame (u along it, x, w) or the larynx's (a, pp, x), leave the
   // world gradient in g, and answer Infinity as soon as they are sure to be at limit or beyond.
+
+  /**
+   * The front of the mouth as it is drawn, d being the tube of the bite block and the mouth: nothing in front of the teeth, and
+   * from there it narrows, between a round tongue and the palate, to the flat way in. The scope feels the bite block, 20 mm wide,
+   * in the middle of it. (The teeth, the lips and the face: render/bedside.js.)
+   */
+  _openMouth(p, d) {
+    const r = sub(p, this.incisors), s = dot(r, this.oralDir);
+    if (s > 28) return d;
+    const y = dot(r, this.oralUp), x = dot(r, this.L), u = Math.max(0, Math.min(1, (26 - s) / 24)), w = 20 + 5 * u;
+    const e = Math.sqrt(Math.max(0, 1 - (x / w) * (x / w))), flat = 6 * (e + (1 - e) * u) - 1.2 * (1 - u); // (it ends inside the tube)
+    const tongue = y - flat - (5 + 4 * u * u * u + 0.012 * x * x) * u * u, palate = -y - flat - 9 * u * u * u * u;
+    const wide = Math.max(-smin(smin(-tongue, -palate, 5), w - Math.abs(x), 6), s - 27);
+    return Math.max(smin(d, wide, 2), MOUTH_FRONT - s);
+  }
 
   /** A rounded box in the epiglottis's frame, centre (cu, 0, cw), half sizes (hu, hx, hw). */
   _epiBox(u, x, w, cu, cw, hu, hx, hw, r, g, limit) {

@@ -17,6 +17,8 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
 | Lignocaine, one 2 mL dose | G, a press for each dose | Create, the same | Lignocaine button, the same |
 | Jaw thrust (with laryngospasm or a relaxed throat switched on) | J: a tap for on and off, or hold it | D-pad left, the same | Jaw thrust button, a tap for on and off |
+| Call for help (with laryngospasm switched on) | H | D-pad right | Help button |
+| At the bedside (scope all the way back, then hold withdraw) | 1 to 6, or Up and Down and Enter | D-pad or right stick, then Cross | Tap a line of the card |
 | Sound on and off | M, or Sound in the start and pause menus | Sound in the menus | Sound in the menus |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
@@ -151,7 +153,8 @@ use the real tip.
 
 Every finished run is kept in the browser (the last 50), and can be downloaded as a `.bsrp` file: one 8-byte
 control frame per 120 Hz tick, run-length encoded, with the mode, scope, variants, seed and versions in a JSON
-header (and, for a private airway file, its fingerprint only). A training run's header also keeps the aids it showed.
+header (and, for a private airway file, its fingerprint only). A training run's header also keeps the aids it showed. The names
+given to openings and what was done at the bedside are kept there too, each with its moment.
 The control frame keeps the low eight button bits only; the aid buttons above them never reach the physics.
 The physics uses only correctly rounded arithmetic (`src/dmath.js`), so a replay re-runs to the identical state
 in any browser and in Node.
