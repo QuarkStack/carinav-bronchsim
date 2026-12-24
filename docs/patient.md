@@ -84,7 +84,7 @@ estimates between those figures.
   the cartilage, and leaves a crescent. Bronchi with cartilage all round go oval or three-cornered, each its own way, and their folds deepen.
 - **The neck** is left out: the top 2 to 4 cm of the trachea lie above the chest ([Shepard 2018](https://www.annalscts.com/article/view/16460/html)), where nothing presses on them.
 - **What lies on the wall goes with it** (0.21.1): its pattern and vessels, the fluid that wets it, and thick mucus. A pool keeps its level, so the back wall comes up through it.
-- **For the picture only.** The scope does not feel the narrowing and is not moved by it, and the wall is held 2 mm clear of the scope's own line beside the lens, so the lens never ends up behind it.
+- **For the picture only.** The scope does not feel the narrowing and is not moved by it, and the wall beside the lens stops 2 mm short of the scope's own line, in a rounded crest that falls away to either side, so the lens never ends up behind it.
 - A trachea or bronchi that collapse by disease (malacia) are not simulated.
 
 ## Lignocaine

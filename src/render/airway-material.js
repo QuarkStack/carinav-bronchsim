@@ -105,7 +105,10 @@ uniform vec2 uSqueeze;         // how hard the cough presses on the airways, and
 attribute vec3 aPress, aSpent; // how the wall here moves with the one and with the other (mm)
 vec3 squeezed(vec3 p) {
   vec3 by = aPress * uSqueeze.x + aSpent * uSqueeze.y, q = p - uLight;
-  float z = dot(q, uBeam), mm = dot(by, by), room = max(0.0, length(q - z * uBeam) - 2.0); // beside the lens never nearer than 2 mm to the scope's own line
+  float z = dot(q, uBeam), mm = dot(by, by);
+  // beside the lens it stops 2 mm short of the scope's own line, and the lower the further to the side of it: a rounded crest
+  q -= z * uBeam;
+  float up = -dot(q, by) / sqrt(mm + 1e-6), room = max(0.0, up - 2.0 - 0.15 * (dot(q, q) - up * up));
   return p + by * mix(1.0, room / sqrt(sqrt(room * room * room * room + mm * mm + 1e-6)), 1.0 - smoothstep(1.0, 2.0 + 3.0 * sqrt(mm), abs(z)));
 }`;
 
