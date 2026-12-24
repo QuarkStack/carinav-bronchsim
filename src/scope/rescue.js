@@ -15,7 +15,7 @@ export const RESCUE = {
   calms: { value: 0.5, basis: 'estimate', note: 'and takes away this share of what the airway still feels' },
   worksS: { value: 30, basis: 'estimate', note: 'a team that was there already leaves the cords this long before it takes over' },
   tooLow: { value: 70, basis: 'estimate', note: 'at this SpO2 (%) the emergency team takes over whether anyone has called it or not' },
-  stopsAt: { value: 85, basis: 'technique', note: 'and after a fall below this the procedure stops once the cords are open: only a brief spasm with a quick return to normal allows another try' },
+  stopsAt: { value: 85, basis: 'estimate', note: 'and after a fall below this the procedure stops once the cords are open: only a brief spasm with a quick return to normal allows another try' },
   againS: { value: 4, basis: 'technique', note: 'a second spasm ends the procedure; it is on view for this long first' },
 };
 /** What can be asked for, by its name in a replay; the jaw thrust is a button. */

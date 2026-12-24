@@ -92,7 +92,7 @@ export class Patient {
     // flash or sweep of the wall across the lens which kind it is (0 white, 1 grey-beige, 2 the airway
     // showing dark beyond a pale fold, 3 the same in smoke) and a number that changes with it
     this.look = { lost: 0, bulge: 0, blast: 0, jolt: [0, 0, 0], dim: 1, kind: 0, seed: 0 };
-    this._flip = 0; this._to = [0, 0, 0]; this._how = 1; this._near = 1;
+    this._flip = 0; this._to = [0, 0, 0]; this._how = 1; this._near = 1; this._pullS = 0; this._pulls = false;
     if (o.sdf.upper) o.sdf.upper.fall = 0;
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
     this.clear = false;     // the tip is above the larynx
@@ -317,8 +317,8 @@ export class Patient {
   // ---------------------------------------------------------------- what the camera makes of it (nothing depends on it)
 
   _shown(dt, lens) {
-    const L = this.look, C = this.cough;
-    if (!C && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0) return;
+    const L = this.look, C = this.cough, S = this.spasm, fights = S && S.shut && !C ? 1 - S.air : 0; // against shut cords
+    if (!C && !fights && L.lost === 0 && L.dim === 1 && L.jolt[0] === 0 && L.bulge === 0) return;
     const s = C ? C.t - v(PATIENT.latencyS) - v(PATIENT.shutS) : 9, blast = C ? L.blast : 0;
     // in the trachea and beyond everything goes; above the cords the view blurs and shakes
     if (C && s < 0) { const near = this._depth(lens); this._how = near * C.takes; this._near = 0.4 + 0.6 * near; }
@@ -338,8 +338,15 @@ export class Patient {
       const shakes = 0.22 * Math.max(blast, s < 0 && s > -0.2 ? 0.25 : 0) * this._near; // every cough shakes the scope, however little of the view it takes
       this._to = [0, 1, 2].map(() => shakes * 2 * (this._eye() - 0.5));
     }
-    if (!C) this._to = [0, 0, 0];
-    for (let k = 0; k < 3; k++) { L.jolt[k] += (this._to[k] - L.jolt[k]) * Math.min(1, dt / 0.03); if (!C && Math.abs(L.jolt[k]) < 1e-4) L.jolt[k] = 0; }
+    if (fights) { // pulls for air that does not come, a short rest between them: slight, and never twice the same
+      if ((this._pullS -= dt) <= 0) {
+        this._pulls = !this._pulls;
+        this._pullS = this._pulls ? 0.25 + 0.35 * this._eye() : 0.2 + 0.9 * this._eye();
+        const far = fights * (this._pulls ? 0.075 : 0.015);
+        this._to = [0, 1, 2].map(() => far * 2 * (this._eye() - 0.5));
+      }
+    } else if (!C) this._to = [0, 0, 0];
+    for (let k = 0; k < 3; k++) { L.jolt[k] += (this._to[k] - L.jolt[k]) * Math.min(1, dt / (fights ? 0.09 : 0.03)); if (!C && !fights && Math.abs(L.jolt[k]) < 1e-4) L.jolt[k] = 0; }
     // the camera had set itself for the white: the view comes back dark
     if (was > 0.5 && L.lost <= 0.5) L.dim = 1 - 0.55 * how;
     else if (L.lost < 0.5 && L.dim < 1) L.dim = Math.min(1, L.dim + dt * 1.6);

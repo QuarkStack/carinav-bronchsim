@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.18.0)
+# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.19.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -99,11 +99,26 @@ It is an emergency, and since 0.18.0 it is one here: it has to be treated, the o
   fast again. With the scope still in the larynx only 15% of all this counts, and none while the scope touches it. Everything at once
   opens the cords in about 12 to 30 s; over the last of it they come apart bit by bit. These rates are estimates. Positive pressure
   is the weakest of the three, as it should not be the main treatment ([Bohringer 2023](https://psnet.ahrq.gov/web-mm/distraction-anesthesiologist-and-lack-resuscitation-drugs-resulting-delayed-treatment)).
-- **Oxygen** (`src/scope/oxygen.js`): one number, the pressure of oxygen in the lungs, used up at 250 mL a minute and made good only as far as the cords
-  let air past. Without extra oxygen beforehand the saturation is down to about 90% a minute after breathing stops ([Life in the Fast Lane](https://litfl.com/preoxygenation/)).
-  The SpO₂ beside the clock is a finger probe's, about 24 s late: over 90 bronchoscopies one showed each fall 36 s after a probe on the
-  ear ([Pertzov 2019](https://link.springer.com/article/10.1007/s00408-018-0180-0)). With nothing done it reads 95% at 50 s, 90% at 80 s, 85% at 100 s and 70% at two and a half minutes, and it goes on
-  falling for a while after the cords have opened.
+- **Oxygen** (`src/scope/oxygen.js`): one number, the pressure of oxygen in the lungs, used up at 250 mL a minute, a third more while the patient
+  pulls against shut cords, and made good only as far as the cords let air past. The lungs hold 1.8 L: 2.1 L at rest ([Biffen 2013](https://resources.wfsahq.org/wp-content/uploads/uia29-Apnoea-and-pre-oxygenation.pdf))
+  less the 300 to 500 mL that sedation and lying flat take ([Laviola 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7339872)). The finger probe is 17 s late, as after holding the breath
+  ([Davies 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7506719)); in bronchoscopy it can be later still ([Pertzov 2019](https://link.springer.com/article/10.1007/s00408-018-0180-0)).
+  With nothing done:
+
+  | | 95% | 90% | 85% | 80% | 70% |
+  |---|---|---|---|---|---|
+  | In the blood | 16 s | 32 s | 45 s | 56 s | 78 s |
+  | On the monitor | 27 s | 46 s | 60 s | 72 s | 94 s |
+
+  Published figures: 85.5% a minute after the start of anaesthesia without extra oxygen, then about 30% a minute ([Sirian 2009](https://anaesthetics.ukzn.ac.za/Libraries/ab2/Physiology_of_apnoea_preoxygenation_CEACCP_2009.pdf)). They vary: in 33 healthy adults lying still
+  under anaesthesia the finger took 94 s to reach 95% and 100 s to reach 90% ([Choi 2010](https://www.pubmed.gov/19719816/)). Here the patient is sedated, has just coughed and is pulling for air, so it goes faster. Extra oxygen beforehand
+  would slow it, and is not modelled.
+- **Getting it back**: once the cords are open the patient breathes hard, up to three times as much while the oxygen is low. From 90% on the
+  monitor, 100% oxygen by the mask brings it to 98% in 28 s (measured: 29 s to 100%, Choi 2010); breathing by themselves it goes on down for a few
+  seconds, then takes about 40 s to 95% and 65 s to 97%. From 80%: 25 s to 95% with the mask, 50 s without. Volunteers brought down to 74% and back on
+  plain air took 32 s (standard deviation 22) for most of the way ([Healthcare 2025](https://www.mdpi.com/2227-9032/13/20/2648)).
+- **On the screen**: SpO₂ beside the clock with the probe's pulse trace (`src/render/pleth.js`), which quickens and gets smaller as the oxygen falls and swings with each
+  pull for air (estimates). With the scope still in the patient the picture tugs a little and unevenly for as long as the cords are shut.
 - **Help** comes 60 s after it is called for (an estimate). Drugs and doses are left to the anaesthetic team, on the learning points: this is
   not a simulator of anaesthesia.
 - **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, if SpO₂ comes down to 70%
@@ -123,7 +138,8 @@ the jaw thrust and deeper sedation can be had with the scope in as well; the mas
 when the scope goes back in. The clock and the patient go on meanwhile. A run that starts in the trachea has the gauze too.
 
 The face is one picture with depth, stood up in front of the modelled mouth, tongue and teeth (`src/render/bedside.js`); the gauze, the hands and the mask are
-pictures laid over it. The lips turn blue as SpO₂ falls below 90%. None of it touches the scope or the run.
+pictures laid over it. The mouth is in focus and the rest of the face, the drapes and the gauze are not, so that they do not distract; the gauze sharpens once
+the tip is close up to it. The lips turn blue as SpO₂ falls below 90%. None of it touches the scope or the run.
 
 ## A relaxed throat and the jaw thrust
 

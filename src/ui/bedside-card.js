@@ -8,7 +8,7 @@ import { $, el } from './dom.js';
 /** Each line: what it is called, what it says once it is done, and why or how (shown in practice, and in the results for what was missed). */
 export const LINES = {
   clear: ['Scope out of the larynx', 'Scope out of the larynx', 'Draw straight back, then right out of the mouth. Never push through.'],
-  help: ['Call for help', 'Help is on its way', 'Do not wait for SpO₂: it lags by about half a minute.'],
+  help: ['Call for help', 'Help is on its way', 'Do not wait for SpO₂: it lags by 20 s or more.'],
   mask: ['100% oxygen: tight mask with CPAP', '100% oxygen: tight mask with CPAP', 'Scope right out first. Steady pressure, no hard squeezes.'],
   jaw: ["Jaw thrust with Larson's manoeuvre", "Jaw thrust with Larson's manoeuvre", 'Press hard in the notch behind each earlobe.'],
   sedate: ['Ask anaesthetics to deepen sedation', 'Deeper sedation asked for', 'If it is not easing. Takes about half a minute.'],

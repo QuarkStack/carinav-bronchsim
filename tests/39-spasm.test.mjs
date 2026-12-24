@@ -59,7 +59,7 @@ test('left alone it outlasts the oxygen; every treatment shortens it, and they a
   const jaw = shutFor(start(), { jaw: true }), mask = shutFor(start(), { mask: true }), both = shutFor(start(), { jaw: true, mask: true }), all = shutFor(start(), { jaw: true, mask: true, deep: 1 });
   assert.ok(alone > 150 && mask < 50 && jaw < mask && both < jaw && all < 0.6 * both, JSON.stringify([alone, mask, jaw, both, all]));
   const N = start(); for (const z in N.feel) N.feel[z] = N._feels[z] = 0.2; assert.ok(shutFor(N, { jaw: true }) < 0.75 * jaw, 'numb');
-  const P = start(); let s = 0; while (P.oxygen.spo2 > 70) { step(P, 0.5); s += 0.5; } assert.ok(P.spasm.air === 0 && s > 120 && s < 180, `${s} s to 70%`);
+  const P = start(); let s = 0; while (P.oxygen.spo2 > 70) { step(P, 0.5); s += 0.5; } assert.ok(P.spasm.air === 0 && s > 80 && s < 110, `${s} s to 70%`);
   assert.ok(shutFor(start(), { jaw: true }, tipAt(upper.W(0, 3, 0), 0)) > 4 * jaw, 'with the scope between the cords');
   assert.ok(upper.folds.cords.half[0] > 1.5, 'closing no further than the scope lets them');
 });

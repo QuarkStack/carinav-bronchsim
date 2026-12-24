@@ -12,6 +12,7 @@ import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
 import { UPPER_REGIONS } from '../anatomy/upper.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { CARE } from '../scope/lens-care.js';
+import { Pleth } from './pleth.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -174,9 +175,12 @@ export class Hud {
     this.nameBtn.title = 'Aim the centre of the view at an opening, then name it';
     this.nameBtn.hidden = true;
     this.spo2El = el('div', 'hud-spo2');
-    this.spo2El.title = 'Oxygen saturation at the finger: it is about half a minute late';
+    this.spo2El.title = 'Oxygen saturation at the finger: it is about 20 seconds late';
+    this.plethEl = el('canvas', 'hud-pleth');
+    this.plethEl.setAttribute('role', 'img'); this.plethEl.setAttribute('aria-label', 'Pulse trace of the finger probe');
+    this.pleth = new Pleth(this.plethEl);
     const time = el('div', 'hud-time');
-    time.append(this.timer, this.spo2El, this.status);
+    time.append(this.timer, this.spo2El, this.status, this.plethEl);
     run.append(time, this.whereEl, this.modeEl, this.nameBtn);
     // the folds: a line with the title and the main figure, and what opens under it
     this.foldEls = {};
@@ -362,8 +366,12 @@ export class Hud {
       paused: 'Paused', finished: 'Finished',
     };
     this.status.textContent = phaseText[ro.phase] || ro.phase;
-    this.spo2El.hidden = ro.spo2 == null; // (for now only a laryngospasm changes it)
-    if (ro.spo2 != null) { put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.low = ro.spo2 < 85 ? '2' : ro.spo2 < 90 ? '1' : ''; }
+    this.spo2El.hidden = this.plethEl.hidden = ro.spo2 == null; // (for now only a laryngospasm changes it)
+    if (ro.spo2 != null) {
+      const low = ro.spo2 < 85 ? 2 : ro.spo2 < 90 ? 1 : 0;
+      put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.low = low || '';
+      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: 1 - drill.patient.spasm.air, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
+    }
     this.status.dataset.phase = ro.phase;
     put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);
     this.progressEl.textContent = String(ro.progress);

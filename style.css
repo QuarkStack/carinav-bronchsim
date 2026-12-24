@@ -50,6 +50,7 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .hud-spo2 { font: 600 20px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--teal); }
 .hud-spo2[data-low="1"] { color: var(--amber); }
 .hud-spo2[data-low="2"] { color: #ff6b5e; }
+.hud-pleth { flex: 1 1 120px; min-width: 0; height: 30px; align-self: center; }
 .hud-status[data-phase="running"] { color: var(--green); }
 .hud-status[data-phase="paused"] { color: var(--amber); }
 .hud-counts { width: 100%; font-size: 13px; }

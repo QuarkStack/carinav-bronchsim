@@ -172,7 +172,7 @@ function spasmSection(each) {
     row('Lowest SpO₂', `${one.low}%`);
     sec.append(t);
   });
-  sec.append(el('p', 'sum-note', 'Seconds count from when the cords locked. How long a spasm holds and how much each step shortens it are estimates; the fall in oxygen follows published figures for an adult who stops breathing.'));
+  sec.append(el('p', 'sum-note', 'Seconds count from when the cords locked. How long a spasm holds and how much each step shortens it are estimates; the fall in oxygen follows published figures for an adult who stops breathing without extra oxygen, a little faster for the struggle.'));
   return sec;
 }
 

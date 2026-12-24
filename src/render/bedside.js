@@ -3,7 +3,8 @@
 // the mouth's opening cut out: near, the drawn mouth (upper.js) shows through it, further off the picture's own. The sheet has
 // depth (pictures/face-map.webp), so the teeth, the lips and the nose go by as solid things do. The gauze, the gloved hands of
 // a jaw thrust with Larson's manoeuvre and the oxygen mask are pictures of their own, laid over it. What is on the lens still
-// lies over it all, until the tip is wiped. Only a picture: nothing in a run depends on it.
+// lies over it all, until the tip is wiped. The mouth is in focus and everything round it is not, so that the face and the
+// drapes draw no attention; the gauze comes into focus only close up. Only a picture: nothing in a run depends on it.
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
@@ -16,12 +17,13 @@ const HALF = 31.9 * Math.PI / 180;      // half the angle it is seen under there
 const NEAR = 30;                        // mm: where the view begins with no mouth behind the picture (a trachea start)
 const OUT_S = 1.5, IN_S = 1.0, WIPE_S = 1.3;
 const GAUZE = [1645, 740];              // its middle in the picture
+const FOCUS = [215, 600];               // points from the mouth up to which it is sharp, and from which it is fully out of focus
 
-/** The things laid over the face (tools/bedside/things.py): where in the picture (left, top, right, bottom), how far in front of the teeth (mm), and whether the other side has one too. */
-const LAID = {
-  gauze: { at: [1455, 550, 1835, 930], z: -92 },
-  hands: { at: [-190, 860, 640, 1920], z: -40, both: true },
-  mask: { at: [330, 380, 1930, 1760], z: 24 },
+/** The things laid over the face (tools/bedside/things.py): where in the picture (left, top, right, bottom), how far in front of the teeth (mm), whether the other side has one too, and how soft each is out of focus (points of the picture, as seen from FROM; the face: SOFT). */
+const SOFT = 28, LAID = {
+  gauze: { at: [1455, 550, 1835, 930], z: -92, soft: 20 },
+  hands: { at: [-190, 860, 640, 1920], z: -40, both: true, soft: 16 },
+  mask: { at: [330, 380, 1930, 1760], z: 24, soft: 16 },
 };
 
 const vertex = /* glsl */ `
@@ -47,7 +49,7 @@ void main() {
 
 const fragment = /* glsl */ `
 uniform sampler2D tFace;
-uniform float uExposure, uWhole, uBlue, uShow, uFlat, uPx, uMist, uDark;
+uniform float uExposure, uWhole, uBlue, uShow, uFlat, uPx, uMist, uDark, uSoft, uAway;
 uniform vec4 uBox;
 varying vec2 vAt;
 varying vec4 vMap;
@@ -57,12 +59,36 @@ vec3 before(vec3 c) {
   vec3 y = min(c, vec3(0.96)), b = 0.59 * y - 0.03, a = 2.43 * y - 2.51;
   return (-b - sqrt(b * b - 4.0 * a * 0.14 * y)) / (2.0 * a);
 }
+// where this point of the picture is in its file
+vec2 file(vec2 at) {
+  vec2 uv = (at - uBox.xy) / (uBox.zw - uBox.xy);
+  if (uFlat > 100.0) { uv.x = 1.0 - abs(1.0 - abs(uv.x)); uv.y = abs(uv.y); }
+  return vec2(uv.x, 1.0 - uv.y);
+}
+// how much of the thing is there at all: nothing past the edge of its file
+float held(vec2 at) {
+  vec2 uv = abs((at - uBox.xy) / (uBox.zw - uBox.xy) - 0.5);
+  return uFlat > 100.0 ? 1.0 : step(max(uv.x, uv.y), 0.5);
+}
 void main() {
   if (length(gl_FragCoord.xy * uPx - 1.0) > 1.0) discard;
-  vec2 uv = (vAt - uBox.xy) / (uBox.zw - uBox.xy);
   bool face = uFlat > 100.0;
-  if (face) { uv.x = 1.0 - abs(1.0 - abs(uv.x)); uv.y = abs(uv.y); }
-  vec4 t = texture2D(tFace, vec2(uv.x, 1.0 - uv.y));
+  vec4 t = texture2D(tFace, file(vAt)); t.a *= held(vAt);
+  // out of focus: the mean over a disc this wide, much the same on the screen however near it is, wider close up
+  float off = smoothstep(${FOCUS[0]}.0, ${FOCUS[1]}.0, length((vAt - vec2(${MOUTH[0]}.0, ${MOUTH[1] + 15}.0)) * vec2(1.0, 1.15)));
+  float wide = uSoft * max(off, uAway) * (vFar + 60.0) / ${FROM[2]}.0;
+  if (wide > 0.6) {
+    float lod = max(0.0, log2(0.55 * wide * float(textureSize(tFace, 0).x) / (uBox.z - uBox.x)));
+    vec4 sum = vec4(0.0); float n = 0.0;
+    for (int i = 0; i < 18; i++) {
+      float r = sqrt((float(i) + 0.5) / 18.0), a = 2.39996 * float(i), w = 1.0 - 0.6 * r * r;
+      vec2 at = vAt + wide * r * vec2(cos(a), sin(a));
+      vec4 s = textureLod(tFace, file(at), lod); s.a *= held(at);
+      sum += w * vec4(s.rgb * (face ? 1.0 : s.a), s.a); n += w;
+    }
+    sum /= n;
+    t = mix(t, vec4(sum.rgb / (face ? 1.0 : max(sum.a, 1e-3)), sum.a), min(1.0, wide - 0.6));
+  }
   vec3 c = t.rgb;
   if (face) {
     t.a = mix(t.a, 1.0, uWhole);
@@ -93,11 +119,12 @@ export class Bedside {
     this._files = new THREE.TextureLoader();
     this.map = this._picture('face-map', false);
     this._shared = { uHalf: half, uPx: px, tMap: { value: this.map }, uExposure: { value: 1 }, uJaw: { value: 0 }, uWhole: { value: 1 }, uBlue: { value: 0 }, uDark: { value: 0 } };
-    this.face = this._sheet('face', [-W / 4, -H / 8, W * 1.25, H], 1e3, [0, 0, W, H], 150, 10);
+    this.face = this._sheet('face', [-W / 4, -H / 8, W * 1.25, H], 1e3, [0, 0, W, H], 150, 10, SOFT);
     this.face.onBeforeRender = (r) => r.clearDepth(); // it covers the airway wherever it lies: only the opening of the mouth shows that
     this.laid = [];
-    for (const [name, { at: [x0, y0, x1, y1], z, both }] of Object.entries(LAID)) for (const at of [[x0, y0, x1, y1], ...(both ? [[W - x0, y0, W - x1, y1]] : [])]) {
-      this.laid.push({ name, mesh: this._sheet(name, at, z, at, 6, 11 + this.laid.length) });
+    for (const [name, { at: [x0, y0, x1, y1], z, both, soft }] of Object.entries(LAID)) for (const at of [[x0, y0, x1, y1], ...(both ? [[W - x0, y0, W - x1, y1]] : [])]) {
+      const edge = at[2] > at[0] ? soft * 2 : -soft * 2; // (room for its soft edge)
+      this.laid.push({ name, mesh: this._sheet(name, [at[0] - edge, y0 - 2 * soft, at[2] + edge, y1 + 2 * soft], z, at, 6, 11 + this.laid.length, soft) });
     }
   }
 
@@ -107,8 +134,8 @@ export class Bedside {
     return t;
   }
 
-  /** A part of the picture as a sheet of n by n pieces, small round the mouth; box: the part its own file covers. */
-  _sheet(name, [x0, y0, x1, y1], z, box, n, order) {
+  /** A part of the picture as a sheet of n by n pieces, small round the mouth; box: the part its own file covers; soft: see SOFT. */
+  _sheet(name, [x0, y0, x1, y1], z, box, n, order, soft) {
     const g = new THREE.PlaneGeometry(2, 2, n, n), P = g.attributes.position, [mx, my] = z > 100 ? MOUTH : [(x0 + x1) / 2, (y0 + y1) / 2];
     const to = (u, m, a, b) => m + (z > 100 ? u * (0.2 + 0.8 * u * u) : u) * (u < 0 ? m - a : b - m);
     for (let i = 0; i < P.count; i++) P.setXY(i, to(P.getX(i), mx, x0, x1), to(P.getY(i), my, y0, y1));
@@ -117,7 +144,7 @@ export class Bedside {
     g.setIndex(Array.from({ length: all.length / 3 }, (_, k) => 3 * k).sort((a, b) => off(a) - off(b)).flatMap((t) => [all[t], all[t + 1], all[t + 2]]));
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: z > 100, depthTest: z > 100, side: THREE.DoubleSide,
-      uniforms: { ...this._shared, tFace: { value: this._picture(name) }, uFlat: { value: z }, uShow: { value: 1 }, uMist: { value: 0 }, uBox: { value: new THREE.Vector4(...box) } },
+      uniforms: { ...this._shared, tFace: { value: this._picture(name) }, uFlat: { value: z }, uShow: { value: 1 }, uMist: { value: 0 }, uSoft: { value: soft }, uAway: { value: 0 }, uBox: { value: new THREE.Vector4(...box) } },
     }));
     m.frustumCulled = false; m.renderOrder = order;
     this.group.add(m);
@@ -187,6 +214,8 @@ export class Bedside {
     if (!this.group.visible) return;
     u.uExposure.value = exposure; u.uJaw.value = smoothstep(0, 1, this.jaw); u.uBlue.value = this.blue;
     u.uWhole.value = behind ? smoothstep(35, 95, this.d) : 1; u.uDark.value = behind ? 0 : 1 - smoothstep(0, 0.2, this.k); // (with no mouth to come out of, a blink)
-    for (const { name, mesh } of this.laid) { const a = smoothstep(0, 1, this.shows[name] || 0) * smoothstep(25, 60, this.d); mesh.visible = a > 0; mesh.material.uniforms.uShow.value = a; if (name === 'mask') mesh.material.uniforms.uMist.value = this.mist; }
+    const close = smoothstep(0.7, 0.98, this.dip); // close up to the gauze that is in focus, and nothing else
+    this.face.material.uniforms.uAway.value = close;
+    for (const { name, mesh } of this.laid) { const a = smoothstep(0, 1, this.shows[name] || 0) * smoothstep(25, 60, this.d); mesh.visible = a > 0; mesh.material.uniforms.uShow.value = a; if (name === 'mask') mesh.material.uniforms.uMist.value = this.mist; if (name === 'gauze') mesh.material.uniforms.uSoft.value = LAID.gauze.soft * (1 - close); }
   }
 }
