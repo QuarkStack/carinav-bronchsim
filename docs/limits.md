@@ -28,8 +28,11 @@
 - Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
   drawn out whole on the end of the scope. A cough moves fluid up the airway, but does not shift thick mucus that has stuck.
 - How readily the patient coughs, how long a cough lasts and how much a dose of lignocaine numbs are estimates, apart from the few
-  timings read from a reference clip. A cough does not move the scope. The patient does not gag, move or hold their breath, the
-  cords do not go into spasm, and lignocaine has no toxic effects here: the results only compare the dose with its limit.
+  timings read from a reference clip. A cough does not move the scope. The patient does not gag, move or hold their breath, and
+  lignocaine has no toxic effects here: the results only compare the dose with its limit.
+- When a laryngospasm comes, how long it lasts and how much a jaw thrust shortens it are estimates; so are how far each breath in draws a
+  relaxed throat back and how hard it rests on the scope. Neither blocks the patient's breathing or lowers the oxygen level yet.
+- Only coughs are heard: no suction, no fluid, no monitor.
 - The time suction can be held on the wall before it marks (1.5 s) or bleeds (3 s), the push of the saline, how fast it
   runs off by itself and how long a cold lens stays fogged are estimates; the debug panel lists them. The wall that folds
   over the lens is drawn only: the scope does not feel it, and suction does not hold the tip.
@@ -38,8 +41,8 @@
 - The graphics presets were set by the work they ask for and checked by eye, not timed on many computers: the speed test
   in Graphics is the measure that counts. It times the view on screen, and a close look into a wet junction can take a
   little longer than the open trachea.
-- The upper airway (mouth start) is a fixed, low-detail model: the tongue, jaw and epiglottis do not move, only the
-  cords do, and the walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
+- The upper airway (mouth start) is a low-detail model. Only the cords move, and the tongue and epiglottis if the throat is relaxed (as one piece:
+  the soft palate and side walls stay). The other walls are as firm as the bronchi. Incisors to carina is 239 mm here (120 mm to the cords plus
   this table's trachea and subglottis), shorter than the 251 mm (women) and 271 mm (men) measured with a
   bronchoscope by Pak 2010, because the table's trachea is on the short side.
 - Bluetooth DualSense is not supported yet; use a USB cable.

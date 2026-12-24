@@ -11,7 +11,7 @@
 import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
 import { UPPER_REGIONS } from '../anatomy/upper.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
-import { DOSE_MG } from '../scope/lens-care.js';
+import { CARE } from '../scope/lens-care.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -297,7 +297,10 @@ export class Hud {
     this.suckText = el('span', 'suck-value', 'off');
     named.append(this.suckText); well.append(this.suckFill); suck.append(named, well);
     suck.title = 'How far the suction button is pressed. A held key presses it further the longer you hold it (Controls, Key speeds); a trigger follows your finger.';
-    ins.append(this.slipEl, suck);
+    this.jawEl = el('div', 'jaw-flag', 'Jaw thrust');
+    const flags = el('div', 'ins-flags');
+    flags.append(this.jawEl, this.slipEl);
+    ins.append(flags, suck);
     g.append(lever, roll, ins);
     const forces = el('div', 'hud-forces');
     forces.append(this.tipBar.w, this.pushBar.w);
@@ -377,11 +380,12 @@ export class Hud {
     this.lensEl.classList.toggle('amber', ro.lens !== 'clear');
     put(this.foldEls.data.info, `lens ${ro.lens}`);
     this.foldEls.data.info.classList.toggle('amber', ro.lens !== 'clear');
-    // what came up is all of it, whether saline, mucus or anything else: a suction trap cannot tell them apart
-    const { salineMl: gave = 0, suckedMl: back = 0 } = ro;
+    // what went in is the saline and the lignocaine; what came up is all of it, mucus and anything else too: a suction
+    // trap cannot tell them apart
+    const { instilledMl: gave = 0, suckedMl: back = 0 } = ro;
     this.salineEl.textContent = gave || back ? `${gave.toFixed(1)} mL instilled, ${back.toFixed(1)} mL returned` : '0.0 mL';
     this.suctionEl.textContent = `${ro.suctionS.toFixed(1)} s`;
-    this.doseEl.textContent = ro.doses ? `${ro.doses * DOSE_MG} mg (${ro.doses} ${ro.doses === 1 ? 'dose' : 'doses'})` : 'none';
+    this.doseEl.textContent = ro.doses ? `${ro.lignocaineMg} mg (${ro.doses * CARE.doseMl.value} mL of ${ro.lignocaine}%)` : 'none';
     this.coughEl.textContent = String(ro.coughs);
     // lever: fill from the middle, + up; the scale is the larger of the two angulations
     const full = Math.max(ro.upMax, ro.downMax);
@@ -412,6 +416,7 @@ export class Hud {
     setBar(this.tipBar, ro.tipForce, ro.tipForce > 0.5);
     setBar(this.pushBar, Math.max(0, ro.axialForce), ro.slipping);
     this.slipEl.classList.toggle('on', ro.slipping);
+    this.jawEl.classList.toggle('on', !!ro.jaw);
   }
 
   /** Device chips: [{ name, state: 'on' | 'off' | 'warn', detail }]. */

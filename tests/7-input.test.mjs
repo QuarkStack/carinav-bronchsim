@@ -471,7 +471,7 @@ test('settings version 2 inverts the keyboard and mouse lever for settings saved
   assert.equal(m.invertLever.keyboard, true); assert.equal(m.invertLever.mouse, true);
   assert.equal(m.invertLever.touch, true, 'the other inputs keep what was saved');
   assert.equal(m.wheel.mmPerNotch, 4, 'and so does everything else');
-  assert.equal(m.version, 7, 'saved as the current version (7 since 23/12/2026)');
+  assert.equal(m.version, 8, 'saved as the current version (8 since 24/12/2026)');
   const kept = mergeSettings({ version: 2, invertLever: { keyboard: false, mouse: false } });
   assert.equal(kept.invertLever.keyboard, false, 'a choice made since then is kept');
 });

@@ -51,12 +51,19 @@ export const CARE = {
   rinses: { value: 0.35, basis: 'estimate', note: 'each mL of saline drawn up carries this many mL of thick mucus on up the channel' },
   tries: { value: 3, basis: 'technique', note: 'failed tries before the gauze is suggested (2 to 3)' },
   warmS: { value: 18, basis: 'estimate', note: 'a cold lens fogs in the warm wet mouth and clears as it warms, over about this long' },
-  doseMl: { value: 2, basis: 'technique', note: 'one squirt of lignocaine 1%: 2 mL, 20 mg (British Thoracic Society guideline 2013)' },
+  doseMl: { value: 2, basis: 'technique', note: 'one squirt of lignocaine (aliquots of 2 mL: British Thoracic Society guideline 2013)' },
   doseS: { value: 0.35, basis: 'estimate', note: 'a brisk squirt takes this long' },
   dosesS: { value: 1, basis: 'estimate', note: 'and the next can follow after this' },
 };
-/** Lignocaine in each squirt (mg): 1% is 10 mg in each mL. */
-export const DOSE_MG = 10 * CARE.doseMl.value;
+/**
+ * The strengths of lignocaine to choose from (%), the usual one first. The British Thoracic Society recommends 1% down the
+ * scope (2013: it is the volume that settles the cough, not the strength); most respiratory physicians in a British survey
+ * used 2% (61%, against 21% for 1%: European Respiratory Society congress 2013, P3775); 4% is sold in Australia for the throat
+ * and windpipe, 1 to 5 mL at a time (Xylocaine 4% Topical). They all numb alike here: a stronger one uses up the limit faster.
+ */
+export const STRENGTHS = [1, 2, 4];
+/** Lignocaine in each squirt of that strength (mg): 1% is 10 mg in each mL. */
+export const doseMg = (strength) => 10 * strength * CARE.doseMl.value;
 /**
  * The most to give, for the results: 9 mg for each kg of lean body weight, however it is given (Difficult Airway Society,
  * awake tracheal intubation, 2020, PMID 31729018). The patient here weighs 70 kg and is 175 cm tall: 56 kg lean (a man, by
@@ -185,7 +192,7 @@ export class LensCare {
     this.places = []; this.site = null; // (the segment that bleeds, if one does: bleeding.js)
     if (this.secretions !== 'none') ({ places: this.places, site: this.site } = placeSecretions(this.fluid, this.secretions, some));
 
-    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, lignocaineMl: 0, flushes: 0, suckedMl: 0, throatMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
   }
 
@@ -302,9 +309,9 @@ export class LensCare {
     if (this.dosed) { this.sprayS = 0; this.sprayN = (this.sprayN + 1) % 64; this._sprayed = 0; this.count.doses++; this.fx.splash(0.09); this.shine = Math.max(this.shine, 0.8); }
     if (this._sprayed >= dose) return;
     const ml = Math.min((dose / CARE.doseS.value) * dt, dose - this._sprayed);
-    this._sprayed += ml;
+    this._sprayed += ml; this.count.lignocaineMl += ml;
     this._through(ml);
-    if (this.slice < 0) return; // in the throat it coats the wall and is swallowed
+    if (this.slice < 0) { this.count.throatMl += ml; return; } // in the throat it coats the wall and is swallowed
     let i = this.slice;
     for (let k = 0; k < SPREADS; k++) { // it lands all along the walls ahead, not in one place
       const j = this.fluid.at(move(lens.pos, lens.fwd, 6 + 4 * k));
@@ -682,7 +689,7 @@ export class LensCare {
   summary() {
     const c = this.count, r1 = (x) => Math.round(x * 10) / 10, f = this.fluidMl();
     return {
-      salineMl: r1(c.salineMl), flushes: c.flushes, suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
+      salineMl: r1(c.salineMl), lignocaineMl: r1(c.lignocaineMl), flushes: c.flushes, suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
       marks: c.marks, cleared: { wipe: c.wipe, flush: c.flush, gauze: c.gauze }, dirtyS: r1(c.dirtyS),
       ...(this.site ? { bleeding: { slot: this.site.slot, lostMl: r1(this.site.lost), stopped: this.site.stopped } } : {}),
       ...(this.secretions !== 'none' ? { secretions: { kind: this.secretions, mucusMl: r1(c.mucusMl), blocks: c.blocks, ...clearedOf(this.fluid, this.places) } } : {}),

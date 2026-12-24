@@ -2,7 +2,8 @@
 // are flat, so a mark is a ring laid on the mucosa, with no arrow; the valleculae, the piriform fossae and the
 // oesophageal inlet are spaces, and get a ring across them. Each is given in the laryngeal frame of upper.js (a up the larynx,
 // p towards the back, x to the patient's left) as a point in the lumen and the way to look from there; the ring is
-// then laid on whatever wall is met, so it follows the model; those on the vocal cords move with them. Only what the
+// then laid on whatever wall is met, so it follows the model; those on the vocal cords move with them, and all of them with a
+// throat that falls back. Only what the
 // model has is listed: it has no uvula or tonsils. Pure: no DOM.
 
 import { cross, dot, norm } from '../math.js';
@@ -62,22 +63,22 @@ function lay(sdf, m) {
 const made = new WeakMap();
 /**
  * The landmarks of a mouth start's airway, in a fixed order, or none without an upper airway. The same marks each time,
- * with the `centre` of those on the vocal cords brought to where the cords are now (`laid`: where the rings were laid).
+ * with the `centre` brought to where the cords are now, for those on them, and to where the throat is if it has fallen
+ * back (`laid`: where the rings were laid).
  */
 export function landmarksOf(sdf) {
   if (!sdf || !sdf.upper) return [];
-  const { cords, falseCords } = sdf.upper.folds, L = sdf.upper.L;
-  if (!made.has(sdf)) { // laid with both pairs at rest
-    const now = [cords.half, falseCords.half];
-    cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest];
-    made.set(sdf, LANDMARKS.map((m) => lay(sdf, m)));
-    [cords.half, falseCords.half] = now;
+  const U = sdf.upper, { cords, falseCords } = U.folds;
+  if (!made.has(sdf)) { // laid with both pairs at rest and nothing fallen back
+    const now = [cords.half, falseCords.half, U.fall];
+    cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; U.fall = 0;
+    made.set(sdf, LANDMARKS.map((m) => { const l = lay(sdf, m); return { ...l, sags: U.sag(U.height(l.laid)) }; }));
+    [cords.half, falseCords.half, U.fall] = now;
   }
   const marks = made.get(sdf);
   for (const m of marks) {
-    if (!m.cord) continue;
-    const out = m.cord * (cords.half[m.cord > 0 ? 0 : 1] - cords.rest) * cords.shape(m.p);
-    for (let k = 0; k < 3; k++) m.centre[k] = m.laid[k] + out * L[k];
+    const out = m.cord ? m.cord * (cords.half[m.cord > 0 ? 0 : 1] - cords.rest) * cords.shape(m.p) : 0, back = U.fall * m.sags;
+    for (let k = 0; k < 3; k++) m.centre[k] = m.laid[k] + out * U.L[k] + back * U.Pv[k];
   }
   return marks;
 }

@@ -121,9 +121,9 @@ small airways take up what stays in them slowly, 53% in an hour, the rate measur
 [whole lung lavage](https://doi.org/10.1378/chest.120.1.271). **No published figure was found for a flush without wedging**, nor for how
 fast a pool drains out of sight: what the sim gives there follows from its estimates of how fast fluid runs and is taken up.
 
-The panel shows the saline instilled and the volume returned by suction, each to 0.1 mL. What is returned is all the fluid that came up,
+The panel shows the volume instilled, saline and lignocaine together, and the volume returned by suction, each to 0.1 mL. What is returned is all the fluid that came up,
 whether saline, mucus or blood, since a suction trap cannot tell them apart; with secretions there from the start it can be more
-than was instilled. The results add it as a percentage of the saline volume, and the balance of the two. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
+than was instilled. The results give the saline and the lignocaine apart, and what was returned as a percentage of the volume instilled, with the balance of the two. Neither has a pass mark. What still lies in the airways could not be known in a real procedure, so it is only
 in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
 and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
 the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave

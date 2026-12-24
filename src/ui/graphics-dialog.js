@@ -2,15 +2,16 @@
 // preset on this computer and picks one. It stands at the right edge with the picture left clear, so each change
 // shows at once. Builds its own DOM inside the given element; main.js opens and closes it.
 
+import { SettingsDialog } from './settings-dialog.js';
+import { el } from './dom.js';
 import { PRESETS, PRESET_NAMES, SHARP_MIN, SHARP_MAX, applyPreset, choosePreset, graphicsDefaults, presetOf } from '../render/graphics.js';
 
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const perSecond = (ms) => { const f = 1000 / ms; return f >= 200 ? '200 or more' : String(Math.round(f)); };
 
-export class GraphicsDialog {
+export class GraphicsDialog extends SettingsDialog {
   /** root: the modal element. hooks: { onChange(), onTest(onStep) -> Promise<{ preset: ms }>, onClose() } */
   constructor(root, hooks) {
-    this.root = root;
+    super(root);
     this.h = hooks;
     this.g = null;
     this.times = null; // the last test's results, for as long as the page is open
@@ -26,19 +27,9 @@ export class GraphicsDialog {
   _changed() { this.h.onChange(); this._sync(); }
 
   build() {
-    const g = this.g, old = this.root.querySelector('.card'), y = old ? old.scrollTop : 0;
-    this.root.textContent = '';
-    const card = el('div', 'card gfx');
-    this.root.append(card);
-    const head = el('div', 'ctl-head');
-    head.append(el('h2', null, 'Graphics'));
+    const g = this.g;
     this.fpsOut = el('span', 'muted', '');
-    const x = el('button', 'ctl-close', '\u00d7');
-    x.title = 'Close (Esc)';
-    x.setAttribute('aria-label', 'Close');
-    x.addEventListener('click', () => this.hide());
-    head.append(this.fpsOut, x);
-    card.append(head);
+    const { card, y } = this._card('Graphics', this.fpsOut);
     card.append(el('p', 'muted', 'Lower settings run faster. Each change shows in the picture at once and is kept on this computer only.'));
 
     // presets
@@ -121,37 +112,5 @@ export class GraphicsDialog {
     this.testing = false;
     for (const e of all) e.disabled = false;
     this._changed();
-  }
-
-  _sec(parent, title) { const s = el('section', 'ctl-sec'); s.append(el('h3', null, title)); parent.append(s); return s; }
-  _note(parent, text) { if (text) parent.append(el('p', 'muted gfx-help', text)); }
-  _select(parent, label, options, note, set) {
-    const row = el('label', 'gfx-row'), sel = el('select');
-    for (const [val, text] of options) { const o = el('option', null, text); o.value = val; sel.append(o); }
-    sel.addEventListener('change', () => { set(sel.value); this._changed(); });
-    row.append(el('span', null, label), sel);
-    parent.append(row);
-    this._note(parent, note);
-    return sel;
-  }
-  _range(parent, label, min, max, step, fmt, note, set) {
-    const row = el('label', 'gfx-row with-out'), inp = el('input'), out = el('output');
-    Object.assign(inp, { type: 'range', min, max, step });
-    const show = () => { out.textContent = fmt(Number(inp.value)); };
-    inp.addEventListener('sync', show);
-    inp.addEventListener('input', () => { set(Number(inp.value)); this._changed(); });
-    row.append(el('span', null, label), inp, out);
-    parent.append(row);
-    this._note(parent, note);
-    return inp;
-  }
-  _check(parent, label, note, set) {
-    const row = el('label', 'ctl-check'), inp = el('input');
-    inp.type = 'checkbox';
-    inp.addEventListener('change', () => { set(inp.checked); this._changed(); });
-    row.append(inp, document.createTextNode(' ' + label));
-    parent.append(row);
-    this._note(parent, note);
-    return inp;
   }
 }

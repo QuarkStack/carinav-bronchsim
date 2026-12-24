@@ -7,7 +7,8 @@ sizes (Ozeren Keskek 2024, Vadgaonkar 2024), the vocal folds and subglottis (El-
 glottic gap during quiet breathing (Brancatisano 1983). It is drawn from analytic shapes (smooth tubes, a bent leaf with a round edge for the
 epiglottis, folds that sweep from its sides back to the arytenoids, two pairs of folds for the cords, which move: see [patient.md](patient.md)), not from a scan or a mesh, and joins the trachea below the cricoid. Values no source gives
 (the bend over the tongue, the valleculae, the curl of the epiglottis, the folds, the arytenoids, the interarytenoid notch, the false cords) are marked as estimates in the file. Without the
-mouth start the airway begins at the top of the trachea as before.
+mouth start the airway begins at the top of the trachea as before. In a relaxed throat (a choice on the start screen) the tongue and the
+epiglottis fall back: see [patient.md](patient.md).
 
 The airway comes from a sourced table, `data/anatomy/airway-tree.v0.3.json`: trachea to the first subsegmental
 division, commonest pattern in each lobe. Every value in it is published or follows a published rule. Segment and

@@ -32,8 +32,16 @@ export function learningFor(lp, byId, id) {
   return { id, title: name(here) || id, points };
 }
 
-/** The points for a part of the upper airway (an id in UPPER_REGIONS; the two piriform fossae share theirs), or null. */
-export function upperLearning(lp, region) {
-  const e = region && lp && lp.upper && (lp.upper[region] || lp.upper[region.replace(/-[LR]$/, '')]);
-  return e ? { id: region, title: e.title || UPPER_REGIONS[region], points: e.points } : null;
+const THROAT = ['oropharynx', 'hypopharynx', 'vallecula']; // where a relaxed throat has fallen back
+
+/**
+ * The points for a part of the upper airway (an id in UPPER_REGIONS; the two piriform fossae share theirs), or null. What has
+ * to be dealt with first comes instead: o.spasm, the cords are locked shut; o.fallen, a relaxed throat with no jaw thrust.
+ */
+export function upperLearning(lp, region, { spasm = false, fallen = false } = {}) {
+  const U = lp && lp.upper;
+  if (!U) return null;
+  const id = spasm ? 'spasm' : fallen && THROAT.includes(region) ? 'fallen' : region;
+  const e = id && (U[id] || U[id.replace(/-[LR]$/, '')]);
+  return e ? { id, title: e.title || UPPER_REGIONS[id], points: e.points } : null;
 }

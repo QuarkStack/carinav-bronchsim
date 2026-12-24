@@ -11,7 +11,7 @@
 // replay's summary carries them, and a re-run or the viewer applies them at the same ticks (o.namings).
 
 import { ScopeRod } from '../scope/rod.js';
-import { LensCare, seedNumber, DOSE_MG } from '../scope/lens-care.js';
+import { LensCare, seedNumber, STRENGTHS, doseMg } from '../scope/lens-care.js';
 import { Patient } from '../scope/patient.js';
 import { SECRETIONS } from '../scope/secretions.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
@@ -24,7 +24,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.16.1-m4';
+export const SIM_VERSION = '0.17.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -93,6 +93,9 @@ export class ReachDrill {
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
+   * @param o.lignocaine     its strength, %: 1 (default), 2 or 4 (lens-care.js)
+   * @param o.spasm          true: a larynx that has not been numbed can lock shut (spasm.js); o.throat: 'awake' (default)
+   *                         or 'relaxed': it falls back (throat.js). Both only with a mouth start
    * @param o.start          'trachea' (default) or 'mouth': start at the bite block (needs o.sdf.upper); checklist
    *                         steps 1 to 3 are then scored too (upper-steps.js). Not with lostStart.
    */
@@ -111,8 +114,12 @@ export class ReachDrill {
     if (this.overrides.fluid) this.overrides.fluid = { ...this.overrides.fluid };
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
     this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
+    this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
     // the patient first: it brings the cords, which the scope and the lens are measured against, back to rest
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: this.start === 'mouth' });
+    const mouth = this.start === 'mouth';
+    this.spasm = mouth && !!o.spasm;
+    this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -155,6 +162,9 @@ export class ReachDrill {
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),
+      ...(this.lignocaine !== STRENGTHS[0] ? { lignocaine: this.lignocaine } : {}),
+      ...(this.spasm ? { spasm: true } : {}),
+      ...(this.throat !== 'awake' ? { throat: this.throat } : {}),
     };
     this.lost = null;
     if (o.lostStart && this.start !== 'mouth' && this.airway.byId[o.lostStart]) {
@@ -335,12 +345,12 @@ export class ReachDrill {
     if (this.phase === 'finished' || this.phase === 'paused') return null;
     if (this.phase === 'ready' && this._scheduled.length && this._scheduled[0].tick === 0) this._applyScheduled();
     if (this.phase === 'ready') {
-      if (!ReachDrill.hasInput(frame)) return null;
+      if (!ReachDrill.hasInput(frame) && !(this.jawMatters && frame.buttons & BTN.jaw)) return null;
       this._begin();
     }
     while (this._fluidDue.length && this._fluidDue[0][0] <= this.ticks) this.tuneFluid(this._fluidDue.shift()[1]);
     const q = this.recorder.push(frame);
-    this.patient.update(this.dt, this);
+    this.patient.update(this.dt, this, this.jawMatters && (q.buttons & BTN.jaw) !== 0);
     this.rod.step({ advance: q.advance * this.advMax, roll: q.roll, lever: q.lever });
     this.ticks++;
     this.updateLens();
@@ -420,6 +430,9 @@ export class ReachDrill {
     else this.overrides.fluid = { ...(this.overrides.fluid || {}), ...o };
   }
 
+  /** Whether a jaw thrust does anything in this run. */
+  get jawMatters() { return this.spasm || this.throat === 'relaxed'; }
+
   /** Whether the run has begun (the first input moved the scope). */
   get started() { return !!this._started; }
 
@@ -466,10 +479,13 @@ export class ReachDrill {
     return this.summary;
   }
 
-  /** How the patient took it, for the results: coughs, and the lignocaine given. */
+  /** How the patient took it, for the results: coughs, the lignocaine given, spasms and the jaw thrust. */
   _patient() {
-    const { count, coughs } = this.patient, { doses } = this.care.count;
-    return { reflex: coughs, coughs: count.coughs, bouts: count.bouts, by: { ...count.by }, doses, lignocaineMg: doses * DOSE_MG };
+    const { count, coughs, spasm } = this.patient, { doses } = this.care.count, r1 = (x) => Math.round(x * 10) / 10;
+    return { reflex: coughs, coughs: count.coughs, bouts: count.bouts, by: { ...count.by }, doses, strength: this.lignocaine, lignocaineMg: doses * doseMg(this.lignocaine),
+      ...(spasm ? { spasm: { times: spasm.count.times, s: r1(spasm.count.s), by: { ...spasm.count.by }, shut: spasm.shut } } : {}),
+      ...(this.throat !== 'awake' ? { throat: this.throat } : {}),
+      ...(this.jawMatters ? { jaw: { times: count.jaw, s: r1(count.jawS) } } : {}) };
   }
 
   /** Values the HUD shows each frame. */
@@ -489,10 +505,18 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
-      lens: this.care.state(), salineMl: this.care.count.salineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, blocked: this.care.blocked, doses: this.care.count.doses, coughs: this.patient.count.coughs,
+      lens: this.care.state(), instilledMl: this.care.count.salineMl + this.care.count.lignocaineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, blocked: this.care.blocked, doses: this.care.count.doses, lignocaineMg: this.care.count.doses * doseMg(this.lignocaine), lignocaine: this.lignocaine, coughs: this.patient.count.coughs,
+      jaw: this.patient.jaw, spasm: !!(this.patient.spasm && this.patient.spasm.shut), fallen: this.throat === 'relaxed' && !this.patient.jaw,
     };
   }
 }
+
+/** The options that make a run again from its replay's header. */
+export const optionsOf = (h) => ({
+  presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
+  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
+  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
+});
 
 /**
  * Re-run a replay headlessly. ctx: { buildAirway(variants) -> { airway, sdf }, scopes, scoring }.
@@ -502,12 +526,7 @@ export function rerunReplay(buf, ctx) {
   const rp = readReplay(buf);
   const h = rp.header;
   const { airway, sdf } = ctx.buildAirway(h.variants || [], { upper: h.start === 'mouth' });
-  const drill = new ReachDrill({
-    airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, presetId: h.preset, overrides: h.overrides,
-    approach: h.approach, variants: h.variants, seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
-    drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-    start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs,
-  });
+  const drill = new ReachDrill({ airway, sdf, scopes: ctx.scopes, scoring: ctx.scoring, ...optionsOf(h) });
   for (const f of replayFrames(rp)) drill.tick(f);
   drill.finish();
   return { drill, header: h };

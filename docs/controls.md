@@ -16,6 +16,8 @@ and the changes save themselves in the browser; Reset to defaults puts them back
 | Suction | Hold Q (stronger the longer it is held) | Hold L2 (the further it is pressed, the stronger) | Suction button, held |
 | Saline flush | F: a tap for 2 mL, hold for up to 5 mL | R2, the same | Flush button, the same |
 | Lignocaine, one 2 mL dose | G, a press for each dose | Create, the same | Lignocaine button, the same |
+| Jaw thrust (with laryngospasm or a relaxed throat switched on) | J: a tap for on and off, or hold it | D-pad left, the same | Jaw thrust button, a tap for on and off |
+| Sound on and off | M, or Sound in the start and pause menus | Sound in the menus | Sound in the menus |
 | Recentre the roll | R | Cross | Recentre button |
 | Labels, clock, outside view | L, C, O ([ and ] turn the outside view, - and = zoom it) | Triangle labels, touchpad click outside view | Buttons |
 | Segment tracker, tip position | T, P (or the Training aids buttons on the panel) | Any free button, set in Controls (as can the clock ring) | Training aids buttons |
@@ -40,7 +42,7 @@ Controls also has: stick sensitivity and dead zone (sensitivity 1 is the raw sti
 the push does less, which is the one to use for fine work; above 1 it does more); lever inversion for each input
 on its own (keys, mouse drag, touch slider, controller stick, controller D-pad and buttons); the clutch mode
 (held = roll stops, or held = roll follows); a button table for the controller (any action on any button, for
-example L1 to recentre) and swapped sticks; key reassignment (C, [, ], backtick and Enter stay with the page);
+example L1 to recentre) and swapped sticks; key reassignment (C, M, [, ], backtick and Enter stay with the page);
 key speeds; wheel distance and direction; and rumble.
 
 Key speeds: held keys advance, rotate and move the lever at a percentage of the fastest speeds (20 mm/s, 120 deg/s,
@@ -119,6 +121,12 @@ How the picture is drawn (0.9.3): the wide-angle image is projected as such at e
 every point worked out is a point seen. Before, a flat image twice the size was drawn and bent afterwards. The wall's
 patterns read their random numbers from a small table instead of computing them, and nothing in the drawing code makes
 Windows work out both halves of a choice for every point.
+
+## Sound
+
+The patient's coughs are heard, one recording for each cough of a fit. **Sound** (start menu, or pause menu) has a switch, the volume and
+a button to try one; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
+the first click or key press on it, so a page opened straight into a run is silent until then. Sound changes nothing in a run or a replay.
 
 ## Debug panel (backtick)
 

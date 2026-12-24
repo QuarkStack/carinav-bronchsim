@@ -5,13 +5,15 @@ repository's documentation (`README.md`, `docs/`, `NOTICE.md`) and the in-app he
 **Creative Commons Attribution-NonCommercial 4.0 International** licence (CC BY-NC 4.0):
 <https://creativecommons.org/licenses/by-nc/4.0/>. The full legal code follows.
 
-Two limits on that licence:
+Three limits on that licence:
 
 - Material in `data/anatomy/` adapted from Montesantos et al. 2016 is used under CC BY 4.0. Those authors' own
   material stays under CC BY 4.0, which allows commercial use of it; CC BY-NC 4.0 applies only to what this
   project added (see NOTICE.md).
 - Measurements and facts taken from the published papers listed in NOTICE.md are not covered by any licence here;
   they are cited, and the papers keep their own copyright.
+- The recordings in `audio/` are not covered by it, nor by the code's licence. They are here under terms of their own, as part of
+  the simulator, and may not be taken out of it to be used or passed on by themselves.
 
 Attribution, when you share or adapt this material: "Carinav bronchoscopy simulator, QuarkStack,
 https://github.com/QuarkStack/carinav-bronchsim, CC BY-NC 4.0", with a note of any changes you made.

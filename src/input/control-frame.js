@@ -3,10 +3,11 @@
 // are quantised to 1/1024 so replays are exact. Devices add their input to an accumulator; the composer owns
 // the lever and roll state so devices can be mixed freely.
 
-// A replay keeps the low seven bits but labels, flush and spray (replay.js); the page's own buttons (labels, clock,
-// tracker, where, name) are left out, as nothing in a run depends on them.
-export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024, flush: 2048, spray: 4096 };
+// A replay keeps the low seven bits but labels and overview, and flush, spray and jaw (replay.js); the page's own buttons
+// (labels, overview, clock, tracker, where, name) are left out, as nothing in a run depends on them.
+export const BTN = { fine: 1, clutch: 2, recentre: 4, labels: 8, overview: 16, pause: 32, suction: 64, clock: 128, tracker: 256, where: 512, name: 1024, flush: 2048, spray: 4096, jaw: 8192 };
 export const Q = 1024;
+const JAW_TAP_S = 0.4; // a press on the jaw thrust shorter than this is a tap
 /**
  * The choices card's controls read straight from the controller, whatever Controls maps the buttons to (asked for
  * 20/12/2026): D-pad or left stick up and down choose a name, left and right switch to another ring, Cross selects,
@@ -50,12 +51,17 @@ export class ControlComposer {
     this.roll = 0;
     this.lever = 0;
     this._neutral = null; // { from, t }
+    this.jaw = false; this._jawS = 0; // the jaw thrust: on, and how long its control has been down
     this.last = { advance: 0, roll: 0, lever: 0, suction: 0, buttons: 0 };
   }
 
   add(source) { this.sources.push(source); return source; }
 
-  reset() { this.roll = 0; this.lever = 0; this._neutral = null; }
+  reset() { this.roll = 0; this.lever = 0; this._neutral = null; this.jaw = false; }
+
+  /** Where the handle stands (and the jaw thrust), and putting it back there: input made while a menu or the card is open does nothing. */
+  save() { return { roll: this.roll, lever: this.lever, jaw: this.jaw }; }
+  restore(s) { Object.assign(this, s); }
 
   /** Drop an ease back to neutral that a button started (while the choices card holds the scope still). */
   cancelNeutral() { this._neutral = null; }
@@ -88,7 +94,12 @@ export class ControlComposer {
     }
     this.lever = clamp(this.lever, -1, 1);
 
-    let buttons = acc.held | acc.pressed;
+    // the jaw thrust, which an assistant holds: a tap keeps it on until the next, a longer press only while it lasts
+    if (acc.pressed & BTN.jaw) { this.jaw = !this.jaw; this._jawS = 0; }
+    if (acc.held & BTN.jaw) this._jawS += dt;
+    else { if (this._jawS > JAW_TAP_S) this.jaw = false; this._jawS = 0; }
+
+    let buttons = ((acc.held | acc.pressed) & ~BTN.jaw) | (this.jaw ? BTN.jaw : 0);
     if (acc.suction > 0.05) buttons |= BTN.suction;
     const f = { advance: quant(advance), roll: quant(this.roll), lever: quant(this.lever), suction: quant(clamp(acc.suction, 0, 1)), buttons };
     this.last = f;

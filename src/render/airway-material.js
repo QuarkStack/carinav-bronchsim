@@ -36,6 +36,7 @@ import { WAVES } from './waves.js';
 import { FROTH } from './froth.js';
 import { CLOUD, MILKY } from './cloud.js';
 import { FILLET, FOLD_GLSL, FOLD_TISSUE } from '../anatomy/folds.js';
+import { FALL_GLSL } from '../anatomy/upper.js';
 
 /**
  * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
@@ -148,12 +149,16 @@ void fluidAt(float slice, vec3 p, out vec4 pool, out vec4 fluid, out float wave,
 }
 #if UPPER > 0
 ${FOLD_GLSL}
+${FALL_GLSL}
 #endif
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vNormal = normalize(mat3(modelMatrix) * normal); vWall = aWall;
 #if UPPER > 0
   if (aTis > ${FOLD_TISSUE}.0 - 0.5) placeFold(aAround, normal.xy, vWall, w.xyz, vNormal);
+  else if (aTis > 0.99) leanIn(w.xyz, vNormal);
+  bool stays = aBranch < -1.5; // the back and side walls of the throat over again: only there once its front has fallen back (mesh.js)
+  if (uFall > 0.0 && aTis > 0.99 && aTis < ${FOLD_TISSUE}.0 - 0.5) { if (stays) w.xyz += 0.12 * vNormal; else fallBack(w.xyz, vNormal); }
 #endif
   if (uCollapse > 0.0 && aTis < 0.5 && aWall.z > 0.0) { // up to a slit, though never over the lens (+y is the back)
     float back = aAround.y / max(length(aAround.yz), 1e-3), r = aAround.w, most = 1.5 * r;
@@ -194,6 +199,9 @@ void main() {
   vWorld = w.xyz;
   vBranch = aBranch; vTis = aTis; vAround = aAround; vCarina = aCarina;
   gl_Position = fisheye((viewMatrix * w).xyz);
+#if UPPER > 0
+  if (stays && uFall == 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -208,8 +216,7 @@ uniform float uWrap;
 uniform float uRingPitch;
 uniform float uPx;
 uniform sampler3D uNoise;
-uniform vec3 uGlottis;
-uniform vec3 uLarynxUp;
+uniform vec3 uGlottis, uLarynxUp, uLarynxBack;
 uniform float uUnder; // the lens under water, 0..1
 uniform float uFold;
 uniform float uShine; // extra wet after a flush, 0..1
@@ -415,11 +422,11 @@ Wall treeWall(float mmPerPx) {
 // How the surface of a film of fluid slopes: it stands in swells a few millimetres across and in finer threads between
 // them, which lie almost still, and in ripples that travel with the stream. (Those come and go with its speed, so that
 // nothing jumps where it turns round, and fade where the airway meets the next.)
-vec3 swells(float v, float way, out float bend) {
-  vec4 a = vslope(vWorld * 0.62 + vec3(7.0, 3.0, 0.10 * uTime));
+vec3 swells(vec3 on, float v, float way, out float bend) { // on: the place, moving with the wall
+  vec4 a = vslope(on * 0.62 + vec3(7.0, 3.0, 0.10 * uTime));
   vec3 g = 0.62 * a.xyz; bend = 1.5;
 #if DETAIL > 0
-  vec4 b = vslope(vWorld * 1.35 + 1.6 * a.w + vec3(41.0, 0.10 * uTime, 19.0));
+  vec4 b = vslope(on * 1.35 + 1.6 * a.w + vec3(41.0, 0.10 * uTime, 19.0));
   float thread = 2.0 * b.w - 1.0, k = 1.0 + 10.0 * thread * thread;
   g += -0.13 * 20.0 * thread / (k * k) * 2.7 * b.xyz;
   bend += 19.0 * dot(b.xyz, b.xyz) / (k * k);
@@ -456,7 +463,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
     w.wet = mix(w.wet, 1.0, 0.85 * trail);
     w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.25 * trail);
     w.coat = 0.85 * trail; w.slope *= 1.0 - w.coat;
-    if (w.coat > 0.01) w.tilt = 0.8 * swells(0.0, 1.0, w.bend);
+    if (w.coat > 0.01) w.tilt = 0.8 * swells(vWorld, 0.0, 1.0, w.bend);
     return;
   }
   float way = vPool.z < 0.0 ? -1.0 : 1.0, v = smoothstep(2.0, 32.0, abs(vPool.z));
@@ -477,7 +484,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   // out along the airway, with finer ones that travel with it where it runs, and rounds off at its edge
   float lip = clamp((lie + 0.25) / 0.6, 0.0, 1.0);
   w.coat = max(runs, 0.85 * trail * (1.0 - under));
-  w.tilt = swells(v, way, w.bend) * mix(0.8, 1.0, runs) + vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
+  w.tilt = swells(vWorld, v, way, w.bend) * mix(0.8, 1.0, runs) + vec3(0.0, 1.0, 0.0) * (-1.5 * lip * (1.0 - lip) * (1.0 - pool) * smoothstep(0.02, 0.2, cover));
   // a pool ends in a fine bright line where it climbs the wall: no thinner than a point of the picture, but fainter, and
   // softer and fainter very near the lens, which cannot focus there
   float wr = 0.035 + 0.6 * depthPx + 0.025 * max(0.0, 7.0 - d), de = depth / wr;
@@ -500,46 +507,47 @@ void coated(inout Wall w, float mmPerPx) {
 }
 
 #if UPPER > 0
+${FALL_GLSL}
 Wall upperWall(float mmPerPx, float epiT) {
   Wall w;
   w.slope = vec3(0.0); w.coat = 0.0; w.tilt = vec3(0.0); w.bend = 0.0;
-  vec4 patches = tints(vWorld * 0.21 + 13.0); // blotches, pale patches, where vessels show
+  vec4 patches = tints(P * 0.21 + 13.0); // blotches, pale patches, where vessels show
   float blot = smoothstep(0.48, 0.78, patches.r), pale = smoothstep(0.5, 0.82, patches.g);
 #if DETAIL > 1
-  float caps = capillaries(vWorld, mmPerPx, smoothstep(0.45, 0.72, patches.b));
-  if (epiT > 0.3) caps = max(caps, epiT * 0.7 * capillaries(vWorld * 2.1 + 47.0, 2.1 * mmPerPx, 0.35 + 0.65 * smoothstep(0.3, 0.6, patches.r)));
+  float caps = capillaries(P, mmPerPx, smoothstep(0.45, 0.72, patches.b));
+  if (epiT > 0.3) caps = max(caps, epiT * 0.7 * capillaries(P * 2.1 + 47.0, 2.1 * mmPerPx, 0.35 + 0.65 * smoothstep(0.3, 0.6, patches.r)));
 #else
   float caps = 0.0;
 #endif
 #if DETAIL > 0
-  w.wet = 0.45 + 0.55 * smoothstep(0.3, 0.72, tints(vWorld * 0.38 + 17.0).r);
+  w.wet = 0.45 + 0.55 * smoothstep(0.3, 0.72, tints(P * 0.38 + 17.0).r);
 #else
   w.wet = 0.7;
 #endif
 #if DETAIL > 1
-  w.height = (0.058 * vnoise(vWorld * 3.1) + 0.022 * vnoise(vWorld * 6.7 + 7.3)
-    + 0.14 * fbm(vWorld * 0.5 + 3.7) + 0.07 * beads(vWorld, mmPerPx, 0.55) * w.wet);
+  w.height = (0.058 * vnoise(P * 3.1) + 0.022 * vnoise(P * 6.7 + 7.3)
+    + 0.14 * fbm(P * 0.5 + 3.7) + 0.07 * beads(P, mmPerPx, 0.55) * w.wet);
 #elif DETAIL > 0
-  w.height = (0.05 * vnoise(vWorld * 3.1) + 0.14 * (0.65 * vnoise(vWorld * 0.5 + 3.7) + 0.35 * vnoise(vWorld * 1.1 + 15.0)));
+  w.height = (0.05 * vnoise(P * 3.1) + 0.14 * (0.65 * vnoise(P * 0.5 + 3.7) + 0.35 * vnoise(P * 1.1 + 15.0)));
 #else
   w.height = 0.0;
 #endif
-  float aUp = dot(vWorld - uGlottis, uLarynxUp), inlet = smoothstep(8.0, 16.0, aUp) * (1.0 - smoothstep(26.0, 44.0, aUp));
+  float aUp = dot(P - uGlottis, uLarynxUp), inlet = smoothstep(8.0, 16.0, aUp) * (1.0 - smoothstep(26.0, 44.0, aUp));
   // the epiglottis is smooth: thin mucosa drawn tight over cartilage, under an even wet film. The folds and mounds round
   // the inlet are half-way there
   float tight = max(epiT, 0.6 * inlet);
   w.height *= 1.0 - 0.85 * tight; w.wet = mix(w.wet, 0.85, 0.7 * epiT);
 #if DETAIL > 0
-  if (tight > 0.01) { w.coat = 0.55 * tight; w.tilt = 0.22 * swells(0.0, 1.0, w.bend); w.bend *= 0.3; }
+  if (tight > 0.01) { w.coat = 0.55 * tight; w.tilt = 0.22 * swells(P, 0.0, 1.0, w.bend); w.bend *= 0.3; }
 #endif
   // creamier in the larynx, pinker above it in the pharynx and mouth (height above the glottis, mm)
   vec3 c = mix(vec3(0.80, 0.42, 0.255), vec3(0.82, 0.355, 0.265), smoothstep(26.0, 44.0, aUp));
   c = mix(c, vec3(0.82, 0.35, 0.235), 0.7 * inlet); // salmon round the inlet
   c = mix(c, vec3(0.72, 0.235, 0.17), 0.55 * blot);
   c = mix(c, vec3(0.87, 0.60, 0.39), 0.4 * pale);
-  c *= 0.93 + 0.14 * tint(vWorld * 0.9 + 31.0).r;
+  c *= 0.93 + 0.14 * tint(P * 0.9 + 31.0).r;
   // the epiglottis: salmon pink, with the yellow of the cartilage showing through in patches, and fine vessels over it
-  vec3 leaf = mix(vec3(0.83, 0.32, 0.215), vec3(0.87, 0.44, 0.24), smoothstep(0.42, 0.75, 0.6 * patches.g + 0.4 * tint(vWorld * 0.45 + 5.0).g));
+  vec3 leaf = mix(vec3(0.83, 0.32, 0.215), vec3(0.87, 0.44, 0.24), smoothstep(0.42, 0.75, 0.6 * patches.g + 0.4 * tint(P * 0.45 + 5.0).g));
   leaf = mix(leaf, vec3(0.74, 0.27, 0.21), 0.35 * blot);
   c = mix(c, leaf * (0.96 + 0.08 * patches.a), epiT);
   w.albedo = mix(c, vec3(0.55, 0.10, 0.09), (0.45 - 0.2 * inlet * (1.0 - epiT)) * caps);
@@ -594,6 +602,9 @@ void main() {
   if (length(gl_FragCoord.xy * uPx - 1.0) > 1.0) discard; // the corners of the square, outside the round image
   float mmPerPx = length(fwidth(vWorld));
   P = vWorld; bends = 1.0;
+#if UPPER > 0
+  if (uFall > 0.0 && vTis > 0.99 && vTis < 4.5 && vBranch > -1.5) P -= uLarynxBack * (uFall * sag(dot(vWorld - uGlottis, uLarynxUp))); // the pattern goes with what has fallen back
+#endif
   webPx = fwidth(vCarina.x); roundPx = vAround.w * length(fwidth(vAround.yz)); depthPx = fwidth(vPool.x);
   vec3 L = uLight - vWorld;
   float d2 = dot(L, L);
@@ -739,7 +750,7 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) }, uLarynxBack: { value: new THREE.Vector3(0, 1, 0) },
-      uCollapse: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // (folds.js)
+      uCollapse: { value: 0 }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)

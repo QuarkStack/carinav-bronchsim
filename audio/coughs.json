@@ -1,0 +1,11 @@
+{
+  "file": "coughs.wav",
+  "clips": [
+    {"kind": "first", "at": 0.1, "s": 0.6092},
+    {"kind": "first", "at": 0.8092, "s": 0.359},
+    {"kind": "later", "at": 1.2681, "s": 0.4061},
+    {"kind": "later", "at": 1.7743, "s": 0.312},
+    {"kind": "later", "at": 2.1862, "s": 0.3654},
+    {"kind": "later", "at": 2.6516, "s": 0.4004}
+  ]
+}

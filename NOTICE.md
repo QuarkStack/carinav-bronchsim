@@ -9,6 +9,11 @@ Australian Consumer Law) allows.
 - **three.js** r187 (`vendor/`), copyright 2010-2026 three.js authors, MIT licence (`vendor/three-LICENSE.txt`),
   unmodified build files.
 
+## Sounds
+
+- The recordings of coughs in `audio/` come from a third party, under terms that allow them as part of this simulator but not by
+  themselves. Neither of this repository's licences covers them: do not take them out to use or pass on.
+
 ## Third-party data under a licence
 
 - **Montesantos S, Katz I, Pichelin M, Caillibotte G.** The creation and statistical evaluation of a deterministic
@@ -67,9 +72,21 @@ What to look for from the mouth to just below the cords, how to steer and use li
 - Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J (a large epiglottis, jaw thrust, tongue forward). <https://karnatakaanesthesiajournal.in/index.php/kaj/article/download/170184/116615/417694>
 - The British Thoracic Society and Difficult Airway Society guidelines below.
 
+While the cords are locked shut, or a relaxed throat has fallen back (`spasm` and `fallen`), and for how those are simulated:
+
+- Association of Anaesthetists. Quick Reference Handbook, 3-6 Laryngospasm and stridor, version 1 (steps and doses). <https://www.rightdecisions.scot.nhs.uk/sjh-theatres-and-anaesthetics/anaesthetic-emergencies/3-6-laryngospasm-and-stridor>
+- Visvanathan T, Kluger M, Webb R, Westhorpe R. Crisis management during anaesthesia: laryngospasm. Qual Saf Health Care. 2005;14(3):e3 (189 Australian reports: causes, how it shows, pulmonary oedema). <https://pmc.ncbi.nlm.nih.gov/articles/PMC1744026>
+- Life in the Fast Lane. Laryngospasm (educational review: Larson's point, course). <https://litfl.com/laryngospasm/>
+- Stahl DL, Richard KM, Papadimos TJ. Complications of bronchoscopy: a concise synopsis. Int J Crit Illn Inj Sci. 2015;5(3):189-195 (how often). <https://pmc.ncbi.nlm.nih.gov/articles/PMC4613418/>
+- Kuna ST, Woodson LC, Solanki DR, Esch O, Frantz DE, Mathru M. Effect of progressive mandibular advancement on pharyngeal airway size in anesthetized adults. Anesthesiology. 2008;109(4):605-612 (how far the throat falls back, and what moving the jaw gives back). <https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140>
+- Vonk PE, Uniken Venema JAM, Hoekema A, et al. Jaw thrust versus the use of a boil-and-bite mandibular advancement device as a screening tool during drug-induced sleep endoscopy. J Clin Sleep Med. 2020;16(7):1021-1027. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7954074>
+- Australian and New Zealand College of Anaesthetists. PG09(G) Guideline on procedural sedation. 2023 (capnography, loss of tone in the throat).
+
 ## Published sources for lignocaine and cough
 
 - Du Rand IA, Blaikley J, Booton R, et al. British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults. Thorax. 2013;68 Suppl 1:i1-i44, and its appendix 8 (doses, onset, symptoms of toxicity). <https://thorax.bmj.com/content/68/Suppl_1/i1.long>
+- Survey of 105 respiratory physicians in the UK: strengths of lignocaine used at bronchoscopy. Eur Respir J. 2013;42 Suppl 57:P3775. <https://publications.ersnet.org/content/erj/42/suppl57/p3775>
+- Lignocaine 4% topical solution, Australian product information (40 mg/mL, 1 to 5 mL). <https://www.nps.org.au/assets/medicines/7394be73-9c57-418a-9d58-a53300fed4f1.pdf>
 - Ahmad I, El-Boghdadly K, Bhagrath R, et al. Difficult Airway Society guidelines for awake tracheal intubation (ATI) in adults. Anaesthesia. 2020;75:509-528 (9 mg/kg of lean body weight). <https://pubmed.ncbi.nlm.nih.gov/31729018/>
 
 ## Published sources for the upper airway model

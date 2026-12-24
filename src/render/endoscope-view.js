@@ -495,16 +495,17 @@ export class EndoscopeView {
     const u = this.material.uniforms, { cords, falseCords } = upper.folds;
     u.uGlottis.value.set(...upper.G); u.uLarynxUp.value.set(...upper.A); u.uLarynxBack.value.set(...upper.Pv);
     [cords, falseCords].forEach((f, k) => u.uCordAt.value[k].set(f.front, f.reach, f.height, f.lateral));
-    u.uCordRest.value.set(cords.rest, falseCords.rest);
+    u.uCordRest.value.set(cords.rest, falseCords.rest); u.uFalseTop.value.set(falseCords.round, falseCords.above, falseCords.back);
     this.setCords(upper);
   }
 
   /** Where the cords stand now. */
   setCords({ folds: { cords, falseCords } }) { this.material.uniforms.uCordHalf.value.set(...cords.half, ...falseCords.half); }
 
-  /** What the patient does to the view (patient.js): where the cords stand, and a cough. */
+  /** What the patient does to the view (patient.js): where the cords stand, how far the throat has fallen back, and a cough. */
   setPatient({ look, upper }) {
     if (upper) this.setCords(upper);
+    this.material.uniforms.uFall.value = upper ? upper.fall : 0;
     this.postMat.uniforms.uCough.value.set(look.lost, look.seed, look.kind);
     this.material.uniforms.uCollapse.value = look.bulge;
     this.dim = look.dim;

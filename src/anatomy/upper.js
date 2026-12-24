@@ -8,7 +8,8 @@
 // oropharynx and hypopharynx, ending blind as the closed oesophageal inlet), the laryngeal tube (vestibule,
 // glottis, subglottis, into the trachea), two piriform pockets and the valleculae. Tissue pieces (cut out): the
 // epiglottis, the aryepiglottic folds, the median glossoepiglottic fold, the wall between the larynx and the
-// post-cricoid hypopharynx, and the vocal cords with the false cords above them (folds.js), which move.
+// post-cricoid hypopharynx, and the vocal cords with the false cords above them (folds.js), which move. In a relaxed throat
+// the front of all this, the tongue and the epiglottis, also falls back towards the back wall (`fall`, scope/throat.js).
 // phi(p) is negative inside, like the bronchial field, and leaves an approximate unit gradient (the leading
 // piece's) for the contact fast path. Deterministic: only + - * / and sqrt, and dmath for trig at build time.
 
@@ -17,6 +18,23 @@ import { dot, cross, norm, sub, smoothstep } from '../math.js';
 import { Fold } from './folds.js';
 
 const DEG = Math.PI / 180;
+
+/**
+ * Where a relaxed throat falls back, in mm above the glottis: not at all up to the first height, wholly from the second to the
+ * third, and not at all from the fourth. The epiglottis hinges on its stalk and the larynx keeps its place.
+ */
+export const FALLS = [14, 32, 46, 66];
+/** The same rule for the wall's shaders (after FOLD_GLSL, which has the larynx's frame): how much of the fall there is at a height, and where it takes a point of the wall. */
+export const FALL_GLSL = /* glsl */ `
+uniform float uFall; // how far a relaxed throat has fallen back (mm)
+vec2 sagAt(float a) { return clamp(vec2((a - ${FALLS[0].toFixed(1)}) / ${(FALLS[1] - FALLS[0]).toFixed(1)}, (${FALLS[3].toFixed(1)} - a) / ${(FALLS[3] - FALLS[2]).toFixed(1)}), 0.0, 1.0); }
+float sag(float a) { vec2 t = sagAt(a), s = t * t * (3.0 - 2.0 * t); return s.x * s.y; }
+void fallBack(inout vec3 at, inout vec3 normal) {
+  float a = dot(at - uGlottis, uLarynxUp);
+  vec2 t = sagAt(a), s = t * t * (3.0 - 2.0 * t), d = 6.0 * t * (1.0 - t) / vec2(${(FALLS[1] - FALLS[0]).toFixed(1)}, ${(FALLS[3] - FALLS[2]).toFixed(1)});
+  at += uLarynxBack * (uFall * s.x * s.y);
+  normal = normalize(normal - uLarynxUp * (uFall * (d.x * s.y - d.y * s.x) * dot(normal, uLarynxBack)));
+}`;
 
 /** The upper airway data file (sizes, sources and model settings), relative to sim/. */
 export const UPPER_FILE = 'data/anatomy/upper-airway.v0.1.json';
@@ -139,8 +157,8 @@ class SweptTube {
     return (v * v * v * s0 + (3 * u3 - 6 * u2 + 4) * s1 + (-3 * u3 + 3 * u2 + 3 * u + 1) * s2 + u3 * s3) / 6;
   }
 
-  /** Distance (negative inside) and world gradient in g. */
-  dist(q, g) {
+  /** Distance (negative inside) and world gradient in g. open: with its front left open, the side walls running straight on. */
+  dist(q, g, open = false) {
     // nearest point on the polyline: last time's segment first, then the blocks that could hold a nearer one
     let bi = this._last, best = this._seg(q, bi), bt = this._bt;
     for (const B of this.blocks) {
@@ -181,7 +199,8 @@ class SweptTube {
     if (this.sizeFn) { const z = this.sizeFn(arc + this.s0, this._sz); ax = z[0]; ay = z[1]; }
     else { const a0 = this.S[i], a1 = this.S[i + 1]; ax = a0[0] + (a1[0] - a0[0]) * u; ay = a0[1] + (a1[1] - a0[1]) * u; }
     const lx = rx * Xx + ry * Xy + rz * Xz;
-    const ly = rx * Nx + ry * Ny + rz * Nz;
+    let ly = rx * Nx + ry * Ny + rz * Nz;
+    if (open && ly > 0) ly = 0;
     // overshoot past either end (0 along the tube), so the ends are rounded caps
     let lz = 0, sgn = 0;
     const along = rx * Tx + ry * Ty + rz * Tz;
@@ -250,14 +269,19 @@ class AxialTube {
     this.widest = r - 2;
   }
 
-  /** Distance (negative inside) and world gradient in g. From limit upwards the caller does not need it: Infinity. */
-  dist(q, g, limit = Infinity) {
+  /**
+   * Distance (negative inside) and world gradient in g. From limit upwards the caller does not need it: Infinity. open:
+   * with its front left open, the side walls running straight on.
+   */
+  dist(q, g, limit = Infinity, open = false) {
     const T = this.T, X = this.X, N = this.N, p0 = this.p0;
     const rx = q[0] - p0[0], ry = q[1] - p0[1], rz = q[2] - p0[2];
     const s = rx * T[0] + ry * T[1] + rz * T[2];
     if (-s - this.widest > limit || s - this.len - this.widest > limit) return Infinity; // well past an end
     const sc = s < 0 ? 0 : s > this.len ? this.len : s;
-    const lx = rx * X[0] + ry * X[1] + rz * X[2], ly = rx * N[0] + ry * N[1] + rz * N[2];
+    const lx = rx * X[0] + ry * X[1] + rz * X[2];
+    let ly = rx * N[0] + ry * N[1] + rz * N[2];
+    if (open && ly > 0) ly = 0;
     if (this.round && lx * lx + ly * ly > (limit + this.round) * (limit + this.round) * 1.0001 && limit > -this.round) return Infinity;
     const sz = this.size(sc, this._s);
     const ay = ly >= 0 ? sz[1] : sz[2];
@@ -440,6 +464,7 @@ export class UpperAirway {
     this.widths = { in: val('glottic_width_in_mm'), out: val('glottic_width_out_mm') };
     this.folds = { cords: new Fold(M.glottis, (this.widths.in + this.widths.out) / 4), falseCords: new Fold(M.false_cords, M.false_cords.half_mm) };
     this.bare = false; // true: the field without them, for the drawn airway, which has them apart (mesh.js)
+    this.fall = 0;     // how far a relaxed throat has fallen back (mm)
     this.ae = M.ae_folds;
     this.wall = M.postcricoid_wall;
     this.mounds = M.arytenoid_mounds;
@@ -451,8 +476,10 @@ export class UpperAirway {
     this.bounds = { lo: lo.map((c) => c - 3), hi: hi.map((c) => c + 3) };
 
     // scratch
-    this._g = [0, 0, 0]; this._h = [0, 0, 0]; this._lg = [0, 0, 0];
+    this._g = [0, 0, 0]; this._h = [0, 0, 0]; this._lg = [0, 0, 0]; this._q = [0, 0, 0]; this._fg = [0, 0, 0]; this._bg = [0, 0, 0];
+    this._tilts = 0;       // set by sag()
     this.lastPiece = '';
+    this.lastFell = false; // whether the wall nearest the last point is one that falls back
   }
 
   /** U1 size stations (arc length from the incisors, lateral half-width, other half-width). */
@@ -478,12 +505,66 @@ export class UpperAirway {
     return [dot(r, this.A), dot(r, this.Pv), dot(r, this.L)];
   }
 
+  /** How far p is up the larynx (mm above the glottis), and how far a direction leads backwards. */
+  height(p) { const G = this.G, A = this.A; return (p[0] - G[0]) * A[0] + (p[1] - G[1]) * A[1] + (p[2] - G[2]) * A[2]; }
+  back(d) { return dot(d, this.Pv); }
+
+  /** How much of `fall` the front of the throat takes up at height a (0..1); how fast that changes per mm is left in this._tilts. */
+  sag(a) {
+    const [a0, a1, a2, a3] = FALLS;
+    this._tilts = 0;
+    if (a <= a0 || a >= a3) return 0;
+    if (a >= a1 && a <= a2) return 1;
+    const low = a < a1, w = low ? a1 - a0 : a3 - a2, t = (low ? a - a0 : a3 - a) / w;
+    this._tilts = (low ? 6 : -6) * t * (1 - t) / w;
+    return t * t * (3 - 2 * t);
+  }
+
   /**
-   * Signed distance (negative in the lumen); g gets an approximate unit gradient (out of the lumen). A piece too far
-   * away to change the answer is left out as soon as that is certain (each takes the limit from which it cannot), which
-   * is most of them at most places.
+   * Signed distance (negative in the lumen); g gets an approximate unit gradient (out of the lumen). In a relaxed throat
+   * the lumen is what is left between the front, which has fallen back, and the back and side walls, which stay.
    */
   phi(p, g) {
+    if (this.fall === 0) return this._rest(p, g);
+    const a = this.height(p);
+    this.lastFell = false;
+    if (a <= FALLS[0] || a >= FALLS[3]) return this._rest(p, g);
+    const d = this.fallenPhi(p, this.fall, g), e = this.backWall(p, this._bg, d);
+    if (!(e > d)) { this.lastFell = true; return d; }
+    this.lastPiece = 'pharynx'; this.lastLeaf = 0;
+    if (g) { g[0] = this._bg[0]; g[1] = this._bg[1]; g[2] = this._bg[2]; }
+    return e;
+  }
+
+  /** The field with all of it, the back wall too, moved back by `fall` as far as its height takes that up (each height slides on the next). */
+  fallenPhi(p, fall, g = null) {
+    const s = fall * this.sag(this.height(p)), tilts = fall * this._tilts, P = this.Pv, A = this.A, q = this._q, h = this._fg;
+    q[0] = p[0] - P[0] * s; q[1] = p[1] - P[1] * s; q[2] = p[2] - P[2] * s;
+    const d = this._rest(q, h), k = tilts * dot(h, P);
+    h[0] -= A[0] * k; h[1] -= A[1] * k; h[2] -= A[2] * k;
+    const l = Math.sqrt(dot(h, h)) || 1;
+    if (g) { g[0] = h[0] / l; g[1] = h[1] / l; g[2] = h[2] / l; }
+    return l > 1 ? d / l : d;
+  }
+
+  /** The back and side walls of the throat, which stay: its lumen with the front left open. At limit or below the caller does not need it. */
+  backWall(p, g, limit = -Infinity) {
+    let d = this.U1.dist(p, g, true);
+    if (d <= limit) return d;
+    const h = this._h, near = (v, k) => {
+      if (v < d) { g[0] = h[0]; g[1] = h[1]; g[2] = h[2]; }
+      if (v < Infinity) d = smin(d, v, k);
+    };
+    near(this.U3.dist(p, h, d + 2, true), 2);
+    for (const t of this.U4) near(t.dist(p, h, d + 4, true), 4);
+    return d;
+  }
+
+  /**
+   * The same field with nothing fallen back. A piece too far away to change the answer is left out as soon as that is
+   * certain (each takes the limit from which it cannot), which is most of them at most places.
+   */
+  _rest(p, g) {
     const lg = this._g, h = this._h, A = this.A, P = this.Pv, X = this.L, E = this.epi, G = this.G;
     // lumen pieces, joined by smooth unions: one that is k or more farther out than the rest does nothing
     let d = this.U1.dist(p, lg), gx = lg[0], gy = lg[1], gz = lg[2], piece = 'pharynx', v = this.U3.dist(p, h, d + 2);
@@ -702,7 +783,7 @@ export class UpperAirway {
     const d1 = this.U1.dist(p, h), s = this.U1.lastS + this.u1S.offset;
     const d3 = this.U3.dist(p, h);
     const dL = this.U4[0].dist(p, h), dR = this.U4[1].dist(p, h);
-    const E = this.epi, r = sub(p, E.B), dV = this._vallecula(dot(r, E.e), dot(r, E.x), dot(r, E.w), h);
+    const E = this.epi, back = this.fall * this.sag(a), r = [0, 1, 2].map((k) => p[k] - this.Pv[k] * back - E.B[k]), dV = this._vallecula(dot(r, E.e), dot(r, E.x), dot(r, E.w), h);
     let id = null, best = Infinity;
     const consider = (dd, name) => { if (dd < best) { best = dd; id = name; } };
     consider(d1, 'u1'); consider(d3, 'larynx'); consider(dL, 'piriform-L'); consider(dR, 'piriform-R'); consider(dV, 'vallecula');

@@ -190,7 +190,8 @@ go asks for it to be hidden, like the labels.
 
 From the mouth to just below the cords (rewritten in 0.16.0) the lines are written for a general or respiratory physician: how to steer through, where
 and how to give lignocaine, what to look for, and when to refer to ENT or call for help. They follow the Australian care pathway for head and neck cancer and state
-referral criteria where there are any. They are for teaching and do not replace local policy.
+referral criteria where there are any. They are for teaching and do not replace local policy. While the cords are locked shut in a laryngospasm, and while a
+relaxed throat has fallen back, what to do about that takes their place.
 
 ## The window
 

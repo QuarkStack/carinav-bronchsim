@@ -3,6 +3,7 @@
 import { SLOTS } from '../anatomy/tree.js';
 import { SECRETIONS } from '../scope/secretions.js';
 import { COUGHS } from '../scope/patient.js';
+import { STRENGTHS } from '../scope/lens-care.js';
 import { DualSenseHID } from '../input/dualsense-hid.js';
 import { loadRunSummaries } from '../debug/replay.js';
 import { fmtTime } from '../render/hud.js';
@@ -30,9 +31,16 @@ export function buildStart(app, o) {
   tgtSel.value = app.targetChoice;
   const mouthOpt = $('start-where').querySelector('option[value="mouth"]');
   if (mouthOpt) mouthOpt.disabled = !app.data.upper;
-  $('start-where').value = app.startWhere || 'trachea';
+  const whereSel = $('start-where');
+  whereSel.value = app.startWhere || 'trachea';
+  // the larynx and the throat are only there on the way in from the mouth
+  whereSel.onchange = () => { for (const k of ['spasm', 'throat']) $(`start-${k}-row`).hidden = whereSel.value !== 'mouth'; };
+  whereSel.onchange();
   $('start-secretions').value = app.secretions || 'none';
   $('start-coughs').value = app.coughs || 'usual';
+  $('start-lignocaine').value = String(app.lignocaine || STRENGTHS[0]);
+  $('start-spasm').value = app.spasm ? 'on' : 'off';
+  $('start-throat').value = app.throat || 'awake';
   const fromNote = $('start-from');
   if (fromNote && app.from === 'bubblesheet' && SLOTS.includes(app.targetChoice) && !app.fromShown) {
     fromNote.hidden = false;
@@ -115,7 +123,7 @@ export function buildStart(app, o) {
 
 /** The choices on the start screen, under the names main.js keeps them by. hasUpper: the mouth start can be used. */
 export function readStart(hasUpper) {
-  const drill = $('start-drill').value, where = $('start-where').value, sec = $('start-secretions').value, coughs = $('start-coughs').value;
+  const drill = $('start-drill').value, where = $('start-where').value, sec = $('start-secretions').value, coughs = $('start-coughs').value, strength = Number($('start-lignocaine').value);
   return {
     presetId: $('start-scope').value, approach: $('start-approach').value,
     runMode: $('start-mode').value === 'training' ? 'training' : 'practice',
@@ -123,5 +131,7 @@ export function readStart(hasUpper) {
     sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3',
     startWhere: where === 'lost' || (where === 'mouth' && hasUpper) ? where : 'trachea',
     secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual',
+    lignocaine: STRENGTHS.includes(strength) ? strength : STRENGTHS[0],
+    spasm: $('start-spasm').value === 'on', throat: $('start-throat').value === 'relaxed' ? 'relaxed' : 'awake',
   };
 }

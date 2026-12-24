@@ -1,7 +1,7 @@
 {
   "schema": "carinav.learning-points",
-  "version": "0.3.0",
-  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any). For teaching; not a protocol.",
+  "version": "0.4.0",
+  "description": "Learning points shown in practice mode for the airway the tip is in (aid: Learning points, I). Own wording. Sizes and rates below the cords are the anatomy table's (data/anatomy/airway-tree.v0.3.json), which cites its sources; the rest is standard bronchoscopic anatomy (refs below, listed in NOTICE.md). upper: the parts above and just below the cords, at the level of a general or respiratory physician: what to look for, and when to refer to ENT (Australian criteria where there are any); spasm and fallen take the place of those while the cords are locked shut, or while a relaxed throat has fallen back. For teaching; not a protocol.",
   "refs": {
     "nomenclature": "Jackson and Huber, Dis Chest 1943; Boyden, Segmental Anatomy of the Lungs, 1955; subsegment letters as in Yamashita 1978",
     "litfl": "Life in the Fast Lane, Bronchoscopic anatomy (educational review)",
@@ -24,6 +24,12 @@
     "isln": "The sensory gatekeeper of the larynx: anatomy and clinical importance of the internal branch of the superior laryngeal nerve. Diagnostics 2025;15(13):1711",
     "awake": "Bhaskar SB. Flexible fibreoptic bronchoscopy. Karnataka Anaesth J: jaw thrust, tongue forward, deep breath",
     "one": "1% against 2% lignocaine, sprayed as you go (randomised trial). Egypt J Bronchol 2025, doi 10.1186/s43168-025-00370-w",
+    "qrh": "Association of Anaesthetists, Quick Reference Handbook, 3-6 Laryngospasm and stridor, version 1",
+    "spasms": "Visvanathan T, Kluger M, Webb R, Westhorpe R. Crisis management during anaesthesia: laryngospasm. Qual Saf Health Care 2005;14:e3, doi 10.1136/qshc.2002.004275 (189 Australian reports)",
+    "larson": "Life in the Fast Lane, Laryngospasm (educational review)",
+    "fallback": "Kuna ST, Woodson LC, Solanki DR, et al. Effect of progressive mandibular advancement on pharyngeal airway size in anesthetized adults. Anesthesiology 2008;109:605-612, doi 10.1097/ALN.0b013e31818709fa",
+    "thrust": "Vonk PE, Uniken Venema JAM, Hoekema A, et al. Jaw thrust versus a mandibular advancement device in sleep endoscopy. J Clin Sleep Med 2020;16:1021-1027, doi 10.5664/jcsm.8378",
+    "pg09": "Australian and New Zealand College of Anaesthetists, PG09(G) Guideline on procedural sedation, 2023",
     "general": "Standard teaching, no single source"
   },
   "subsegment": {
@@ -81,7 +87,18 @@
       "As sensitive as the cords. Give 2 mL of 1% as soon as you are through, before you look round; then the same at the carina and in each main bronchus. 1% works as well as 2% for half the dose.",
       "Keep a running total: each 2 mL of 1% is 20 mg. Levels peak 20 to 45 minutes after a dose. Dizzy, tingling lips, ringing ears or twitching: stop giving it and treat as toxicity.",
       "A smooth ring of scar, or swollen red tissue at the cricoid, is often taken for asthma for years: past intubation, or granulomatosis with polyangiitis. Note its distance below the cords, its length and the lumen left. Refer to ENT or an airway service; do not biopsy or push past a tight one."
-    ], "refs": ["one", "bts", "stenosis", "general"] }
+    ], "refs": ["one", "bts", "stenosis", "general"] },
+    "spasm": { "title": "Laryngospasm", "points": [
+      "The cords clamp shut, with a crowing stridor or no sound at all. Draw back above them, suck away blood and secretions, then leave the larynx alone. Never push through.",
+      "100% oxygen by a tight mask with continuous pressure, a jaw thrust, and firm pressure inwards and forwards in the notch behind each earlobe (Larson's point). It is usually brief.",
+      "Not easing, or the saturation falling: call anaesthetics. Propofol 0.25 to 0.5 mg/kg IV, then suxamethonium 0.25 to 0.5 mg/kg IV (4 mg/kg IM with no cannula), ready to intubate.",
+      "Then watch for another, and for pulmonary oedema from breathing in against shut cords (4% of 189 Australian reports). Numb the larynx before you go back."
+    ], "refs": ["qrh", "spasms", "larson", "general"] },
+    "fallen": { "title": "A relaxed throat", "points": [
+      "Sedation lets the base of the tongue and the epiglottis fall back, more with each breath in. In nine healthy adults given propofol the gap behind the epiglottis closed in two and halved in the rest.",
+      "Ask for a jaw thrust: fingers behind the angles of the jaw, lifted forwards. It opens the throat behind the tongue and epiglottis better than behind the soft palate, where a nasal airway helps.",
+      "Snoring is a part-blocked airway; a chest that heaves in silence, a blocked one. ANZCA advises waveform capnography for moderate sedation: the trace goes flat well before the saturation falls, above all on oxygen. Give no more sedation."
+    ], "refs": ["fallback", "thrust", "pg09", "general"] }
   },
   "airways": {
     "TR": { "points": [

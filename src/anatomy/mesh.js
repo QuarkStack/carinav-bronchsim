@@ -20,6 +20,7 @@
 import { clamp, smoothstep } from '../math.js';
 import { slicesAlong } from './slices.js';
 import { foldMesh, leanToFolds, FOLD_TISSUE } from './folds.js';
+import { FALLS } from './upper.js';
 
 const BLOCK = 8; // cells per block side
 // how strongly the cartilage shows through: rings in the trachea, plates that fade out toward the segments
@@ -35,8 +36,37 @@ export function buildAirwayMesh(sdf, opts = {}) {
   try {
     const m = meshOf(sdf, opts);
     leanToFolds(sdf.upper, m);
-    return withFolds(m, foldMesh(sdf.upper));
+    return withFolds(withBackWall(m, sdf.upper), foldMesh(sdf.upper));
   } finally { sdf.upper.bare = false; }
+}
+
+/**
+ * The airway's arrays with the back and side walls of the throat after them a second time (aBranch -2). In a relaxed throat
+ * the first ones fall back with the tongue and the epiglottis (FALL_GLSL) and these stay, so that whichever is nearer the
+ * lens is where the field (upper.js) has the wall.
+ */
+function withBackWall(m, upper) {
+  const g = [0, 0, 0], p = [0, 0, 0], copy = new Map(), from = [], index = [], nv = m.aTis.length;
+  const stays = (i) => {
+    if (m.aTis[i] < 0.99) return false;
+    for (let k = 0; k < 3; k++) p[k] = m.position[3 * i + k];
+    const a = upper.height(p);
+    return a > FALLS[0] - 1 && a < FALLS[3] + 1 && Math.abs(upper.backWall(p, g)) < 0.35;
+  };
+  const known = new Int8Array(nv).fill(-1), on = (i) => (known[i] < 0 ? (known[i] = stays(i) ? 1 : 0) : known[i]);
+  for (let t = 0; t < m.index.length; t += 3) {
+    if (!on(m.index[t]) || !on(m.index[t + 1]) || !on(m.index[t + 2])) continue;
+    for (let k = 0; k < 3; k++) { const i = m.index[t + k]; if (!copy.has(i)) { copy.set(i, nv + from.length); from.push(i); } index.push(copy.get(i)); }
+  }
+  const out = { ...m };
+  for (const [k, a] of Object.entries(m)) {
+    if (!(a instanceof Float32Array)) continue;
+    const n = a.length / nv; out[k] = new Float32Array(a.length + n * from.length); out[k].set(a);
+    from.forEach((i, j) => out[k].set(a.subarray(n * i, n * i + n), a.length + n * j));
+  }
+  out.aBranch.fill(-2, nv);
+  out.index = new Uint32Array(m.index.length + index.length); out.index.set(m.index); out.index.set(index, m.index.length);
+  return out;
 }
 
 /** The airway's arrays with those of the cords (foldMesh) after them. */

@@ -11,7 +11,7 @@ import { BTN } from './control-frame.js';
 import { defaultSettings, keyAction } from './settings.js';
 
 const DEG = Math.PI / 180;
-const PRESSED = ['recentre', 'spray', 'labels', 'overview', 'pause', 'name']; // act once, on the press
+const PRESSED = ['recentre', 'spray', 'jaw', 'labels', 'overview', 'pause', 'name']; // act once, on the press
 const SUCTION_START = 0.2; // how far the first touch of the key presses the suction button
 
 export class KeyboardMouse {
@@ -150,6 +150,7 @@ export class KeyboardMouse {
       if (s === 0) acc.suction = 1;
     } else this._suckS = 0;
     if (this._held('flush')) acc.held |= BTN.flush;
+    if (this._held('jaw')) acc.held |= BTN.jaw;
     acc.pressed |= this.edges;
     this.edges = 0;
   }

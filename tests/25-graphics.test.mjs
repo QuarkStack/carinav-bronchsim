@@ -61,14 +61,14 @@ test('speed test: times each preset without its warm-up, and chooses the best th
   assert.deepEqual(choosePreset({ low: 60, medium: 90, high: 200, ultra: 400 }), { preset: 'low', fps: 0 });
 });
 
-test('graphics menu: between Controls and Help on the start screen, above Main menu when paused', () => {
+test('graphics and sound: between Controls and Help on the start screen, above Main menu when paused', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const ids = [...html.matchAll(/<button id="([^"]+)"/g)].map((m) => m[1]);
   const after = (id) => ids[ids.indexOf(id) + 1];
   assert.equal(after('start-controls'), 'start-graphics');
-  assert.equal(after('start-graphics'), 'start-help');
-  assert.equal(after('pause-graphics'), 'pause-menu');
-  assert.ok(html.includes('id="graphics"'));
+  assert.equal(after('start-graphics'), 'start-sound'); assert.equal(after('start-sound'), 'start-help');
+  assert.equal(after('pause-graphics'), 'pause-sound'); assert.equal(after('pause-sound'), 'pause-menu');
+  assert.ok(html.includes('id="graphics"') && html.includes('id="sound"'));
 });
 
 test('wall shader: gradients only where every point takes them', () => {

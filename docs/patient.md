@@ -1,4 +1,4 @@
-# The patient: breathing, cough and lignocaine (0.16.0)
+# The patient: breathing, cough, lignocaine, laryngospasm and a relaxed throat (0.17.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -49,6 +49,8 @@ seconds in which little sets it off. In each cough:
 - in the trachea and main bronchi the back wall bulges forward and the picture is lost for about a third of a second, in
   streaks and flashes, and comes back dark. Each next cough of a fit takes about a quarter less of the view. Above the cords it blurs;
 - every cough shakes the picture;
+- it is heard: a recording picked at random, one of two for the first cough of a fit and one of four for the later ones, a little
+  quieter when the cough is weaker (M or the Sound window turns it off; the choice of recording changes nothing in the run);
 - the air carries fluid back up the airway, and up to 14 drops land on the lens, from the last cough of a fit as from the first.
 
 The scope itself is not moved by a cough, and the bulging wall is drawn only. In practice mode a line says what set off a cough, once for
@@ -56,11 +58,21 @@ each cause and place in a run. The panel counts the coughs, and the results say 
 
 ## Lignocaine
 
-**G** (Create on the controller, or the Lignocaine button) gives one dose down the scope: 2 mL of 1%, 20 mg, the British Thoracic
-Society's spray-as-you-go dose. One press is one dose, a second apart at least.
+**G** (Create on the controller, or the Lignocaine button) gives one dose down the scope: 2 mL, the British Thoracic Society's
+spray-as-you-go volume. One press is one dose, a second apart at least. The start screen sets the strength:
+
+| Strength | A dose is | Where it is used |
+| --- | --- | --- |
+| 1% (the default) | 20 mg | What the British Thoracic Society recommends (2013, grade A): the volume, not the strength, decides how well it works. In a randomised trial 1% settled the cough as well as 2%, for about half the dose ([2025](https://doi.org/10.1186/s43168-025-00370-w)) |
+| 2% | 40 mg | The most common: 61% of 105 respiratory physicians asked in the UK used it, 21% used 1% ([2013](https://publications.ersnet.org/content/erj/42/suppl57/p3775)) |
+| 4% | 80 mg | The topical solution, for the throat and larynx: 1 to 5 mL (Australian product information) |
+
+No Australian hospital's protocol with its strengths was found in public. Here all three numb alike, as the trials suggest; what
+changes is the milligrams, and so how soon the limit comes.
 
 - It shows as a quick spray from 3 o'clock, wets the walls over the next 5 cm and joins the fluid in the airway, so it runs down and
-  can be sucked out like saline.
+  can be sucked out like saline. It counts as fluid: the panel's Fluid line and the results add it to the saline as volume instilled,
+  and what comes back is measured against both.
 - It stings first: in the reference clip two of three squirts set off a cough.
 - It then numbs the part it lands in (larynx, trachea, right lung or left lung), and less the parts next to it. Each dose takes away
   about half of what that part still feels, over about half a minute. In a patient it takes 3 to 5 minutes (British Thoracic Society
@@ -69,7 +81,42 @@ Society's spray-as-you-go dose. One press is one dose, a second apart at least.
   2020): about 500 mg for the 70 kg, 175 cm patient here (56 kg lean). Symptoms of toxicity are common above 9.6 mg/kg (British Thoracic
   Society 2013), and much less is usually enough. Throat spray given before the scope goes in counts too in practice, and is left out here.
 
+## Laryngospasm
+
+A choice on the start screen for a mouth start, off unless you switch it on. In flexible bronchoscopy it is uncommon: with bronchospasm
+it is reported in 0.26 to 2% ([Stahl 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4613418/)). Switched on, it comes far more often than that, so that it can be practised.
+
+- **What sets it off**: touching, squirting or flushing a larynx that has not been numbed. A brush against the cords is borne; a second or two
+  of pressing on them is not, nor is one flush after another. It settles again within about six seconds of being left alone. Lignocaine
+  on the larynx first takes most of the risk away. Most of 189 Australian reports had the same cause, direct irritation of the airway
+  ([Visvanathan 2005](https://pmc.ncbi.nlm.nih.gov/articles/PMC1744026)).
+- **What happens**: a cough under way ends, then the cords and the false cords above them shut tight together and stay shut. Nothing
+  gets through: do not push. With the scope between them they close round it.
+- **What ends it**: leaving the larynx alone. It lasts 20 to 40 s from the last touch, about two and a half times shorter with a jaw thrust, shorter in a
+  numbed larynx, longer with the scope still between the cords. Then they open over about three seconds, with a deep breath in.
+- Oxygen under pressure, pressing behind the earlobes, propofol and suxamethonium are in the learning points that take the place of
+  the larynx's while it lasts. They are not simulated, nor is the falling oxygen level.
+- Practice says what set it off and what to do; training leaves that to the results, which give the number, the seconds the cords were
+  shut and the causes.
+
+## A relaxed throat and the jaw thrust
+
+The other choice for a mouth start, also off by default. In a sedated patient on their back the base of the tongue and the epiglottis fall
+back towards the back wall of the throat, further with each breath in, and close the view.
+
+- **How far**: magnetic resonance pictures of nine healthy adults ([Kuna 2008](https://pmc.ncbi.nlm.nih.gov/articles/PMC2614140)) give the depth behind the tip of the epiglottis as
+  11.6 mm awake, 5.4 with propofol and 9.3 with the jaw then moved fully forward. The throat here is deeper (18 mm), so it keeps the shares: 47% and
+  80%. A breath in narrows it to 2 to 3 mm; in two of the nine it shut altogether.
+- **Jaw thrust**: J (D-pad left, or the Jaw thrust button), which an assistant holds for you. A tap keeps it on until the next tap; a press of longer than
+  0.4 s holds it only while it lasts. The panel says when it is on, and the results how often and for how long.
+- The throat is soft: it slows as it comes down on the scope, rests on it with at most about 0.3 N and gives way when the scope presses harder. So the
+  scope still goes through without a jaw thrust, but you see little on the way.
+- What is drawn, what the scope feels and the landmarks all follow one number, how far the throat has fallen back (`src/scope/throat.js`,
+  `src/anatomy/upper.js`). The larynx, the mouth and the back wall stay where they are.
+- Snoring, a blocked airway and the oxygen level are not simulated.
+
 ## Replays
 
-A replay keeps the doses and how brisk the patient was, and breathes and coughs just as the run did. Older replays play back
-without a cough. In them, and with the cough reflex off, a run that starts in the trachea goes exactly as before, to the last bit.
+A replay keeps the doses, how brisk the patient was, the choices above and the jaw thrust, and breathes, coughs and goes into spasm just as the
+run did. Older replays play back without a cough. In them, and with the cough reflex off, a run that starts in the trachea goes exactly as
+before, to the last bit.

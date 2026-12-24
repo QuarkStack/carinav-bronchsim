@@ -5,7 +5,7 @@ import { SLOTS, RIGHT_SLOTS, LEFT_SLOTS } from '../anatomy/tree.js';
 import { LOST_NAMES } from '../drills/drill-reach.js';
 import { NEUTRAL_DEG } from '../drills/naming.js';
 import { BLOODY } from '../scope/secretions.js';
-import { DOSE_LIMIT } from '../scope/lens-care.js';
+import { CARE, DOSE_LIMIT } from '../scope/lens-care.js';
 import { slotStatus } from '../render/results-map.js';
 import { AIDS, fmtTime } from '../render/hud.js';
 import { $, el, lowerFirst } from './dom.js';
@@ -32,7 +32,7 @@ export function fillResults(s, o) {
     ['Excess force events', String(s.excessForce)],
     ['Peak frontal tip force', s.frontalMaxN == null ? '-' : `${s.frontalMaxN.toFixed(2)} N`],
     [`Time with the frontal tip force over ${s.traumaN ?? 0.8} N (the range reported for mucosal trauma)`, s.frontalOverS == null ? '-' : `${s.frontalOverS.toFixed(1)} s`],
-    ...lensRows(s.lensCare, o.drops),
+    ...lensRows(s.lensCare, o.drops, s.patient),
     ...patientRows(s.patient),
     ['Centred while moving (central half of the lumen)', s.centringGoodPct == null ? '-' : `${s.centringGoodPct.toFixed(0)}% of moving time`],
     ['Mean angle between view and bronchus', s.axisAngleDeg == null ? '-' : `${s.axisAngleDeg.toFixed(0)}°`],
@@ -115,16 +115,18 @@ function describeAidUse(use) {
 }
 
 /** The results' rows on the lens and the suction (runs recorded before v0.10.0 have none). */
-function lensRows(c, drops) {
+function lensRows(c, drops, patient) {
   if (!c) return [];
   const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
+  const doses = (patient && patient.doses) || 0, lignoMl = c.lignocaineMl ?? doses * CARE.doseMl.value; // (not in the runs recorded before v0.17.0)
+  const inMl = c.salineMl + lignoMl, of = [[c.salineMl, 'saline', c.flushes, 'flush', 'flushes'], [lignoMl, 'lignocaine', doses, 'dose', 'doses']].filter(([ml]) => ml > 0);
   return [
-    ['Saline instilled', c.flushes ? `${c.salineMl.toFixed(1)} mL in ${c.flushes} ${c.flushes === 1 ? 'flush' : 'flushes'}` : 'None'],
+    ['Fluid instilled', inMl ? `${inMl.toFixed(1)} mL: ${of.map(([ml, what, n, one, more]) => `${what} ${ml.toFixed(1)} mL in ${n} ${n === 1 ? one : more}`).join(', ')}` : 'None'],
     // (runs recorded before v0.11.0 have no account of where it went)
     // All that came up, saline or not, since a suction trap cannot tell them apart: it can be more than was instilled.
-    ...((c.flushes || c.suckedMl) && c.suckedMl !== undefined ? [
-      ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${c.salineMl ? ` (${Math.round((100 * c.suckedMl) / c.salineMl)}% of the saline volume)` : ''}`],
-      ...(c.flushes ? [['Fluid balance', `${Math.abs(c.salineMl - c.suckedMl).toFixed(1)} mL ${c.salineMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
+    ...((inMl || c.suckedMl) && c.suckedMl !== undefined ? [
+      ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${inMl ? ` (${Math.round((100 * c.suckedMl) / inMl)}% of the volume instilled)` : ''}`],
+      ...(inMl ? [['Fluid balance', `${Math.abs(inMl - c.suckedMl).toFixed(1)} mL ${inMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
     ] : []),
     ...(c.bleeding ? [['Bleeding from', `${LOST_NAMES[c.bleeding.slot] || c.bleeding.slot}: ${c.bleeding.lostMl.toFixed(0)} mL so far, ${c.bleeding.stopped ? 'stopped' : 'still oozing at the end'}`]] : []),
     ...(c.secretions ? [
@@ -137,15 +139,18 @@ function lensRows(c, drops) {
   ];
 }
 
-/** The lignocaine given, and the coughs with what set them off (runs recorded before v0.15.0 have neither). */
+/** The lignocaine given, the coughs and spasms with what set them off, and the jaw thrust (runs recorded before v0.15.0 have none of it). */
 function patientRows(p) {
   if (!p) return [];
   const { mgPerKg, leanKg } = DOSE_LIMIT, times = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
-  const by = [['touch', 'touching the wall'], ['lignocaine', 'the lignocaine itself'], ['saline', 'saline']].filter(([k]) => p.by[k]).map(([k, what]) => `${what} ${p.by[k]}`);
+  const setOff = (by) => `set off by: ${[['touch', 'touching the wall'], ['lignocaine', 'the lignocaine itself'], ['saline', 'saline']].filter(([k]) => by[k]).map(([k, what]) => `${what} ${by[k]}`).join(', ')}`;
+  const S = p.spasm, relaxed = p.throat === 'relaxed';
   return [
     [`Lignocaine down the scope (limit ${mgPerKg} mg/kg of lean body weight, everything counted: about ${50 * Math.round((mgPerKg * leanKg) / 50)} mg in this 70 kg patient)`,
-      p.doses ? `${p.lignocaineMg} mg in ${times(p.doses, 'dose')}: ${(p.lignocaineMg / leanKg).toFixed(1)} mg/kg` : 'None'],
-    ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'fit')}, set off by: ${by.join(', ')}` : 'None'],
+      p.doses ? `${p.lignocaineMg} mg in ${times(p.doses, 'dose')} of ${CARE.doseMl.value} mL of ${p.strength || 1}%: ${(p.lignocaineMg / leanKg).toFixed(1)} mg/kg` : 'None'],
+    ['Coughs', p.reflex === 'none' ? 'Cough reflex off' : p.bouts ? `${p.coughs} in ${times(p.bouts, 'fit')}, ${setOff(p.by)}` : 'None'],
+    ...(S ? [['Laryngospasm', S.times ? `${times(S.times, 'time')}, the cords shut for ${Math.round(S.s)} s in all${S.shut ? ' and still shut at the end' : ''}; ${setOff(S.by)}` : 'None']] : []),
+    ...(p.jaw ? [[`Jaw thrust${relaxed ? ' (relaxed throat)' : ''}`, p.jaw.times ? `Held ${times(p.jaw.times, 'time')}, ${Math.round(p.jaw.s)} s in all` : 'Not used']] : []),
   ];
 }
 

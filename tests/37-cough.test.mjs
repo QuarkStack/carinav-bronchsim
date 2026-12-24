@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anatomy, scopes, scoring } from './helpers.mjs';
 import { Patient, PATIENT, COUGHS } from '../src/scope/patient.js';
-import { LensCare, CARE, DOSE_MG, DOSE_LIMIT } from '../src/scope/lens-care.js';
+import { LensCare, CARE, doseMg, STRENGTHS, DOSE_LIMIT } from '../src/scope/lens-care.js';
 import { AirwayFluid } from '../src/scope/fluid.js';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { BTN } from '../src/input/control-frame.js';
@@ -121,8 +121,8 @@ test('a dose stings, then numbs the part it lands in, and the parts next to it l
   assert.ok(brisk >= 15, `...but sets off a brisk one (${brisk} of 20)`);
 });
 
-test('a press gives one dose of 2 mL, 20 mg; holding it gives no more, and the next needs a second', () => {
-  assert.equal(CARE.doseMl.value, 2); assert.equal(DOSE_MG, 20);
+test('a press gives one dose of 2 mL, 20 mg of the usual 1%; holding it gives no more, and the next needs a second', () => {
+  assert.equal(CARE.doseMl.value, 2); assert.deepEqual(STRENGTHS.map(doseMg), [20, 40, 80]);
   assert.ok(DOSE_LIMIT.mgPerKg * DOSE_LIMIT.leanKg > 480 && DOSE_LIMIT.mgPerKg * DOSE_LIMIT.leanKg < 520);
   const ml = (f) => { const t = f.total(); return t.airways + t.distal + t.gone; };
   const c = new LensCare({ sdf: plain.sdf, presetId: 'standard', tipR: 2.4, nearMm: 3, gap: 50, seed: 's' }), lens = { pos: middle('TR'), fwd: airway.byId.TR.dir, up: [0, 1, 0] };
@@ -131,7 +131,22 @@ test('a press gives one dose of 2 mL, 20 mg; holding it gives no more, and the n
   assert.ok(Math.abs(ml(c.fluid) - 2) < 1e-6, `${ml(c.fluid)} mL in the airway`);
   assert.equal(run(0.1, false) + run(0.1, true), 1); assert.equal(run(0.1, false) + run(0.1, true), 0, 'too soon');
   run(1, false); assert.equal(run(0.1, true), 1); assert.equal(c.count.doses, 3);
-  assert.equal(c.count.salineMl, 0, 'counted as doses, not as saline');
+  run(1, false); assert.equal(c.count.salineMl, 0, 'not counted as saline...'); assert.ok(Math.abs(c.count.lignocaineMl - 6) < 1e-9, '...but by itself, in mL');
+});
+
+test('lignocaine counts as fluid given: with the saline in the tally, and at the strength chosen in the milligrams', () => {
+  const at = (lignocaine) => {
+    const d = new ReachDrill({ airway: plain.airway, sdf: plain.sdf, scopes, scoring, presetId: 'standard', seed: 'ml-1', autoFinish: false, ...(lignocaine ? { lignocaine } : {}) });
+    for (let k = 0; k < 120 * 6; k++) d.tick({ advance: k < 200 ? 0.5 : 0, roll: 0, lever: 0, suction: k > 480 ? 1 : 0, buttons: k === 210 || k === 360 ? BTN.spray : k > 60 && k < 70 ? BTN.flush : 0 });
+    const ro = d.readout(), s = d.finish(); return { d, ro, c: s.lensCare, p: s.patient };
+  };
+  const one = at(), two = at(2), four = at(4);
+  assert.ok(Math.abs(one.c.lignocaineMl - 4) < 1e-6 && Math.abs(one.c.salineMl - 2) < 1e-6, JSON.stringify([one.c.lignocaineMl, one.c.salineMl])); assert.ok(Math.abs(one.ro.instilledMl - 6) < 1e-6, 'both');
+  assert.deepEqual([one, two, four].map((r) => [r.p.lignocaineMg, r.p.strength, r.ro.lignocaineMg]), [[40, 1, 40], [80, 2, 80], [160, 4, 160]]);
+  assert.deepEqual([one, two, four].map((r) => r.d.header.lignocaine), [undefined, 2, 4], 'the usual 1% is not written down');
+  assert.equal(two.d.rod.stateHash(), one.d.rod.stateHash()); assert.deepEqual(two.c, one.c, 'the same volume, so the same fluid');
+  assert.equal(at(3).p.strength, 1, 'no such strength: 1%');
+  const again = rerunReplay(four.d.replay, { buildAirway: () => plain, scopes, scoring }).drill; assert.deepEqual(again.summary.patient, four.p);
 });
 
 test('a cough carries fluid up the airway, loses none of it on the way, and clears some past the top', () => {

@@ -44,9 +44,18 @@ test('every part of the upper airway has points: what to look for, and when to r
   }
   assert.deepEqual(upperLearning(lp, 'piriform-L').points, upperLearning(lp, 'piriform-R').points);
   for (const [id, e] of Object.entries(lp.upper)) {
-    assert.ok(UPPER_REGIONS[id] || UPPER_REGIONS[`${id}-L`], id);
+    assert.ok(UPPER_REGIONS[id] || UPPER_REGIONS[`${id}-L`] || ['spasm', 'fallen'].includes(id), id);
     for (const ref of e.refs) assert.ok(lp.refs[ref], `${id}: ${ref}`);
   }
   for (const id of ['outside', 'oropharynx', 'hypopharynx', 'vallecula', 'piriform', 'oesophagus', 'larynx', 'subglottis']) assert.ok(lp.upper[id].points.some((t) => /ENT/.test(t)), id);
   for (const none of [null, undefined, 'RUL']) assert.equal(upperLearning(lp, none), null);
+});
+
+test('what has to be dealt with first comes instead: shut cords anywhere, a fallen throat only where it has fallen', () => {
+  for (const [state, id, title, says] of [[{ spasm: true }, 'larynx', 'Laryngospasm', /suxamethonium/], [{ spasm: true, fallen: true }, null, 'Laryngospasm', /jaw thrust/], [{ fallen: true }, 'hypopharynx', 'A relaxed throat', /jaw thrust/]]) {
+    const r = upperLearning(lp, id, state);
+    assert.equal(r.title, title); assert.ok(r.points.length >= 3 && r.points.some((t) => says.test(t)), title);
+    for (const t of r.points) assert.ok(t.length < 240, `${title}: ${t.length} letters`);
+  }
+  for (const id of ['oral', 'larynx', 'subglottis', 'oesophagus']) assert.equal(upperLearning(lp, id, { fallen: true }).title, UPPER_REGIONS[id]);
 });

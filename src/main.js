@@ -19,12 +19,12 @@ import { KeyboardMouse } from './input/keyboard-mouse.js';
 import { TouchControls } from './input/touch.js';
 import { GamepadInput } from './input/gamepad.js';
 import { DualSenseHID } from './input/dualsense-hid.js';
-import { ReachDrill, LOST_STARTS, LOST_SKIP, ReplaySource, rerunReplay, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
+import { ReachDrill, LOST_STARTS, LOST_SKIP, ReplaySource, rerunReplay, optionsOf, SIM_VERSION, presetPhysics } from './drills/drill-reach.js';
 import { readReplay, saveRun, loadReplay } from './debug/replay.js';
 import { saveTargetRun } from './drills/segment-stats.js';
 import { learningFor, upperLearning } from './ui/learning.js';
 import { DebugPanel } from './debug/debug-panel.js';
-import { CARE } from './scope/lens-care.js';
+import { CARE, STRENGTHS } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
 import { SECRETIONS } from './scope/secretions.js';
 import { COUGHS } from './scope/patient.js';
@@ -34,6 +34,8 @@ import { N_PER_NEWTON } from './scope/rod-units.js';
 import { ControlsDialog } from './ui/controls-dialog.js';
 import { GraphicsDialog } from './ui/graphics-dialog.js';
 import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
+import { SoundDialog } from './ui/sound-dialog.js';
+import { Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
 import { buildStart, readStart } from './ui/start-screen.js';
 import { loading } from './ui/loading.js';
@@ -65,11 +67,12 @@ const app = {
   drillType: 'segment-reach', sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
-  dialog: null, // 'controls', 'graphics' or 'confirm' while one is open: the scope ignores input
+  dialog: null, // 'controls', 'graphics', 'sound' or 'confirm' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
 const settings = loadSettings();
 const gfx = loadGraphics(); // this computer's graphics settings (render/graphics.js)
+const sounds = new Sounds(loadSound()); // audio/sounds.js
 const viewPose = { fwd: null, up: null }; // smoothed camera direction (display only)
 const rumbleGate = new RumbleGate(); // rumble only while moving (settings.rumble.onlyMoving)
 const bumps = new BumpDetector(); // short pulses when the tip force jumps (settings.rumble.bump)
@@ -117,7 +120,7 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled })) fitLegend(); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters) })) fitLegend(); }
 
 /** The keys and controller buttons an action has now (feedback 19/12/2026), as { keys: ['N'], pads: ['Square'] }. */
 function controlsFor(action) {
@@ -193,20 +196,24 @@ const graphics = new GraphicsDialog($('graphics'), {
       });
     } finally { app.testing = false; lastT = performance.now(); applyGraphics(); }
   },
-  onClose: () => { app.dialog = null; document.body.classList.remove('graphics-open'); },
+  onClose: closeAside,
 });
-function openGraphics() {
-  app.dialog = 'graphics';
-  document.body.classList.add('graphics-open');
-  graphics.show(gfx);
-}
+/** The Graphics and Sound windows stand at the side, with the picture left clear. */
+function openAside(name) { app.dialog = name; document.body.classList.add('aside-open'); }
+function closeAside() { app.dialog = null; document.body.classList.remove('aside-open'); }
+function openGraphics() { openAside('graphics'); graphics.show(gfx); }
 applyGraphics();
-// Escape closes the Controls or Graphics dialog (the x button in its corner does the same); while a key is being
+const sound = new SoundDialog($('sound'), sounds, { onChange: soundChanged, onClose: closeAside });
+function openSound() { openAside('sound'); sounds.wake(); sound.show(); }
+function soundChanged() { saveSound(sounds.set); sounds.wake(); sounds.apply(); }
+for (const act of ['keydown', 'pointerdown']) window.addEventListener(act, () => sounds.wake(), true); // a page may only be heard after one
+// Escape closes the Controls, Graphics or Sound dialog (the x button in its corner does the same); while a key is being
 // reassigned the Controls dialog's own capture takes Escape first and cancels that instead.
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape') return;
   if (app.dialog === 'controls' && !kbm.capture) { controls.hide(); e.preventDefault(); }
   if (app.dialog === 'graphics') { graphics.hide(); e.preventDefault(); }
+  if (app.dialog === 'sound') { sound.hide(); e.preventDefault(); }
 }, true);
 kbm.attach(window, canvas);
 kbm.onToggle = (name) => { if (name === 'debug') debug.toggle(); };
@@ -227,6 +234,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') setAid('tracker', !app.ui.tracker);
   if (e.code === 'KeyP') setAid('where', !app.ui.where);
   if (e.code === 'KeyI') setAid('learn', !app.ui.learn);
+  if (e.code === 'KeyM') { sounds.set.on = !sounds.set.on; soundChanged(); if (app.dialog === 'sound') sound.sync(); toast(sounds.set.on ? 'Sound on' : 'Sound off', 1500); }
   if (e.code === 'BracketLeft') overview.angle -= 30 * DEG;
   if (e.code === 'BracketRight') overview.angle += 30 * DEG;
   if (e.code === 'Equal') overview.zoomBy(1.4);
@@ -400,6 +408,7 @@ function newRun() {
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs,
+    lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
   });
   if (app.startWhere === 'lost') {
     // lost-scope start: a random airway this scope can be placed in; if the placement fails, another (at most 3)
@@ -438,6 +447,7 @@ function newRun() {
   const preset = app.drill.preset;
   scopeView.setFov(v(preset.fov_deg) || 120);
   $('replay-bar').hidden = true;
+  showLegend(); // (the jaw thrust is in it only where it does something)
   rebuildDebug();
 }
 
@@ -552,7 +562,7 @@ function menuContext() {
   if (app.namer) return null;
   const card = (root) => root.querySelector('.card') || root;
   if (app.dialog === 'confirm') { const root = $('confirm'); return { key: 'confirm', root, scroll: card(root), def: $('confirm-cancel'), close: $('confirm-cancel') }; }
-  if (app.dialog === 'controls' || app.dialog === 'graphics') { const root = $(app.dialog); return { key: app.dialog, root, scroll: card(root), close: root.querySelector('.ctl-close') }; }
+  if (['controls', 'graphics', 'sound'].includes(app.dialog)) { const root = $(app.dialog); return { key: app.dialog, root, scroll: card(root), close: root.querySelector('.ctl-close') }; }
   if (app.dialog || !app.overlay) return null;
   if (!$('help').hidden) return { key: 'help', root: $('help'), scroll: $('help'), def: $('help-close'), close: $('help-close') };
   const root = $(app.overlay);
@@ -637,13 +647,7 @@ function startReplay(buffer) {
   try { rp = readReplay(buffer); } catch (err) { toast('Not a replay file from this simulator'); return; }
   const h = rp.header;
   const go = () => {
-    const { scopes, scoring } = app.data;
-    app.drill = new ReachDrill({
-      airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: h.preset, overrides: h.overrides || {},
-      approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode, autoFinish: false,
-      drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, targets: h.targets, lostStart: h.lostStart,
-      start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs,
-    });
+    app.drill = new ReachDrill({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring, ...optionsOf(h) });
     app.shownTarget = undefined;
     hud.setTarget(null);
     closeNamer();
@@ -720,7 +724,7 @@ async function startFromMenu() {
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
     let changed = Object.keys(set).some((k) => set[k] !== app[k]) || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
     Object.assign(app, set);
-    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
+    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, lignocaine: set.lignocaine, spasm: set.spasm, throat: set.throat, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
     let variants = app.variants;
     if (mode === 'reference' || mode === 'private') variants = [];
     else if (mode === 'random' && (app.anatomy.mode !== 'random' || app.anatomy.used)) {
@@ -824,6 +828,7 @@ function wireOverlays() {
   $('pause-menu').addEventListener('click', () => confirmLeave(() => { newRun(); openStart(); }));
   $('pause-controls').addEventListener('click', openControls);
   $('pause-graphics').addEventListener('click', openGraphics);
+  $('pause-sound').addEventListener('click', openSound);
   $('sum-new').addEventListener('click', () => { newRun(); showOverlay(null); });
   $('sum-menu').addEventListener('click', () => { newRun(); openStart(); });
   $('sum-download').addEventListener('click', () => app.last && download(`bronchsim-run-${stamp()}.bsrp`, app.last.buffer, 'application/octet-stream'));
@@ -841,6 +846,7 @@ function wireOverlays() {
   $('btn-controls').addEventListener('click', openControls);
   $('start-controls').addEventListener('click', openControls);
   $('start-graphics').addEventListener('click', openGraphics);
+  $('start-sound').addEventListener('click', openSound);
   $('ov-left').addEventListener('click', () => { overview.angle -= 30 * DEG; });
   $('ov-right').addEventListener('click', () => { overview.angle += 30 * DEG; });
   $('ov-zin').addEventListener('click', () => overview.zoomBy(1.4));
@@ -993,7 +999,7 @@ let lastT = performance.now(), acc = 0, physMs = 0, fps = 60, fpsAcc = 0, fpsN =
 
 function tick() {
   const d = app.drill;
-  const snap = { roll: composer.roll, lever: composer.lever };
+  const snap = composer.save();
   const f = composer.tick(STEP);
   if ((ds.connected && ds.active()) || (pad.connected && pad.active())) noteInput('pad');
   // a menu or overlay is open: the controller works it (D-pad or left stick, Cross, Circle, right stick to scroll)
@@ -1001,20 +1007,21 @@ function tick() {
   const mctx = menuContext();
   padMenuUi.update(mctx, mctx ? padMenu() : null, STEP, app.inputKind === 'pad');
   if (mctx) {
-    composer.roll = snap.roll; composer.lever = snap.lever; composer.cancelNeutral();
+    composer.restore(snap); composer.cancelNeutral();
     if ((f.buttons & BTN.pause) && app.overlay === 'pause' && !app.dialog) togglePause(false);
     return;
   }
-  if (app.dialog) { composer.roll = snap.roll; composer.lever = snap.lever; return; }
+  if (app.dialog) { composer.restore(snap); return; }
   if (app.namer) {
     // the choices card is open: the scope holds still (the clock runs on), and the controls choose instead; a
     // mapped button pressed on the card does nothing to the scope (Circle is lever to neutral by default: its ease
     // back to neutral would otherwise start after the card closed, feedback 20/12/2026)
-    composer.roll = snap.roll; composer.lever = snap.lever; composer.cancelNeutral();
+    composer.restore(snap); composer.cancelNeutral();
     namerInput(f);
     if (d && d.phase === 'running' && app.mode === 'live') {
-      const hold = { advance: 0, roll: quant(snap.roll), lever: quant(snap.lever), suction: 0, buttons: 0 };
+      const hold = { advance: 0, roll: quant(snap.roll), lever: quant(snap.lever), suction: 0, buttons: snap.jaw ? BTN.jaw : 0 };
       d.tick(hold);
+      coughSound(d);
       gateTick(d, hold);
       if (app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
       if (d.phase === 'finished') onFinished();
@@ -1034,15 +1041,16 @@ function tick() {
   }
   const blocked = !d || !app.meshReady || app.overlay === 'start' || app.overlay === 'summary' || d.phase === 'paused' || d.phase === 'finished';
   if (app.mode === 'replay') {
-    composer.roll = snap.roll; composer.lever = snap.lever;
+    composer.restore(snap);
     if (blocked) return;
     const rf = app.replay.next();
     if (!rf) { d.finish(); onFinished(); return; }
     d.tick(rf);
+    coughSound(d);
     targetTick(d);
     return;
   }
-  if (blocked) { composer.roll = snap.roll; composer.lever = snap.lever; return; }
+  if (blocked) { composer.restore(snap); return; }
   let frame = f, injected = false;
   // test hook: frames pushed into app.inject (from the console or the headless check) drive the scope instead
   if (app.inject && app.inject.length) {
@@ -1050,11 +1058,17 @@ function tick() {
     frame = { advance: quant(g.advance), roll: quant(g.roll), lever: quant(g.lever), suction: quant(g.suction || 0), buttons: g.buttons || 0 };
     injected = true;
   }
+  if (frame.buttons & BTN.jaw && !d.jawMatters) {
+    composer.jaw = false;
+    frame = { ...frame, buttons: frame.buttons & ~BTN.jaw };
+    toast('A jaw thrust only does something from the mouth, with laryngospasm or a relaxed throat switched on (start screen).', 5000);
+  }
   d.tick(frame);
+  coughSound(d);
   gateTick(d, frame);
   targetTick(d);
   lensNotes(d);
-  coughNotes(d);
+  patientNotes(d);
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
   if (injected && !app.inject.length) {
     app.injectDone = { hash: d.rod.stateHash(), ticks: d.ticks };
@@ -1139,8 +1153,9 @@ function draw(dt) {
   if (app.ui.overview) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
   const ro = d.readout();
+  touch.setJaw(d.jawMatters, ro.jaw);
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
-  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
+  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
@@ -1226,16 +1241,29 @@ const COUGHED_AT = {
   cords: 'the vocal cords', subglottis: 'the wall just below the cords', larynx: 'the larynx', inlet: 'the folds round the larynx', piriform: 'a piriform fossa', epiglottis: 'the epiglottis', carina: 'the carina', trachea: 'the wall of the trachea',
   main: 'the wall of a main bronchus', lobar: 'the wall of a lobar bronchus', segment: 'the wall of a segment',
 };
-/** In practice, what set off a cough, each cause and place once a run. Training keeps them for the results. */
-function coughNotes(d) {
+/** Each cough's sound, asked for a little before the air bursts out so that it is heard as the view goes. */
+function coughSound(d) {
+  const P = d.patient, inS = P.burstsIn();
+  if (inS === null || inS <= 0 || inS > 0.12 || d.coughHeard === P.count.coughs) return;
+  d.coughHeard = P.count.coughs; // (the coughs before this one)
+  sounds.cough({ first: P.cough.first, k: P.cough.k, inS: app.mode === 'replay' ? inS / app.replaySpeed : inS });
+}
+
+/** In practice, what set off a cough, each cause and place once a run, and what a laryngospasm needs. Training keeps them for the results. */
+function patientNotes(d) {
   const told = (d.coughsTold ||= new Set());
-  for (const { by, where } of d.patient.take()) {
-    if (d.mode === 'training' || told.has(by + where)) continue;
-    told.add(by + where);
-    const { keys, pads } = controlsFor('spray'), how = (app.inputKind === 'pad' ? pads : app.inputKind === 'touch' ? [] : keys)[0];
-    toast(by === 'touch' ? `A cough: the scope touched ${COUGHED_AT[where] || 'the wall'}. Lignocaine${how ? ` (${how})` : ''} numbs it, within about half a minute.`
-      : by === 'lignocaine' ? 'A cough: the squirt itself set it off. It numbs this part of the airway within about half a minute.'
-      : 'A cough: the saline set it off. Lignocaine first makes that less likely.', 6000);
+  const how = (action) => { const { keys, pads } = controlsFor(action), k = (app.inputKind === 'pad' ? pads : app.inputKind === 'touch' ? [] : keys)[0]; return k ? ` (${k})` : ''; };
+  for (const { type, by, where } of d.patient.take()) {
+    if (d.mode === 'training') continue;
+    const touched = `the scope touched ${COUGHED_AT[where] || 'the wall'}`;
+    if (type === 'spasm') toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. Stop, draw back above the cords, leave the larynx alone and hold a jaw thrust${how('jaw')}.`, 9000);
+    else if (type === 'spasm-over') toast(`The cords are opening again. Numb the larynx${how('spray')} before you go back.`, 6000);
+    else if (!told.has(by + where)) {
+      told.add(by + where);
+      toast(by === 'touch' ? `A cough: ${touched}. Lignocaine${how('spray')} numbs it, within about half a minute.`
+        : by === 'lignocaine' ? 'A cough: the squirt itself set it off. It numbs this part of the airway within about half a minute.'
+        : 'A cough: the saline set it off. Lignocaine first makes that less likely.', 6000);
+    }
   }
 }
 
@@ -1332,6 +1360,7 @@ async function main() {
   // the upper airway (mouth start) is optional: without it the start menu offers the trachea and lost starts only
   try { app.data.upper = await getJSON(UPPER_FILE); } catch (err) { console.warn('upper airway not loaded:', err.message); }
   getJSON('data/learning-points.json').then((lp) => { app.learning = lp; hud._learnId = undefined; }).catch(() => { /* optional */ });
+  sounds.load(); // (the page does not wait for it)
   const params = new URLSearchParams(location.search);
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('bronchsim.prefs') || '{}'); } catch { /* none */ }
@@ -1359,6 +1388,10 @@ async function main() {
   app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
   const coughPref = params.get('coughs') || prefs.coughs;
   app.coughs = COUGHS.includes(coughPref) ? coughPref : 'usual';
+  const strengthPref = Number(params.get('lignocaine') || prefs.lignocaine);
+  app.lignocaine = STRENGTHS.includes(strengthPref) ? strengthPref : STRENGTHS[0];
+  app.spasm = params.has('spasm') ? params.get('spasm') === 'on' : prefs.spasm === true;
+  app.throat = (params.get('throat') || prefs.throat) === 'relaxed' ? 'relaxed' : 'awake';
   app.seedAsked = !!params.get('seed');
   app.sideFirst = (params.get('side') || prefs.sideFirst) === 'L' ? 'L' : 'R';
   try {
@@ -1385,7 +1418,7 @@ async function main() {
   refreshDevices();
   ds.reconnectKnown().then((ok) => { if (ok) { pad.suppressed = true; refreshDevices(); } }).catch(() => {});
   app.variants = app.anatomy.mode === 'random' ? drawAnatomy(table, app.seed).variants : [];
-  app.renderer = renderer; app.scopeView = scopeView; app.overviewView = overview;
+  app.renderer = renderer; app.scopeView = scopeView; app.overviewView = overview; app.sounds = sounds;
   // the menu comes first: the airway is built when Start is pressed, for what was chosen there (asked for 23/12/2026).
   // The shaders are the same for every airway, so they are made ready meanwhile
   if (params.has('autostart')) { await rebuildAnatomy(app.variants); newRun(); showOverlay(null); }

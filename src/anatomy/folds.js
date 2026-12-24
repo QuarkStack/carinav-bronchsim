@@ -11,6 +11,8 @@
 //
 // Deterministic: only + - * / and sqrt.
 
+import { dot } from '../math.js';
+
 const BEND = 0.12; // how round the corner at the vocal process is, as a share of the way there
 
 export class Fold {
@@ -86,10 +88,16 @@ export const FILLET = 3;
  * Both pairs as they are drawn, in the arrays mesh.js makes. aAround says where a point lies on its fold: p, how far
  * out from the free edge, how far above it, and which fold: 1 the cord, 2 the false cord, less than 0 on the right.
  * normal is the way it faces across the fold (outward from the edge, and up); position only where it is at rest.
- * aWall: the way the wall behind it faces there, and how far off that is. (upper.bare must be true.)
+ * aWall: the way the side wall faces straight out from there, and how far off it is (less than 0: the point is in it, until the
+ * fold comes in). (upper.bare must be true.)
  */
 export function foldMesh(upper, wide = 10, step = 0.4) {
   const v = { position: [], normal: [], aAround: [], aWall: [] }, index = [], g = [0, 0, 0];
+  const wallAt = (a, p, side) => { // out from the midline to the side wall
+    let x = 0;
+    for (let k = 0; k < 40; k++) { const d = upper.phi(upper.W(a, p, side * x), g); if (d > -0.02) return k > 0 ? x : null; x -= 0.9 * d; }
+    return x;
+  };
   FOLD_KINDS.forEach((name, kind) => {
     const F = upper.folds[name], S = F.section(wide), from = F.front - 1.5, rows = Math.ceil((F.back + 0.5 - from) / step);
     for (const side of [1, -1]) {
@@ -98,8 +106,10 @@ export function foldMesh(upper, wide = 10, step = 0.4) {
         const p = from + ((F.back + 0.5 - from) * i) / rows, e = F.half[side > 0 ? 0 : 1] * F.shape(p);
         for (const [u, h, nu, na] of S) {
           const past = Math.min(1, 2 * Math.max(0, e + u - F.lateral)); // past its limit the root folds in, deep in the wall
-          const at = upper.W(F.height + h * (1 - past), p, side * Math.min(e + u, F.lateral)), off = upper.phi(at, g);
-          v.position.push(...at); v.normal.push(nu, na, 0); v.aAround.push(p, u, h, side * (kind + 1)); v.aWall.push(-g[0], -g[1], -g[2], -off);
+          const at = upper.W(F.height + h * (1 - past), p, side * Math.min(e + u, F.lateral)), wall = wallAt(F.height + h, p, side);
+          let off = wall === null ? -upper.phi(at, g) : 0; // (no lumen at this height: the nearest wall)
+          if (wall !== null) off = (wall - e - u) * Math.max(0.3, Math.abs(dot(g, upper.L)));
+          v.position.push(...at); v.normal.push(nu, na, 0); v.aAround.push(p, u, h, side * (kind + 1)); v.aWall.push(-g[0], -g[1], -g[2], off);
           if (i === 0) continue;
           const b = v.position.length / 3 - 1, j = (b - base) % S.length;
           if (j === 0) continue;
@@ -136,19 +146,34 @@ export const FOLD_GLSL = /* glsl */ `
 uniform vec4 uCordHalf;   // where the free edges stand (mm from the midline): the cords left and right, the false cords left and right
 uniform vec4 uCordAt[2]; // each pair's front corner (p), mm from there to the vocal process, height (a), and how far out it reaches
 uniform vec2 uCordRest;  // where each pair stood when the airway was built
+uniform vec3 uFalseTop;  // the false cords: the radius of their edge, how fast they thicken above it, and where they end (p)
 uniform vec3 uGlottis, uLarynxUp, uLarynxBack;
+float edgeAt(float p, vec4 F, float stands, out float bends) { // where an edge runs at p, as a share of how far it stands from the midline
+  float t = (p - F.x) / F.y, s = 1.0 + ${BEND} - t;
+  bends = stands * (t <= 1.0 - ${BEND} ? 1.0 : t >= 1.0 + ${BEND} ? 0.0 : s / ${(2 * BEND).toFixed(2)}) / F.y;
+  return t <= 1.0 - ${BEND} ? t : t >= 1.0 + ${BEND} ? 1.0 : 1.0 - s * s / ${(4 * BEND).toFixed(2)};
+}
+float comesIn(float stands) { return clamp((uCordRest.y - stands) / 5.0, 0.0, 1.0); } // a false cord, squeezed towards the midline
 void placeFold(vec4 on, vec2 facing, inout vec4 wall, out vec3 at, out vec3 normal) {
   bool upper = abs(on.w) > 1.5;
   vec4 F = upper ? uCordAt[1] : uCordAt[0];
   vec2 halves = upper ? uCordHalf.zw : uCordHalf.xy;
-  float side = on.w > 0.0 ? 1.0 : -1.0, stands = on.w > 0.0 ? halves.x : halves.y;
-  float t = (on.x - F.x) / F.y, s = 1.0 + ${BEND} - t;
-  float share = t <= 1.0 - ${BEND} ? t : t >= 1.0 + ${BEND} ? 1.0 : 1.0 - s * s / ${(4 * BEND).toFixed(2)};
-  float bends = stands * (t <= 1.0 - ${BEND} ? 1.0 : t >= 1.0 + ${BEND} ? 0.0 : s / ${(2 * BEND).toFixed(2)}) / F.y, c = inversesqrt(1.0 + bends * bends);
+  float side = on.w > 0.0 ? 1.0 : -1.0, stands = on.w > 0.0 ? halves.x : halves.y, bends;
+  float share = edgeAt(on.x, F, stands, bends), c = inversesqrt(1.0 + bends * bends);
+  if (upper && on.z > 0.0) facing = normalize(facing + comesIn(stands) * smoothstep(1.0, 7.0, on.y) * vec2(0.9, 0.2)); // squeezed, it bulges (as it is lit)
   vec3 left = cross(uLarynxBack, uLarynxUp);
   float out_ = stands * share + on.y / c;
   at = uGlottis + uLarynxUp * (F.z + on.z * (1.0 - min(1.0, 2.0 * max(0.0, out_ - F.w)))) + uLarynxBack * on.x + left * side * min(out_, F.w);
   wall.w += max(0.0, ((upper ? uCordRest.y : uCordRest.x) - stands) * share); // as it leaves the wall
   float lean = clamp(1.0 - wall.w / ${FILLET.toFixed(1)}, 0.0, 1.0);
   normal = normalize(normalize(facing.x * c * (left * side - uLarynxBack * bends) + facing.y * uLarynxUp) + lean * lean * wall.xyz);
+}
+// The side wall above a false cord that has come in leans over to it, as the wall beside one at rest was built to (leanToFolds)
+void leanIn(vec3 at, inout vec3 normal) {
+  vec3 q = at - uGlottis, left = cross(uLarynxBack, uLarynxUp);
+  float x = dot(q, left), p = dot(q, uLarynxBack), h = dot(q, uLarynxUp) - uCordAt[1].z, side = x < 0.0 ? -1.0 : 1.0, stands = x < 0.0 ? uCordHalf.w : uCordHalf.z, bends;
+  if (comesIn(stands) < 0.01 || h < 0.0 || h > 16.0 || p > uFalseTop.z) return;
+  float share = edgeAt(p, uCordAt[1], stands, bends), c = inversesqrt(1.0 + bends * bends), up = inversesqrt(1.0 + uFalseTop.y * uFalseTop.y);
+  float u = (abs(x) - stands * share) * c - uFalseTop.x, off = abs((h - uFalseTop.y * u) * up - uFalseTop.x), lean = clamp(1.0 - off / ${FILLET.toFixed(1)}, 0.0, 1.0);
+  normal = normalize(normal + lean * lean * min(1.0, 3.0 * comesIn(stands)) * up * (uLarynxUp - uFalseTop.y * c * (left * side - uLarynxBack * bends)));
 }`;
