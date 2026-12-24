@@ -150,13 +150,26 @@ test('mouth start: a replay re-runs to the same state, and the naming checklist 
   assert.deepEqual(again.summary.upper, s.upper);
 });
 
-test('upper airway mesh: closed enough to draw, with its own tissue codes', () => {
+test('the wall as it is drawn with a mouth start: its own tissue codes, and no hole in it but the open mouth', () => {
   const { airway, upper } = anatomy([], { upper: true });
-  const m = buildAirwayMesh(new AirwaySDF(airway, { upper }), { cell: 0.5 });
+  const m = buildAirwayMesh(new AirwaySDF(airway, { upper, membraneEase: 6 }), { cell: 0.5, split: true }), { position: P, index: I } = m;
   const count = [0, 0, 0, 0, 0, 0];
   for (const t of m.aTis) count[Math.round(t)]++;
   assert.ok(count[0] > 100000, 'bronchial tree');
   assert.ok(count[1] > 20000, 'mouth, pharynx and larynx');
   assert.ok(count[3] > 200, 'epiglottis');
-  assert.equal(m.aTis.length, m.position.length / 3);
+  assert.equal(m.aTis.length, P.length / 3);
+  // Where airways meet, points are there twice, in the same place: taken as one, every edge has a triangle on either side.
+  // Only round the front of the mouth is there none. (The cords and the second back wall of the throat are sheets by themselves.)
+  // Opening the mouth once cut away every bronchus that lies further forward than the teeth: black holes in the middle lobe (v0.18.0).
+  const at = new Map(), one = Int32Array.from({ length: P.length / 3 }, (_, i) => { const k = `${P[3 * i]},${P[3 * i + 1]},${P[3 * i + 2]}`; if (!at.has(k)) at.set(k, i); return at.get(k); });
+  const edges = new Map(), open = [];
+  for (let t = 0; t < I.length; t += 3) {
+    if (m.aBranch[I[t]] < -1.5 || m.aTis[I[t]] > 4.5) continue;
+    for (let k = 0; k < 3; k++) { const a = one[I[t + k]], b = one[I[t + ((k + 1) % 3)]], e = Math.min(a, b) * 4e6 + Math.max(a, b); edges.set(e, (edges.get(e) || 0) + 1); }
+  }
+  for (const [e, n] of edges) if (n === 1) { const a = Math.floor(e / 4e6); open.push([P[3 * a], P[3 * a + 1], P[3 * a + 2]]); }
+  assert.ok(open.length > 100, 'the mouth is open');
+  const holes = open.filter((p) => !upper.inBounds(p) || upper.along(p) > 6);
+  assert.equal(holes.length, 0, `no edge of a hole elsewhere (${holes.slice(0, 3).map((p) => p.map((x) => x.toFixed(0)))})`);
 });

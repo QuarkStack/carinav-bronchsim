@@ -41,10 +41,13 @@ export function buildAirwayMesh(sdf, opts = {}) {
   } finally { sdf.upper.bare = false; }
 }
 
-/** The mouth is open at the front: without the flat wall that would close it just behind the teeth. */
+/**
+ * The mouth is open at the front: without the flat wall that would close it just behind the teeth. (Of the mouth's own wall
+ * only: a good many bronchi of the middle lobe, the lingula and the bases lie further forward than the teeth.)
+ */
 function openFront(m, upper) {
   const { incisors: I, oralDir: D } = upper, P = m.position, end = MOUTH_FRONT + 0.4;
-  const shut = (i) => (P[3 * i] - I[0]) * D[0] + (P[3 * i + 1] - I[1]) * D[1] + (P[3 * i + 2] - I[2]) * D[2] < end;
+  const shut = (i) => m.aBranch[i] < 0 && (P[3 * i] - I[0]) * D[0] + (P[3 * i + 1] - I[1]) * D[1] + (P[3 * i + 2] - I[2]) * D[2] < end;
   const index = m.index.filter((_, k, all) => { const t = k - (k % 3); return !(shut(all[t]) && shut(all[t + 1]) && shut(all[t + 2])); });
   return { ...m, index };
 }
