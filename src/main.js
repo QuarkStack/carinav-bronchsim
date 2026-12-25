@@ -35,7 +35,7 @@ import { ControlsDialog } from './ui/controls-dialog.js';
 import { GraphicsDialog } from './ui/graphics-dialog.js';
 import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
 import { SoundDialog } from './ui/sound-dialog.js';
-import { Sounds, loadSound, saveSound } from './audio/sounds.js';
+import { Relief, Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
 import { BedsideCard, cardOf } from './ui/bedside-card.js';
 import { buildStart, readStart } from './ui/start-screen.js';
@@ -1316,11 +1316,23 @@ function coughSound(d) {
   sounds.cough({ first: P.cough.first, k: P.cough.k, inS: app.mode === 'replay' ? inS / app.replaySpeed : inS });
 }
 
-/** The crowing breaths of a laryngospasm, for as long as the cords let some air past: once a frame, so that they stop when the run does. */
+/** The crowing breaths of a laryngospasm, for as long as the cords let some air past, and the first two after it: once a frame, so that they stop when the run does. */
 function breathSound() {
   if (app.dialog) return; // (the Sound window has one to try)
   const d = app.drill, S = d && d.phase === 'running' && d.patient.spasm;
   if (S && S.shut) sounds.stridor(d.patient.breath.n, S.air); else sounds.hush();
+  const half = S && (d.relief ||= new Relief()).step(d.patient);
+  if (half) sounds.labour(half);
+}
+
+/** The suction, the fluid it draws and the room, and the monitor's tone as each wave of the pulse trace starts: once a frame. */
+function roomSound(dt) {
+  if (app.dialog === 'sound') return; // (its own to try)
+  const d = app.drill, c = d && d.care, running = !!d && d.phase === 'running' && !document.hidden, P = hud.pleth;
+  sounds.follow(dt, running ? { q: c.q, much: c.flow / c.drawMlS, fold: c.fold, blocked: c.blocked, pushes: c.pushing, doses: c.sprayS < CARE.doseS.value } : null,
+    running || (!!d && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden));
+  const news = P.pulse - (roomSound.pulse ?? P.pulse); roomSound.pulse = P.pulse;
+  if (running && news > 0 && news < 4) sounds.beep(d.patient.oxygen.spo2); // (more than that is a new run, or a jump in a replay)
 }
 
 /** In practice, what set off a cough, each cause and place once a run, or a laryngospasm, and when oxygen is called for. Training keeps them for the results. */
@@ -1402,6 +1414,7 @@ function loop(now) {
   if (n) physMs = physMs * 0.9 + ((performance.now() - t0) / n) * 0.1;
   breathSound();
   draw(dt);
+  roomSound(dt);
   fpsAcc += real; fpsN++;
   if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; showFps(); }
   dbgAcc += dt;
@@ -1426,6 +1439,7 @@ function showFps() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && app.drill && app.drill.phase === 'running' && app.mode === 'live') togglePause(true);
+  if (document.hidden) sounds.follow(0, null, false); // (no more frames come to do it)
   lastT = performance.now(); acc = 0;
 });
 

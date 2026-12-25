@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.23.1-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.24.0-m4) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -68,7 +68,7 @@ One file per subject, in `docs/`:
   the fluid in the airways, `secretions.js` and `bleeding.js` what else is in it, `draw-up.js` and `bubbles.js` what
   suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm, `oxygen.js`
   the oxygen level, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat
-- `src/audio`, `audio`: the sounds of a run, and the recordings of coughs and stridor
+- `src/audio`, `audio`: the sounds of a run: the recordings of the patient, and the monitor, suction and room, which are made as they go
 - `pictures`: the patient's face from outside, with its depth, and the gauze, hands and mask laid over it (`src/render/bedside.js`)
 - `serve.py`, `start-windows.bat`: the local server and the double-click launcher
 - `src/input`: keyboard and mouse, touch, DualSense over WebHID, Gamepad API, the control composer and the saved

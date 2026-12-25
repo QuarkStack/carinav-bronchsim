@@ -128,8 +128,18 @@ Windows work out both halves of a choice for every point.
 ## Sound
 
 The patient is heard: a recording for each cough of a fit, and with laryngospasm on, a crowing stridor with each breath in as the cords close and
-again as they come apart. While they are shut there is nothing to hear. **Sound** (start menu, or pause menu) has a switch, the volume and
-a button to try each; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
+again as they come apart. While they are shut there is nothing to hear, and the first two breaths after it are laboured.
+
+The room is made by the program as it goes, with no recordings (0.24.0, `src/audio/machines.js`):
+
+- **Monitor:** a tone with each wave of the pulse trace, 880 Hz at 100% and lower by the same step for each 1% less (about 660 Hz at 90%, 490 at 80%). Pulse oximeters on sale
+  start at 479 to 921 Hz, and half of them use equal steps to the ear like this ([Loeb 2016](https://experts.arizona.edu/en/publications/the-sounds-of-desaturation-a-survey-of-commercial-pulse-oximeter-/)). It follows the number on the monitor, so it is as late as that is. There are no alarms.
+- **Suction:** a hiss of air, which drops and gurgles while fluid comes up, each bubble ringing at the pitch of its size, and goes nearly quiet when the wall
+  or a clot shuts the channel. Saline and lignocaine make a short rush as they go in.
+- **Room:** air conditioning, faint. How loud all of these are is an estimate.
+
+**Sound** (start menu, or pause menu) has a switch, the volume, a slider for each
+part (patient, suction and fluid, monitor, room) and a button to try each; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
 the first click or key press on it, so a page opened straight into a run is silent until then. Sound changes nothing in a run or a replay.
 
 ## Debug panel (backtick)

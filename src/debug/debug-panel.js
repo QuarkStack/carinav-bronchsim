@@ -563,5 +563,7 @@ export class DebugPanel {
     const S = P.spasm;
     L.pSpasm.textContent = !S ? 'off' : S.shut ? `${S.closing > 0 ? 'closing' : S.air > 0 ? 'coming apart' : 'shut'}, grip ${S.left.toFixed(2)}` : `${S.load.toFixed(2)} / ${S.limit.toFixed(2)}`;
     L.pFall.textContent = P.throat ? `${P.upper.fall.toFixed(1)}${P.jaw ? ', jaw thrust' : ''}` : 'awake';
+    // a value that has once needed a second line keeps the room for it, or the rows under it would move up and down
+    for (const k in L) if (L[k].textContent.length > 22) L[k].classList.add('two');
   }
 }

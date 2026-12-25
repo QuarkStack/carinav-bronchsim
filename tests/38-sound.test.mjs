@@ -5,25 +5,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SIM, readJSON, anatomy } from './helpers.mjs';
-import { crow, Sounds, SOUND_KEY, loadSound, pickClip, saveSound, soundDefaults } from '../src/audio/sounds.js';
+import { crow, Relief, Sounds, SOUND_KEY, loadSound, pickClip, saveSound, soundDefaults } from '../src/audio/sounds.js';
+import { Machines, suctionSound, tone } from '../src/audio/machines.js';
 import { Patient } from '../src/scope/patient.js';
 import { RESERVED_KEYS } from '../src/input/settings.js';
 
 const list = readJSON('audio/patient.json');
 const wav = fs.readFileSync(path.join(SIM, 'audio', list.file));
 
-test('the recordings lie one after the other in the file, first coughs, later ones and stridor, with silence between', () => {
+test('the recordings lie one after the other in the file, first coughs, later ones, stridor and laboured breaths, with silence between', () => {
   assert.equal(wav.toString('latin1', 0, 4) + wav.toString('latin1', 8, 12), 'RIFFWAVE');
   assert.equal(wav.readUInt16LE(22), 1, 'one channel'); assert.equal(wav.readUInt16LE(34), 16);
   const rate = wav.readUInt32LE(24), at = wav.indexOf('data') + 8, n = wav.readUInt32LE(at - 4) / 2, x = (i) => wav.readInt16LE(at + 2 * i) / 32768;
   const loudest = (from, to) => { let m = 0; for (let i = Math.max(0, Math.round(from * rate)); i < Math.min(n, Math.round(to * rate)); i++) m = Math.max(m, Math.abs(x(i))); return m; };
-  assert.deepEqual(['first', 'later', 'stridor'].map((kind) => list.clips.filter((c) => c.kind === kind).length), [2, 4, 3]); assert.equal(list.clips.length, 9);
+  assert.deepEqual(['first', 'later', 'stridor', 'laboured'].map((kind) => list.clips.filter((c) => c.kind === kind).length), [2, 4, 3, 2]); assert.equal(list.clips.length, 11);
   let end = 0;
   for (const c of list.clips) {
-    const breath = c.kind === 'stridor';
+    const both = c.kind === 'laboured', breath = both || c.kind === 'stridor';
     assert.ok(c.at > end + 0.05 && c.s > (breath ? 1 : 0.25) && c.s < (breath ? 1.8 : 0.8), JSON.stringify(c));
     assert.equal(loudest(end, c.at - 0.002), 0, 'nothing between them'); assert.ok(loudest(c.at, c.at + c.s) > 0.2 && loudest(c.at, c.at + c.s) < 1);
-    assert.ok(loudest(c.at, c.at + (breath ? 0.4 : 0.12)) > 0.5 * loudest(c.at, c.at + c.s), 'it starts at once');
+    if (both) { // both halves are heard, with a moment of quiet where the one becomes the other
+      const all = loudest(c.at, c.at + c.s), turn = c.at + c.out;
+      assert.ok(c.out > 0.5 && c.s - c.out > 0.4); assert.ok(loudest(c.at, turn) > 0.1 * all && loudest(turn, c.at + c.s) > 0.1 * all); assert.ok(loudest(turn - 0.01, turn + 0.01) < 0.03 * all);
+    } else assert.ok(loudest(c.at, c.at + (breath ? 0.4 : 0.12)) > 0.5 * loudest(c.at, c.at + c.s), 'it starts at once');
     end = c.at + c.s;
   }
   assert.ok(end < n / rate);
@@ -31,7 +35,7 @@ test('the recordings lie one after the other in the file, first coughs, later on
 
 test('by chance, but never the one before it again while there is another', () => {
   const clips = list.clips; let u = 0.3; const rand = () => { u = (u * 997.13 + 0.317) % 1; return u; };
-  for (const kind of ['first', 'later', 'stridor']) {
+  for (const kind of ['first', 'later', 'stridor', 'laboured']) {
     let was = -1; const seen = new Set();
     for (let k = 0; k < 200; k++) { const i = pickClip(clips, kind, was, rand); assert.equal(clips[i].kind, kind); assert.notEqual(i, was); seen.add(i); was = i; }
     assert.equal(seen.size, clips.filter((c) => c.kind === kind).length, 'each of them comes up');
@@ -42,8 +46,8 @@ test('by chance, but never the one before it again while there is another', () =
 test('the settings are kept, and what cannot be used is left out', () => {
   const store = { v: {}, getItem(k) { return this.v[k] ?? null; }, setItem(k, x) { this.v[k] = x; } };
   assert.deepEqual(loadSound(store), soundDefaults()); assert.equal(soundDefaults().on, true);
-  saveSound({ on: false, volume: 0.25 }, store); assert.deepEqual(loadSound(store), { on: false, volume: 0.25 });
-  for (const [kept, want] of [['{"volume":7}', { on: true, volume: 1 }], ['{"on":"no","volume":"loud"}', soundDefaults()], ['nonsense', soundDefaults()]]) { store.v[SOUND_KEY] = kept; assert.deepEqual(loadSound(store), want); }
+  saveSound({ on: false, volume: 0.25, monitor: 0 }, store); assert.deepEqual(loadSound(store), { ...soundDefaults(), on: false, volume: 0.25, monitor: 0 });
+  for (const [kept, want] of [['{"volume":7,"room":-1}', { ...soundDefaults(), volume: 1, room: 0 }], ['{"on":"no","volume":"loud"}', soundDefaults()], ['nonsense', soundDefaults()]]) { store.v[SOUND_KEY] = kept; assert.deepEqual(loadSound(store), want); }
   assert.deepEqual(loadSound({ getItem() { throw new Error('private window'); } }), soundDefaults());
   assert.ok(RESERVED_KEYS.KeyM, 'M turns the sound on and off');
 });
@@ -89,4 +93,50 @@ test('every cough of a fit says when its air bursts out, the first of them as th
   assert.ok(heard.length >= P.count.coughs && heard.length <= P.count.coughs + 1 && heard[0], `${heard.length} heard of ${P.count.coughs}`);
   assert.equal(heard.filter(Boolean).length, P.count.coughs + 1 - heard.length ? P.count.bouts - 1 : heard.filter(Boolean).length);
   assert.ok(heard.filter((f) => !f).length > 0, 'and the later ones as later');
+});
+
+test('the two breaths after a laryngospasm are heard, in and out as the lungs move, each from a recording of its own', () => {
+  const R = new Relief(), P = { spasm: { shut: false }, breath: { n: 3, t: 0, len: 3.8 }, cough: null }, heard = [];
+  const breathes = (n, len = 3.8) => { P.breath = { n, t: 0, len }; for (; P.breath.t < len; P.breath.t += 1 / 60) { const h = R.step(P); if (h) heard.push([n, h, P.breath.t]); } };
+  breathes(3); assert.equal(heard.length, 0, 'not without one');
+  P.spasm.shut = true; breathes(4, 2.1); P.spasm.shut = false; breathes(4, 2.1); assert.equal(heard.length, 0, 'the breath in which the cords come apart is still the stridor');
+  for (const n of [5, 6, 7, 8]) breathes(n);
+  assert.deepEqual(heard.map(([n, h]) => n + h), ['5in', '5out', '6in', '6out']);
+  assert.ok(heard[0][2] < 0.02 && Math.abs(heard[1][2] - 1.3) < 0.03, 'out as the lungs start to empty');
+  P.spasm.shut = true; R.step(P); P.spasm.shut = false; R.step(P); P.cough = {}; P.breath.n++; assert.equal(R.step(P), null); P.cough = null; assert.equal(R.step(P), null, 'a cough ends it');
+  assert.equal(new Relief().step({ spasm: null }), null);
+
+  const { ctx, played, level } = fakeAudio(), S = new Sounds({ on: true, volume: 0.7 }, { rand: () => 0.5 });
+  Object.assign(S, { ctx, out: level(), clips: list.clips, _heard: {} });
+  for (const h of ['in', 'out', 'in', 'out']) S.labour(h);
+  const L = list.clips.filter((c) => c.kind === 'laboured'), order = played[0].at === L[0].at ? L : [L[1], L[0]];
+  assert.deepEqual(played.map((p) => [p.at, p.len]), order.flatMap((c) => [[c.at, c.out], [c.at + c.out, c.s - c.out]]), 'one recording each');
+});
+
+test('the monitor sounds lower by the same step for each 1% less, within what oximeters on sale do', () => {
+  assert.ok(tone(100) >= 479 && tone(100) <= 921);
+  for (let s = 99; s >= 50; s--) assert.ok(Math.abs(tone(s) / tone(s + 1) - tone(99) / tone(100)) < 1e-9);
+  assert.ok(tone(90) / tone(100) > 0.72 && tone(90) / tone(100) < 0.78); assert.equal(tone(30), tone(50));
+});
+
+test('suction hisses in air, drops and gurgles with fluid, and is all but silent when it is shut off', () => {
+  const air = suctionSound({ q: 1 }), wet = suctionSound({ q: 1, much: 0.8 }), held = suctionSound({ q: 1, fold: 1 }), clogged = suctionSound({ q: 1, much: 0.1, blocked: true });
+  assert.equal(air.gurgle, 0); assert.ok(wet.hiss < 0.5 * air.hiss && wet.hz < 0.6 * air.hz && wet.gurgle > 0.5);
+  for (const s of [held, clogged]) assert.ok(s.hiss < 0.2 * air.hiss && s.gurgle === 0);
+  assert.deepEqual([suctionSound({ q: 0, much: 1 }).hiss, suctionSound({ q: 0, much: 1 }).gurgle], [0, 0]);
+  assert.ok(suctionSound({ q: 1, fold: -0.1 }).hiss === air.hiss, 'the wall springing back is not louder');
+});
+
+test('the room, the suction and the bubbles follow the run, and stop with it', () => {
+  const param = () => ({ value: 0, last: null, setTargetAtTime(v) { this.last = v; }, setValueAtTime() {}, linearRampToValueAtTime() {} }), rings = [];
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), connect: (to) => to, start() {}, stop() {} });
+  const ctx = { currentTime: 1, sampleRate: 8000, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }), createBufferSource: node, createBiquadFilter: node, createGain: node, createOscillator: () => { const o = node(); rings.push(o); return o; } };
+  let u = 0.3; const M = new Machines(ctx, { suction: {}, monitor: {}, room: {} }, () => { u = (u * 997.13 + 0.317) % 1; return u; }), k = (w) => w.g.gain.last ?? 0;
+  const run = (now, on = true, s = 2) => { for (let i = 0; i < 60 * s; i++) M.follow(1 / 60, now, on); };
+  run({ q: 0, much: 0, fold: 0 }); assert.ok(k(M.air) > 0 && k(M.hiss) === 0 && M.bubbles === 0);
+  run({ q: 1, much: 0, fold: 0 }); assert.ok(k(M.hiss) > 0.1 && M.bubbles === 0);
+  run({ q: 1, much: 0.5, fold: 0 }); assert.ok(M.bubbles > 25 && M.bubbles < 80, `${M.bubbles} bubbles in 2 s`);
+  run({ q: 0, much: 0, fold: 0, pushes: true }); assert.ok(k(M.jet) > 0);
+  M.beep(97); assert.equal(M.beeps, 1);
+  const n = M.bubbles; run(null, false); for (const w of [M.hiss, M.hum, M.gurgle, M.jet, M.air, M.draught]) assert.equal(k(w), 0); assert.equal(M.bubbles, n);
 });

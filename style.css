@@ -175,9 +175,11 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .dbg-hint { color: var(--muted); font-size: 11px; }
 .dbg-sec { border-top: 1px solid #1c242e; padding: 6px 0; }
 .dbg-sec summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.dbg-live { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 4px 0 8px; }
+/* (the values' column keeps its width: they change many times a second, and must not push the labels about) */
+.dbg-live { display: grid; grid-template-columns: minmax(0, 1fr) 164px; gap: 2px 8px; margin: 4px 0 8px; }
 .dbg-live dt { color: var(--muted); }
 .dbg-live dd { margin: 0; font-family: ui-monospace, Consolas, monospace; text-align: right; }
+.dbg-live dd.two { min-height: 2lh; }
 .dbg-row { display: grid; grid-template-columns: 1fr 120px 40px; gap: 8px; align-items: center; margin: 5px 0; }
 .dbg-row select { grid-column: 2 / 4; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; }
 .dbg-row output { font-family: ui-monospace, Consolas, monospace; text-align: right; }

@@ -17,12 +17,14 @@ export class Pleth {
     this.canvas = canvas; this.g = canvas.getContext('2d');
     this.points = new Float32Array(Math.round(SWEEP_S / STEP_S)); // the height at each place of the sweep, 0..1
     this.t = null;
+    this.pulse = 0;  // goes up by one as each wave starts, for the monitor's tone
   }
 
   /** The next point: s, see draw. */
   _step({ t, spo2, fights, beats }) {
     const low = clamp((97 - spo2) / 17, 0, 1), rate = beatsAMinute(spo2) / 60;
     this.beat = beats == null ? this.beat + STEP_S * rate : beats - LATE - (t - this.t) * rate + 100; // the patient's own heart, where it beats (patient.js)
+    if (Math.floor(this.beat) !== this._was) { this._was = Math.floor(this.beat); this.pulse++; }
     this.at += STEP_S;
     const swing = Math.sin(this.at * 2.6) * fights;
     this.points[this.n++ % this.points.length] = clamp(0.1 + 0.08 * swing + 0.8 * wave(this.beat % 1) * (1 - 0.35 * low) * (0.86 + 0.14 * swing), 0, 1);
