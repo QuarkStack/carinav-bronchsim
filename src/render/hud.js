@@ -13,6 +13,7 @@ import { UPPER_REGIONS } from '../anatomy/upper.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { CARE } from '../scope/lens-care.js';
 import { Pleth } from './pleth.js';
+import { heaveAt } from '../anatomy/heave.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
@@ -371,7 +372,7 @@ export class Hud {
       const low = ro.spo2 < 85 ? 2 : ro.spo2 < 90 ? 1 : 0;
       const S = drill.patient.spasm;
       put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.o2 = ro.prongs ? `O₂ ${ro.prongs} L/min` : ''; this.spo2El.dataset.low = low || '';
-      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
+      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, beats: drill.patient.beats, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
     }
     this.status.dataset.phase = ro.phase;
     put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);
@@ -451,7 +452,7 @@ export class Hud {
    * Labels: larger airways by name and segments by code, at their mouths, only when the mouth is in view and
    * nothing hides it. Clock ring: a ring fixed to the screen with a marker where anterior lies.
    */
-  drawOverlay(ctx, airway, sdf, scorer, lens, circle, halfFov) {
+  drawOverlay(ctx, airway, sdf, scorer, lens, circle, halfFov, heave = null) {
     const { cx, cy, r } = circle;
     const f = lens.fwd, u = lens.up;
     const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
@@ -489,15 +490,17 @@ export class Hud {
       ctx.restore();
     }
     if (!this.labelsOn) return;
-    const items = [];
+    const items = [], here = [0, 0, 0], there = [0, 0, 0];
+    if (heave) heaveAt(heave, ...lens.pos, here);
     const consider = (id, name, point, slot) => {
-      const vx = point[0] - lens.pos[0], vy = point[1] - lens.pos[1], vz = point[2] - lens.pos[2];
+      let vx = point[0] - lens.pos[0], vy = point[1] - lens.pos[1], vz = point[2] - lens.pos[2];
       const dist = Math.hypot(vx, vy, vz);
       if (dist < 1.5 || dist > 70) return;
-      const cosA = (vx * f[0] + vy * f[1] + vz * f[2]) / dist;
+      const d = [vx / dist, vy / dist, vz / dist];
+      if (heave) { heaveAt(heave, ...point, there); vx += there[0] - here[0]; vy += there[1] - here[1]; vz += there[2] - here[2]; } // where it is seen (heave.js)
+      const cosA = (vx * f[0] + vy * f[1] + vz * f[2]) / Math.hypot(vx, vy, vz);
       const th = Math.acos(Math.max(-1, Math.min(1, cosA)));
       if (th > halfFov - 3 * DEG) return;
-      const d = [vx / dist, vy / dist, vz / dist];
       if (sdf.raycast(lens.pos, d, dist) < dist - 1.5) return; // hidden behind a wall or spur
       const x = vx * right[0] + vy * right[1] + vz * right[2], y = vx * u[0] + vy * u[1] + vz * u[2];
       const az = Math.atan2(y, x), rho = (th / halfFov) * r;

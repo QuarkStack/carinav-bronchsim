@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anatomy } from './helpers.mjs';
+import { narrowing } from './tools/narrowing.mjs';
 import { AirwaySDF } from '../src/anatomy/sdf.js';
 import { buildAirwayMesh } from '../src/anatomy/mesh.js';
 import { GIVES } from '../src/anatomy/squeeze.js';
@@ -14,27 +15,8 @@ import { makeAirwayMaterial } from '../src/render/airway-material.js';
 const { airway, upper } = anatomy([], { upper: true });
 const m = buildAirwayMesh(new AirwaySDF(airway, { membraneEase: 6, upper }), { cell: 0.5, split: true });
 const P = m.position, nv = P.length / 3;
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-const on = new Map(airway.branches.map((b, i) => [i, []]));
-for (let i = 0; i < nv; i++) if (m.aBranch[i] >= 0) on.get(m.aBranch[i]).push(i);
-/** The share (%) of its area a branch has lost halfway along it: press, how hard the cough presses; spent, how empty the lungs are. */
-function lost(b, press, spent) {
-  const u = b.dir, e = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], k = dot(e, u), l = Math.sqrt(1 - k * k);
-  const x = e.map((c, i) => (c - k * u[i]) / l), y = [u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]];
-  const slab = on.get(airway.branches.indexOf(b)).filter((i) => Math.abs(dot([0, 1, 2].map((k) => P[3 * i + k] - b.start[k]), u) - 0.5 * b.length) < Math.max(0.6, 0.1 * b.length));
-  const area = (press, spent) => { // of the outline through the middles of 48 sectors
-    const sum = Array.from({ length: 48 }, () => [0, 0, 0]);
-    for (const i of slab) {
-      const was = [0, 1, 2].map((k) => P[3 * i + k] - b.start[k]), now = was.map((c, k) => c + press * m.aPress[3 * i + k] + spent * m.aSpent[3 * i + k]);
-      const s = sum[Math.min(47, Math.floor((48 * (Math.atan2(dot(was, y), dot(was, x)) + Math.PI)) / (2 * Math.PI)))];
-      s[0] += dot(now, x); s[1] += dot(now, y); s[2]++;
-    }
-    const q = sum.filter((s) => s[2]).map((s) => [s[0] / s[2], s[1] / s[2]]);
-    return 0.5 * Math.abs(q.reduce((a, [x0, y0], n) => a + x0 * q[(n + 1) % q.length][1] - q[(n + 1) % q.length][0] * y0, 0));
-  };
-  return 100 * (1 - area(press, spent) / area(0, 0));
-}
+const lost = narrowing(airway, m);
 const mean = (levels, press, spent) => { const all = airway.branches.filter((b) => levels.includes(b.level)).map((b) => lost(b, press, spent)); return all.reduce((a, b) => a + b, 0) / all.length; };
 const between = (x, lo, hi, what) => assert.ok(x > lo && x < hi, `${what}: ${x.toFixed(0)}%, not ${lo} to ${hi}`);
 

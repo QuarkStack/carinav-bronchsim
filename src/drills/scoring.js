@@ -88,6 +88,8 @@ export function slotMouths(airway, s) {
   return airway.orifices[s] ? [airway.orifices[s]] : [];
 }
 
+const HAND_S = 0.5; // s after the hand stops, a touch is still its own (see _driven)
+
 export class ReachScorer {
   constructor(airway, sdf, scoring, preset, opts = {}) {
     this.airway = airway; this.sdf = sdf; this.cfg = scoring;
@@ -132,6 +134,7 @@ export class ReachScorer {
     this.hold = { stillFor: 0, sumSq: 0, time: 0, lastIns: null };
     this.postureTime = 0;
     this.deepest = { depth: 0, branch: null };
+    this._hand = null; // where the hand last had the scope, and when it moved it (see _driven)
     this.visited = new Set(); // branches the tip went 1 mm past the mouth of (and every airway on the way)
     this._visitBranch = null;
     this.frontal = { maxN: 0, overS: 0 };
@@ -229,17 +232,13 @@ export class ReachScorer {
     // tip contact events (merged within 250 ms), carina contacts and excess force
     const touching = (rod.tipFrontal ?? rod.tipForce) > this.tipForceN;
     this.live.contact = touching;
+    const driven = this._driven(rod);
     if (touching) {
       this.contact.time += dt;
-      if (this.t - this.contact.lastT > this.mergeS) this.contact.count++;
-      this.contact.lastT = this.t;
-      if (this._nearCarina(tip) && this.t - this.carina.lastT > this.mergeS) this.carina.count++;
-      if (this._nearCarina(tip)) this.carina.lastT = this.t;
+      this._count(this.contact, driven);
+      if (this._nearCarina(tip)) this._count(this.carina, driven);
     }
-    if (rod.tipForce > this.excessN || rod.tipHardThisTick > 0) {
-      if (this.t - this.excess.lastT > this.mergeS) this.excess.count++;
-      this.excess.lastT = this.t;
-    }
+    if (rod.tipForce > this.excessN || rod.tipHardThisTick > 0) this._count(this.excess, driven);
 
     // centring: offset from the local lumen centre over the room available; angle to the centreline (not in the
     // mouth, pharynx or larynx of a mouth start, which have no bronchus to centre in)
@@ -273,6 +272,23 @@ export class ReachScorer {
     this.hold.lastIns = rod.insertion;
 
     if (Math.abs(rod.roll) > this.softRoll) this.postureTime += dt;
+  }
+
+  /** Whether the hand has moved the scope just now. In lungs that lie still nothing else can bring it to a wall, so always. */
+  _driven(rod) {
+    if (!rod.heave) return true;
+    const L = this._hand;
+    if (!L || L.ins !== rod.insertion || L.roll !== rod.roll || L.lever !== rod.leverAngle) this._hand = { ins: rod.insertion, roll: rod.roll, lever: rod.leverAngle, t: this.t };
+    return this.t - this._hand.t <= HAND_S;
+  }
+
+  /**
+   * One more event, unless the last one is hardly over. One that begins with the scope held still was brought by the patient's
+   * breath or heartbeat and is not counted, until the hand moves the scope while it lasts.
+   */
+  _count(e, driven) {
+    if (this.t - e.lastT > this.mergeS) { if (!driven) return; e.count++; }
+    e.lastT = this.t;
   }
 
   _nearCarina(p) {

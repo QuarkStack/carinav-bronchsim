@@ -112,6 +112,19 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Lignocaine 4% topical solution, Australian product information (40 mg/mL, 1 to 5 mL). <https://www.nps.org.au/assets/medicines/7394be73-9c57-418a-9d58-a53300fed4f1.pdf>
 - Ahmad I, El-Boghdadly K, Bhagrath R, et al. Difficult Airway Society guidelines for awake tracheal intubation (ATI) in adults. Anaesthesia. 2020;75:509-528 (9 mg/kg of lean body weight). <https://pubmed.ncbi.nlm.nih.gov/31729018/>
 
+How far the airways move with the breath and the heartbeat:
+
+- Jan N, Hugo GD, Mukhopadhyay N, Weiss E. Respiratory motion variability of primary tumors and lymph nodes during radiotherapy of locally advanced non-small-cell lung cancers. Radiat Oncol. 2015. doi:10.1186/s13014-015-0435-3 (the carina). <https://pmc.ncbi.nlm.nih.gov/articles/PMC4476088>
+- Quantification of mediastinal and hilar lymph node movement using four-dimensional computed tomography scan: implications for radiation treatment planning. Int J Radiat Oncol Biol Phys. 2007;69(5). <https://www.osti.gov/biblio/21039660>
+- Donnelly ED, Parikh PJ, Lu W, et al. Assessment of intrafraction mediastinal and hilar lymph node movement and comparison to lung tumor motion using four-dimensional CT. Int J Radiat Oncol Biol Phys. 2007;69(2):580-588. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2149909>
+- Seppenwoolde Y, Shirato H, Kitamura K, et al. Precise and real-time measurement of 3D tumor motion in lung due to breathing and heartbeat, measured during radiotherapy. Int J Radiat Oncol Biol Phys. 2002;53(4):822-834. <https://pure.eur.nl/en/publications/precise-and-real-time-measurement-of-3d-tumor-motion-in-lung-due-/>
+- Yoganathan SA, Maria Das KJ, Agarwal A, Kumar S. Magnitude, impact, and management of respiration-induced target motion in radiotherapy treatment: a comprehensive review. J Med Phys. 2017;42(3):101-115. <https://pmc.ncbi.nlm.nih.gov/articles/PMC5618455>
+- White BM, Santhanam A, Thomas D, et al. Modeling and incorporating cardiac-induced lung tissue motion in a breathing motion model. Med Phys. 2014;41(4):043501. <https://pmc.ncbi.nlm.nih.gov/articles/PMC3987767>
+- Chen T, Qin S, Xu X, Jabbour SK, Haffty BG, Yue NJ. Frequency filtering based analysis on the cardiac induced lung tumor motion and its impact on the radiotherapy management. Radiother Oncol. 2014;112(3):365-370. <https://www.sciencedirect.com/science/article/abs/pii/S0167814014003284>
+- Solberg LE, Balasingham I, Fosse E, Hol PK. Heart-induced movements in the thorax as detected by MRI. arXiv:1405.6747. <https://arxiv.org/html/1405.6747>
+- Bischoff A, Weinheimer O, Dutschke A, et al. Low-dose whole-chest dynamic CT for the assessment of large airway collapsibility in patients with suspected tracheobronchial instability. Radiol Cardiothorac Imaging. 2024;6(5):e240041. <https://pmc.ncbi.nlm.nih.gov/articles/PMC11540292>
+- Williams ZJ, Orton CM, Garner JL, et al. Feasibility of continuous bronchoscopy during exercise in the assessment of large airway movement in healthy subjects. J Appl Physiol. 2024;136(6):1429-1439. <https://pmc.ncbi.nlm.nih.gov/articles/PMC11649306>
+
 How far the airways narrow in a cough:
 
 - Suto Y, Sugihara S, Yoshida K, Kato T, Kamba M, Ohta Y. Dynamic study of the tracheal cavity by fast MRI with coughing in patients with tracheomalacia. Yonago Acta Med. 1996;39:183-187 (its 10 healthy volunteers). <https://www.lib.tottori-u.ac.jp/yam/yam/bef_41/yam39-3/suto7/suto7.html>

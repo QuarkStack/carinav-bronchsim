@@ -6,6 +6,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE, NOISE, SQUEEZE } from './airway-material.js';
+import { HEAVE } from '../anatomy/heave.js';
 import { CLOUD } from './cloud.js';
 import { upload } from './buffers.js';
 import { NONE } from '../scope/fluid.js';
@@ -21,6 +22,7 @@ const AT = [0, 0, 0], GIVE = [0, 0, 0];
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 ${SQUEEZE}
 attribute vec3 aLies; // how thick it is here (mm), how hard suction draws it, 0..1, and how much of it is clot, 0..1
 varying vec3 vRest;   // the place seen, as it lies between coughs
@@ -29,7 +31,7 @@ varying vec3 vNormal;
 varying vec3 vLies;
 void main() {
   vRest = position; vWorld = uSqueeze.x + uSqueeze.y > 0.0 ? squeezed(position) : position; vNormal = normal; vLies = aLies;
-  gl_Position = fisheye((viewMatrix * vec4(vWorld, 1.0)).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(vWorld), 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -134,7 +136,7 @@ export class Mucus {
     // twice: first where it is solid, which hides what lies behind it, then its thin edges, which do not
     const make = (edge) => new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2, EDGE: edge },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uSqueeze: u.uSqueeze, uPort },
+      uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uSqueeze: u.uSqueeze, uPort },
       transparent: true, depthTest: true, depthWrite: !edge, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });

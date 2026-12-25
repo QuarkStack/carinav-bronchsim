@@ -12,6 +12,7 @@ import { dsin, dcos, datan2, dexp, hyp3, hyp4 } from '../dmath.js';
 import { N_PER_NEWTON } from './rod-units.js';
 import { solveMethods } from './rod-solve.js';
 import { contactMethods } from './rod-contact.js';
+import { heaveAt } from '../anatomy/heave.js';
 
 // Spring-back damping (release_damping_s): the solve and its other constants are in rod-solve.js.
 // The damping gives way while the lever moves fast (half of it at this cable rate, deg/s), so a tip pressed on a wall
@@ -158,6 +159,11 @@ export class ScopeRod {
     this._xSeen = new Float64Array(n * 3); this._qSeen = new Float64Array(m * 4); this._seen = new Float64Array(n); this._seenEnd = new Float64Array(n); // see _wellClear
     this.frictionNow = 0; // N, total friction carried by the anchors this substep (debug)
     this.slipHold = false;
+    // breathing and the heartbeat (heave.js): null, or where the lung is in them. x is kept where the scope lies in the lung; the
+    // rod itself is solved in the room, and only the wall is met in the lung. How far each node's lung has moved, before
+    // this tick, after it, and now
+    this.heave = null;
+    this._hWas = new Float64Array(n * 3); this._hTo = new Float64Array(n * 3); this._hNow = new Float64Array(n * 3); this._xWas = new Float64Array(n * 3);
     this._pushF = 0; this._pushAlpha = 1 - dexp(-this.dt / 0.01); // 10 ms filter on the push at the guide
     this.wallResist = 0; this.guideForce = 0;
     this.reset();
@@ -251,6 +257,7 @@ export class ScopeRod {
 
   /** Put the whole scope on the guide line with the current insertion and roll. */
   reset() {
+    this._hTo.fill(0);
     const qk = this.kinematicQuat();
     for (let i = 0; i < this.n; i++) {
       const off = this.insertion - this.s[i]; // distance beyond the entry along the guide
@@ -329,6 +336,8 @@ export class ScopeRod {
     let axialSum = 0;
     this._guideImp = 0;
     this._axialSub = this._axialSub || 0;
+    const moves = this.heave !== null;
+    if (moves) this._heaveFrom();
     for (let sub = 0; sub < this.substeps; sub++) {
       // drive: roll at hand speed, insertion with slip when the shaft is pushed hard
       const dr = clamp(rollTarget - this.roll, -this.rollRate * this.dt, this.rollRate * this.dt);
@@ -348,7 +357,7 @@ export class ScopeRod {
       this._setRestCurvature(levSub);
       this._leverReference(levSub);
       const g0 = this._guideImp;
-      this._substep(adv / this.dt);
+      this._substep(adv / this.dt, moves ? (sub + 1) / this.substeps : 0);
       const gSub = (this._guideImp - g0) / (this.dt * this.dt) / N_PER_NEWTON;
       this._pushF += (gSub - this._pushF) * this._pushAlpha;
       axialSum += this._axialSub;
@@ -357,10 +366,24 @@ export class ScopeRod {
     // push at the guide from the shaft's own constraints (compression positive), averaged over the tick
     this.guideForce = this._guideImp / (this.dt * this.dt) / this.substeps / N_PER_NEWTON;
     this.axialForce = this._pushF; // what the hand feels (N)
+    if (moves) this._shift(this.x, this._hTo, -1);
     this._checkFinite();
   }
 
-  _substep(advVel) {
+  /** Start a tick with the lung moving: how far each node's lung goes in it, and the scope back into the room. */
+  _heaveFrom() {
+    const x = this.x, to = this._hTo, was = this._hWas, u = this._cg3;
+    was.set(to);
+    for (let o = 0; o < x.length; o += 3) { heaveAt(this.heave, x[o], x[o + 1], x[o + 2], u); to[o] = u[0]; to[o + 1] = u[1]; to[o + 2] = u[2]; }
+    this._hNow.set(was);
+    this._shift(x, was, 1);
+  }
+
+  /** Points into the room (k 1) or into the lung (k -1), which has moved by h. */
+  _shift(x, h, k) { for (let i = 0; i < x.length; i++) x[i] += k * h[i]; }
+
+  /** heaved: how far through this tick's movement of the lung it ends, 0..1; 0 when the lung lies still. */
+  _substep(advVel, heaved = 0) {
     const dt = this.dt, n = this.n, m = this.m, x = this.x, v = this.v;
     const qk = this.kinematicQuat();
     // kinematic nodes on the guide line
@@ -374,6 +397,7 @@ export class ScopeRod {
     const ld = dexp(-this.linDamp * dt), ad = dexp(-this.angDamp * dt);
     const g = this.gravity;
     this.xPrev.set(x);
+    if (heaved) this._xWas.set(x);
     for (let i = 0; i < n; i++) {
       if (!this.dynamic[i]) continue;
       const o = i * 3;
@@ -401,12 +425,21 @@ export class ScopeRod {
     // Friction and the firm wall short of the hard limit are part of that solve too: moving single nodes after it
     // (as friction and the hard limit used to) left kinks the bending stiffness never got to see, and the shaft
     // zigzagged and the tip folded back under a moderate push.
+    const H = this._hNow;
+    if (heaved) { // the wall is met in the lung, where it and the friction's anchors lie still
+      this._shift(this.xPrev, H, -1);
+      for (let i = 0; i < H.length; i++) H[i] = this._hWas[i] + (this._hTo[i] - this._hWas[i]) * heaved;
+      this._shift(x, H, -1);
+    }
     this._contacts();
+    if (heaved) this._shift(x, H, 1);
     this._nodeWeights();
     this._directSolve();
     this._projectLengths();
+    if (heaved) this._shift(x, H, -1);
     this._anchorUpdate();
     this._hardLimit(); // safety net only: the firm wall keeps nodes short of the limit
+    if (heaved) { this._shift(x, H, 1); this.xPrev.set(this._xWas); }
     if (this.alignFrames) this._alignOrientations();
     // velocities
     for (let i = 0; i < n; i++) {

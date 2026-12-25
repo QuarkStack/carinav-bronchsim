@@ -4,14 +4,19 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { anatomy, scopes, preset } from '../helpers.mjs';
 import { presetPhysics } from '../../src/drills/drill-reach.js';
 import { ScopeRod } from '../../src/scope/rod.js';
+import { Patient } from '../../src/scope/patient.js';
 import { randomDriver } from './random-driver.mjs';
 
-const { id, approach, minutes, seed } = workerData;
+const { id, approach, moves, minutes, seed } = workerData;
 const { airway, sdf } = anatomy();
 const v = (o) => (o && typeof o === 'object' && 'value' in o ? o.value : o);
 const ADV = v(scopes.handling.advance_speed_max_mm_s) ?? 20;
 const rod = new ScopeRod(airway, sdf, preset(id), scopes.handling, presetPhysics(scopes, id), { approach });
 const drive = randomDriver(seed);
+// with the airways moving, a patient who breathes and has a heart, and does not cough
+const patient = moves ? new Patient({ sdf, seed: 1, coughs: 'none', moves }) : null;
+const care = { dosed: false, gaveMl: 0, fluid: { blow() {} }, coughedOn() {} };
+if (patient) rod.heave = patient.heave;
 const ticks = Math.round(minutes * 60 * rod.stepHz);
 const p = [0, 0, 0];
 let worst = Infinity, worstAt = null, nonFinite = 0, slip = 0, maxIns = 0;
@@ -19,6 +24,7 @@ const visited = new Set();
 const t0 = Date.now();
 for (let k = 0; k < ticks; k++) {
   const f = drive(rod);
+  if (patient) patient.update(1 / rod.stepHz, { rod, lens: { pos: rod.tipPos() }, care });
   rod.step({ advance: f.advance * ADV, roll: f.roll, lever: f.lever });
   if (rod.slipping) slip++;
   if (rod.insertion > maxIns) maxIns = rod.insertion;

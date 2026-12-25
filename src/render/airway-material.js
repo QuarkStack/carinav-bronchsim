@@ -37,6 +37,7 @@ import { FROTH } from './froth.js';
 import { CLOUD, MILKY } from './cloud.js';
 import { FILLET, FOLD_GLSL, FOLD_TISSUE } from '../anatomy/folds.js';
 import { FALL_GLSL } from '../anatomy/upper.js';
+import { HEAVE } from '../anatomy/heave.js';
 
 /**
  * Camera space to the wide-angle image: equal angles from the axis are equal steps on the screen, as through the
@@ -114,6 +115,7 @@ vec3 squeezed(vec3 p) {
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 ${WAVES}
 ${SQUEEZE}
 uniform float uFold;     // suction shuts the airway: 0 open, 1 shut, a little under 0 as it springs back
@@ -213,7 +215,7 @@ void main() {
   }
   vWorld = w.xyz;
   vBranch = aBranch; vTis = aTis; vAround = aAround; vCarina = aCarina;
-  gl_Position = fisheye((viewMatrix * w).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(w.xyz), 1.0)).xyz);
 #if UPPER > 0
   if (stays && uFall == 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 #endif
@@ -810,7 +812,7 @@ export function makeAirwayMaterial() {
       uRingPitch: { value: 5.5 },
       uGlottis: { value: new THREE.Vector3() },
       uLarynxUp: { value: new THREE.Vector3(0, 0, 1) }, uLarynxBack: { value: new THREE.Vector3(0, 1, 0) },
-      uNotch: { value: new THREE.Vector3() }, uSqueeze: { value: new THREE.Vector2() }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
+      uNotch: { value: new THREE.Vector3() }, uSqueeze: { value: new THREE.Vector2() }, uHeave: { value: new THREE.Vector3() }, uHeaved: { value: new THREE.Vector3() }, uFall: { value: 0 }, uCordHalf: { value: new THREE.Vector4(4, 4, 7, 7) }, uCordRest: { value: new THREE.Vector2(4, 7) }, uCordAt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFalseTop: { value: new THREE.Vector3() }, // (folds.js)
       uUnder: { value: 0 }, uShine: { value: 0 }, uCloud: { value: new THREE.Vector4(0, 0, MILKY, 0) }, uStain: { value: 0 }, uTinge: { value: 0 }, // (cloud.js)
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)

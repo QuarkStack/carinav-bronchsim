@@ -31,6 +31,9 @@ export const OXYGEN = {
 };
 const v = (k) => OXYGEN[k].value, DRY = 713; // mmHg of the air in the lungs that is not water vapour
 
+/** Heart beats a minute at this saturation: 78 when well, up to 116 at 80% or less (estimates). */
+export function beatsAMinute(spo2) { const low = (97 - spo2) / 17; return 78 + 38 * (low < 0 ? 0 : low > 1 ? 1 : low); }
+
 /** The flows the prongs can be set to, L/min, and off. */
 export const FLOWS = [0, 2, 4, 6];
 

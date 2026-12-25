@@ -3,9 +3,10 @@
 // smaller as the oxygen falls, and swings with each pull for air against shut cords (estimates; there is no blood pressure here).
 
 import { clamp } from '../math.js';
+import { beatsAMinute } from '../scope/oxygen.js';
 
 const SWEEP_S = 5, STEP_S = 1 / 50, GAP = 0.06; // s across the box, between two points, and the share left blank ahead of the newest
-const REST = 78, FAST = 116;                    // beats a minute, well and at 80% or less
+const LATE = 0.25;                              // of a beat: the pulse reaches the finger after the heart has moved the airways
 
 /** The wave of one beat, 0..1 for u from 0 to 1: up steeply, down, and a second small wave as the aortic valve shuts. */
 export const wave = (u) => (u < 0.16 ? 0.5 - 0.5 * Math.cos((Math.PI * u) / 0.16)
@@ -19,17 +20,20 @@ export class Pleth {
   }
 
   /** The next point: s, see draw. */
-  _step({ spo2, fights }) {
-    const low = clamp((97 - spo2) / 17, 0, 1);
-    this.beat += (STEP_S * (REST + (FAST - REST) * low)) / 60;
+  _step({ t, spo2, fights, beats }) {
+    const low = clamp((97 - spo2) / 17, 0, 1), rate = beatsAMinute(spo2) / 60;
+    this.beat = beats == null ? this.beat + STEP_S * rate : beats - LATE - (t - this.t) * rate + 100; // the patient's own heart, where it beats (patient.js)
     this.at += STEP_S;
     const swing = Math.sin(this.at * 2.6) * fights;
     this.points[this.n++ % this.points.length] = clamp(0.1 + 0.08 * swing + 0.8 * wave(this.beat % 1) * (1 - 0.35 * low) * (0.86 + 0.14 * swing), 0, 1);
   }
 
-  /** s: { t: s into the run; spo2: %; fights: how hard the patient pulls against shut cords, 0..1; colour }. */
+  /** s: { t: s into the run; spo2: %; fights: how hard the patient pulls against shut cords, 0..1; beats: how many times the heart has beaten, if it does; colour }. */
   draw(s) {
-    if (this.t === null || s.t < this.t || s.t > this.t + SWEEP_S) { this.t = s.t; this.beat = this.at = this.n = 0; for (let k = 0; k < this.points.length; k++) this._step(s); } // a new run, or a jump in a replay
+    if (this.t === null || s.t < this.t || s.t > this.t + SWEEP_S) {
+      this.beat = this.at = this.n = 0;
+      for (let k = this.points.length - 1; k >= 0; k--) { this.t = s.t - k * STEP_S; this._step(s); }
+    } // a new run, or a jump in a replay
     let moved = false;
     while (this.t + STEP_S <= s.t) { this.t += STEP_S; this._step(s); moved = true; }
     const c = this.canvas, dpr = window.devicePixelRatio || 1, W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);

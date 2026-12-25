@@ -26,7 +26,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.22.1-m4';
+export const SIM_VERSION = '0.23.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -96,6 +96,7 @@ export class ReachDrill {
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
+   * @param o.moves          'none' (default), 'small' or 'usual': how much breathing and the heartbeat move the airways (heave.js)
    * @param o.lignocaine     its strength, %: 1 (default), 2 or 4 (lens-care.js)
    * @param o.spasm          true: a larynx that has not been numbed can lock shut (spasm.js); o.throat: 'awake' (default)
    *                         or 'relaxed': it falls back (throat.js). Both only with a mouth start
@@ -122,7 +123,7 @@ export class ReachDrill {
     const mouth = this.start === 'mouth';
     this.spasm = mouth && !!o.spasm;
     this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -166,6 +167,7 @@ export class ReachDrill {
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),
+      ...(this.patient.moves !== 'none' ? { moves: this.patient.moves } : {}),
       ...(this.lignocaine !== STRENGTHS[0] ? { lignocaine: this.lignocaine } : {}),
       ...(this.spasm ? { spasm: true } : {}),
       ...(this.throat !== 'awake' ? { throat: this.throat } : {}),
@@ -175,6 +177,7 @@ export class ReachDrill {
       this._placeLost(o.lostStart);
       this.header.lostStart = o.lostStart;
     }
+    this.rod.heave = this.patient.heave; // (once the scope has been placed: the patient's clock starts with the run)
     this.recorder = new ReplayRecorder(this.header);
     this.aimCfg = aimSettings(o.markers);
     this.summary = null;
@@ -533,7 +536,7 @@ export class ReachDrill {
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
   autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, lostStart: h.lostStart,
-  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
+  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 
 /**

@@ -9,6 +9,7 @@ import { MARKER_RANGES } from '../input/settings.js';
 import { CARE } from '../scope/lens-care.js';
 import { FLUID } from '../scope/fluid.js';
 import { PATIENT, ZONES } from '../scope/patient.js';
+import { heaveAt } from '../anatomy/heave.js';
 import { SPASM } from '../scope/spasm.js';
 import { THROAT } from '../scope/throat.js';
 
@@ -125,6 +126,8 @@ const FLUID_LIVE = [
 const PATIENT_LIVE = [
   ['pCords', 'Cords apart at the back, right + left (mm)', 'From the midline to each cord. They open with each breath in and close no further than the scope between them lets them.'],
   ['pBreath', 'Breath (s of s)', 'How far into this breath. The cords open in its first second and stay narrow after two.'],
+  ['pHeave', 'Lungs: breath / vessels / heart (%), beat', 'How far through a quiet breath in, and through a beat, the lungs round the scope are, and how many times the heart has beaten. Start screen, Breathing and heartbeat.'],
+  ['pMoved', 'Lung round the tip has moved (mm)', 'To the left, back and up from where it lies at the end of a quiet breath out. The scope stays and the airway slides past it by that much.'],
   ['pLevel', 'Irritation / coughs at', 'Every touch, squirt and mL of saline adds to it, and it settles again within a couple of seconds. Where the next cough starts changes each time.'],
   ['pFeel', `Still felt: ${ZONES.join(' / ')} (%)`, 'What lignocaine has left of the feeling in each part. A dose works mostly where it lands, over about half a minute here (3 to 5 minutes in a patient).'],
   ['pBouts', 'Bouts set off by touch / lignocaine / saline', 'And how many coughs they made, in brackets.'],
@@ -425,7 +428,7 @@ export class DebugPanel {
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['roomC', 'the room, °C'], ['warmS', 'a cold lens warming up in the patient, s'], ['coolsS', 'and cooling again out in the room, s']]) add(name, CARE[k]);
     for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['swells', 'thick mucus taken up by saline: how many times its volume of cloudy mucus it makes'], ['breathS', 'breathing mixing the small airways with what stands above them, share a second'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
-    for (const [k, name] of [['breathS', 'one quiet breath, s'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['empties', 'share of the air still to come that each cough of a fit blows out'], ['fillsS', 'the breath in after a fit, s'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
+    for (const [k, name] of [['breathS', 'one quiet breath, s'], ['tideS', 'the lungs filling, emptying in it, s'], ['narrows', 'how much of what a cough does to the airways a quiet breath out does'], ['coughLifts', 'the lungs emptied by a fit of coughs, share of a breath'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['empties', 'share of the air still to come that each cough of a fit blows out'], ['fillsS', 'the breath in after a fit, s'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
     for (const [k, name] of [['limit', 'irritation that sets off a laryngospasm'], ['settlesS', 'that irritation settling, s'], ['closesS', 'cords closing, s'], ['ajar', 'share of the air they let past as that begins'], ['quick', 'length of a breath meanwhile, share of a quiet one'], ['grip', 'how hard one has to be worked at'], ['eases', 'how much of that goes each second: left alone, and more with a jaw thrust, the mask, deeper sedation'], ['inTheWay', 'share of it with the scope still in the larynx'], ['numb', 'more of it in a numbed larynx, up to'], ['partS', 'grip left when the cords begin to come apart']]) add(name, SPASM[k]);
     for (const [k, name] of [['breath', 'relaxed throat falling further with a breath in, mm'], ['jawBreath', 'the same with a jaw thrust, mm'], ['fallsS', 'falling back, s'], ['liftsS', 'lifting, s'], ['rests', 'the most it presses on the scope, N'], ['yields', 'giving way beyond that, mm/s for each N']]) add(name, THROAT[k]);
     est.append(ul);
@@ -528,7 +531,10 @@ export class DebugPanel {
     L.fReset.textContent = String(care.fluid.resets);
     const P = d.drill.patient, cords = P.upper && P.upper.folds.cords.half, by = P.count.by;
     L.pCords.textContent = cords ? `${cords[0].toFixed(1)} + ${cords[1].toFixed(1)}` : 'mouth start only';
-    L.pBreath.textContent = P.upper ? `${P.breath.t.toFixed(1)} of ${P.breath.len.toFixed(1)}` : '-';
+    const H = P.heave, moved = H && heaveAt(H, ...d.drill.lens.pos, [0, 0, 0]);
+    L.pHeave.textContent = H ? `${[H.breath, H.vessels, H.heart].map((x) => Math.round(100 * x)).join(' / ')}, ${P.beat.n}` : 'off';
+    L.pMoved.textContent = H ? moved.map((x) => x.toFixed(1)).join(', ') : '-';
+    L.pBreath.textContent = P.upper || H ? `${P.breath.t.toFixed(1)} of ${P.breath.len.toFixed(1)}` : '-';
     L.pLevel.textContent = P.coughs === 'none' ? 'reflex off' : `${P.level.toFixed(2)} / ${P.limit.toFixed(2)}${P.rest > 0 ? ', resting' : ''}`;
     L.pFeel.textContent = ZONES.map((z) => Math.round(100 * P.feel[z])).join(' / ');
     L.pBouts.textContent = `${by.touch} / ${by.lignocaine} / ${by.saline} (${P.count.coughs})`;

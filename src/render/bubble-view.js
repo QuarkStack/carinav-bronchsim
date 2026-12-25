@@ -4,6 +4,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
+import { HEAVE } from '../anatomy/heave.js';
 import { CLOUD } from './cloud.js';
 import { MOST, plain } from '../scope/bubbles.js';
 import { FOAM } from '../scope/draw-up.js';
@@ -14,12 +15,13 @@ const SEEN = 60; // mm
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 attribute vec4 aDisc; // place on the disc, -1 to 1 each way; how far off it is (mm); how plain
 varying vec4 vDisc;
 varying vec3 vWorld;
 void main() {
   vDisc = aDisc; vWorld = position;
-  gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(position), 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -71,7 +73,7 @@ export class BubbleView {
     for (let i = 0; i < ROOM; i++) ix.set([0, 1, 2, 2, 1, 3].map((k) => 4 * i + k), 6 * i);
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uTinge: u.uTinge },
+      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uTinge: u.uTinge },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));

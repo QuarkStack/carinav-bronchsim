@@ -2,7 +2,7 @@
 
 import { SLOTS } from '../anatomy/tree.js';
 import { SECRETIONS } from '../scope/secretions.js';
-import { COUGHS } from '../scope/patient.js';
+import { COUGHS, MOVES } from '../scope/patient.js';
 import { STRENGTHS } from '../scope/lens-care.js';
 import { DualSenseHID } from '../input/dualsense-hid.js';
 import { loadRunSummaries } from '../debug/replay.js';
@@ -38,6 +38,7 @@ export function buildStart(app, o) {
   whereSel.onchange();
   $('start-secretions').value = app.secretions || 'none';
   $('start-coughs').value = app.coughs || 'usual';
+  $('start-moves').value = app.moves || 'usual';
   $('start-lignocaine').value = String(app.lignocaine || STRENGTHS[0]);
   $('start-spasm').value = app.spasm ? 'on' : 'off';
   $('start-throat').value = app.throat || 'awake';
@@ -123,14 +124,14 @@ export function buildStart(app, o) {
 
 /** The choices on the start screen, under the names main.js keeps them by. hasUpper: the mouth start can be used. */
 export function readStart(hasUpper) {
-  const drill = $('start-drill').value, where = $('start-where').value, sec = $('start-secretions').value, coughs = $('start-coughs').value, strength = Number($('start-lignocaine').value);
+  const drill = $('start-drill').value, where = $('start-where').value, sec = $('start-secretions').value, coughs = $('start-coughs').value, moves = $('start-moves').value, strength = Number($('start-lignocaine').value);
   return {
     presetId: $('start-scope').value, approach: $('start-approach').value,
     runMode: $('start-mode').value === 'training' ? 'training' : 'practice',
     drillType: drill === 'name-as-you-go' || drill === 'target' ? drill : 'segment-reach',
     sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3',
     startWhere: where === 'lost' || (where === 'mouth' && hasUpper) ? where : 'trachea',
-    secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual',
+    secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual', moves: MOVES.includes(moves) ? moves : 'usual',
     lignocaine: STRENGTHS.includes(strength) ? strength : STRENGTHS[0],
     spasm: $('start-spasm').value === 'on', throat: $('start-throat').value === 'relaxed' ? 'relaxed' : 'awake',
   };

@@ -15,8 +15,12 @@
   subsegments as well. A preference for flexing down was tried in 0.4 and left out: the largest rolls were no smaller
   overall and LB1+2 took four times as long. On the way into the left upper lobe the shaft presses the left main
   bronchus wall at up to about 11 N while the tip stays under 8 N.
-- The airway walls are firm to the scope and stay where they are, except in a cough, when they are drawn narrower. In a patient the bronchi give and the lobes move with the scope,
+- The airway walls are firm to the scope. They move with the breath and the heartbeat, but not when the scope pushes on them. In a patient the bronchi give and the lobes move with the scope,
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
+- The lungs move by the averages of published scans, the same in every run and with the same strength on every breath. How the movement grows from the neck
+  to the diaphragm, how far each part next to the heart moves, and how much the airways narrow with a quiet breath out are estimates between
+  those figures. Because the walls do not give, a flexed tip held against one while the lung slides past is pressed harder than it would be in a
+  patient (up to about 5 N held still in RB4), and can slip out of a side branch at once instead of slowly. Fluid does not feel the movement.
 - Breaking free from a full wedge in an airway no wider than the scope still moves the tip 2 to 3 mm quickly, and
   the force read-out spikes while it is wedged. Driving in an airway the scope fits in is smooth.
 - Because the walls do not give, the tip force jumps to about 2 N as soon as the lever bends the tip into one, so a
@@ -29,7 +33,7 @@
 - Thick mucus and clot are not pushed along or dented by the scope, do not stretch across the airway in strands, and cannot be
   drawn out whole on the end of the scope. A cough moves fluid up the airway, but does not shift thick mucus that has stuck.
 - How readily the patient coughs, how long a cough lasts and how much a dose of lignocaine numbs are estimates, apart from the few
-  timings read from a reference clip and how far the larger airways narrow. A cough does not move the scope, and the scope does not feel the airways narrow round it: that is
+  timings read from a reference clip and how far the larger airways narrow. A cough moves the scope only as far as the lungs empty with it, and the scope does not feel the airways narrow round it: that is
   drawn only, so one that fills a small bronchus does not hold it open in the picture. The patient does not gag, move or hold their breath, and
   lignocaine has no toxic effects here: the results only compare the dose with its limit.
 - When a laryngospasm comes, how much each treatment shortens it and how soon help comes are estimates; so are how far each breath in draws a

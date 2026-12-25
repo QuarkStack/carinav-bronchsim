@@ -27,7 +27,7 @@ import { DebugPanel } from './debug/debug-panel.js';
 import { CARE, STRENGTHS } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
 import { SECRETIONS } from './scope/secretions.js';
-import { COUGHS } from './scope/patient.js';
+import { COUGHS, MOVES } from './scope/patient.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
@@ -411,7 +411,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(lostStart ? { lostStart } : {}),
-    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs,
+    ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
   });
   if (app.startWhere === 'lost') {
@@ -753,7 +753,7 @@ async function startFromMenu() {
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
     let changed = Object.keys(set).some((k) => set[k] !== app[k]) || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
     Object.assign(app, set);
-    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, lignocaine: set.lignocaine, spasm: set.spasm, throat: set.throat, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
+    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, moves: set.moves, lignocaine: set.lignocaine, spasm: set.spasm, throat: set.throat, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
     let variants = app.variants;
     if (mode === 'reference' || mode === 'private') variants = [];
     else if (mode === 'random' && (app.anatomy.mode !== 'random' || app.anatomy.used)) {
@@ -1196,7 +1196,7 @@ function draw(dt) {
   } else $('ov-ctl').hidden = true;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
-  if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov);
+  if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov, d.patient.heave);
   touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs });
   const bed = app.mode === 'live' ? cardOf(d) : null, last = bed ? Math.max(...bed.lines.map((l) => l.n || 0)) : 0;
   care.show(bed, { pad: '↑ ↓ to choose, Cross to do it', keys: `1 to ${last}, or ↑ ↓ and Enter`, touch: '' }[app.inputKind]);
@@ -1466,6 +1466,8 @@ async function main() {
   app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
   const coughPref = params.get('coughs') || prefs.coughs;
   app.coughs = COUGHS.includes(coughPref) ? coughPref : 'usual';
+  const movePref = params.get('moves') || prefs.moves;
+  app.moves = MOVES.includes(movePref) ? movePref : 'usual';
   const strengthPref = Number(params.get('lignocaine') || prefs.lignocaine);
   app.lignocaine = STRENGTHS.includes(strengthPref) ? strengthPref : STRENGTHS[0];
   app.spasm = params.has('spasm') ? params.get('spasm') === 'on' : prefs.spasm === true;

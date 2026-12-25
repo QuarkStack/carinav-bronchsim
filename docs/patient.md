@@ -1,4 +1,4 @@
-# The patient: breathing, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.21.1)
+# The patient: breathing and heartbeat, cough, lignocaine, laryngospasm, the bedside and a relaxed throat (0.23.0)
 
 The first signs of life. The numbers are in `src/scope/patient.js` (`PATIENT`, each marked as read from a reference clip or
 an estimate) and `src/scope/lens-care.js` (`CARE`); the debug panel shows them, with the live values, under Patient.
@@ -15,7 +15,31 @@ in a cough. So hold the tip centred just above the cords, and pass as they open.
 - With the scope between them they close round it, to within 0.15 mm, and never push it.
 - Landmark rings and labels on the cords move with them.
 
-Breathing does not move the lungs yet, and the trachea does not narrow with each quiet breath out. In a cough it does, and so do the bronchi (below).
+## How the breath and the heartbeat move the airways
+
+Since 0.23.0 (`src/anatomy/heave.js`). A choice on the start screen: usual (the published averages), small (half as much) or off. With each breath in the
+lungs slide down past the scope, which your hand holds still, and with the breath out they come back up. Next to the heart and the
+great vessels the airways also pulse with each beat, about 78 a minute, and the pulse trace on the monitor follows the same heart.
+
+| | Here | Published |
+| --- | --- | --- |
+| Carina, a quiet breath | 4.0 mm down, 1.1 mm forward | 4 (standard deviation 3) mm along the body, 2 (2) front to back, 2 (2) sideways: 12 patients, 65 scans ([Jan 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4476088)) |
+| Main bronchi and the hilum | 5 to 7 mm | Lymph nodes beside the trachea 4, under the carina 6, at the hilum 7 mm along the body, 1 to 4 mm the other ways: 24 patients ([4D-CT, Boston](https://www.osti.gov/biblio/21039660)). 3.5 mm above the carina and 6.3 below it in 20 others ([Donnelly 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC2149909)) |
+| Lower lobe segments | 7 to 9 mm, 10 at the furthest | Tumours free in the lower lobes 12 (2) mm along the body, 2 (1) the other ways: 20 patients ([Seppenwoolde 2002](https://pure.eur.nl/en/publications/precise-and-real-time-measurement-of-3d-tumor-motion-in-lung-due-/)); a median of 9.2 mm in the lower lobes against 3.3 in the upper and middle ([Yoganathan 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5618455), a review) |
+| A heartbeat, left main bronchus, lingula, left basal segments | 0.7 to 1.9 mm | 1 to 4 mm in 7 of 21 tumours, those near the heart or the aortic arch, most of it sideways (Seppenwoolde 2002); vessels beside the heart 2 to 3 mm, most on the left, in one healthy adult ([Solberg](https://arxiv.org/html/1405.6747), by MRI) |
+| A heartbeat, elsewhere | 0 to 0.5 mm | Under 1 mm in 85% of the lung in 10 volunteers ([White 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3987767), by MRI); about 1.2 mm in tumours on the left and 0.65 on the right ([Chen 2014](https://www.sciencedirect.com/science/article/abs/pii/S0167814014003284)) |
+| Area lost at the end of a quiet breath out | Trachea 9%, main bronchi 12%, segments 5% | An estimate. The trachea lost 27% (9) in shallow breathing in 20 patients looked at for a floppy airway who turned out to have a firmer one ([Bischoff 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11540292)), and a median of 5% at the peak of exercise in healthy adults ([Williams 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11649306), by bronchoscopy) |
+
+- **The scope feels it.** The rod is solved where your hand holds it, and meets the wall where the lung has got to. So the tip slides along the airway
+  by itself, a tip pressed on the wall is dragged by it, and one that is only just in a segment can come out of it with the breath in. Go in a
+  few mm further, or time it.
+- **How it grows.** Nothing at the top of the chest, more the lower an airway lies, a little of it forward and outward. The heart moves four
+  places: the aortic arch, the left atrium, the left ventricle and the right atrium, each less with the distance. Those shapes are estimates, made to agree with the table.
+- **In a cough** there is a quick breath in, and then the lungs empty with the fit, by up to half of a breath more than a quiet breath out does. In a laryngospasm no air passes and the lungs hardly move.
+- **Scoring.** A touch that begins while your hands are still was brought by the patient, not by you, and does not count, until you move the scope while it lasts.
+  The time the tip lies on the wall and the peak force are still what they were.
+- **Fluid, mucus, marks and rings** go with the airway they lie in. Fluid does not slosh with it.
+
 
 ## Cough
 

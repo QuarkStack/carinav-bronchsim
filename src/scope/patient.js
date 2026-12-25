@@ -3,8 +3,11 @@
 // for: laryngospasm (spasm.js), with the oxygen it costs (oxygen.js), and a relaxed throat, which falls back (throat.js). Stepped
 // once a tick, before the scope.
 //
-// The cords (folds.js) and the front of a relaxed throat are the only parts of this that the scope can feel, and they never
-// push it: with the scope between them the cords close as far as it lets them. Everything else is for the view
+// Each breath takes the lungs down and back, and each beat of the heart moves what lies next to it (heave.js, 25/12/2026): the
+// scope, held from outside, slides against the airways that much. The airways also narrow a little with a quiet breath out.
+//
+// The cords (folds.js), the front of a relaxed throat and the moving lungs are the only parts of this that the scope can feel. The
+// first two never push it: with the scope between them the cords close as far as it lets them. Everything else is for the view
 // (endoscope-view.js, setPatient), for the fluid, which a cough throws back up the airway (fluid.js, blow), and for the
 // results. A run made again from its replay breathes and coughs just as it did, so what moves them uses only + - * / and sqrt.
 //
@@ -18,7 +21,8 @@
 import { makeRng } from '../rng.js';
 import { hyp3 } from '../dmath.js';
 import { Laryngospasm, SPASM } from './spasm.js';
-import { Oxygen } from './oxygen.js';
+import { Oxygen, beatsAMinute } from './oxygen.js';
+import { still } from '../anatomy/heave.js';
 import { RESCUE } from './rescue.js';
 import { RelaxedThroat } from './throat.js';
 
@@ -45,11 +49,18 @@ export const PATIENT = {
   fillsS: { value: 0.8, basis: 'estimate', note: 'the breath in after a fit fills the lungs, and the bronchi are open again, in about this long' },
   restS: { value: [2, 4], basis: 'estimate', note: 'after a fit a rest, in which little sets it off' },
   numbs: { value: 0.55, basis: 'estimate', note: 'of what the airway still feels, each dose takes away this much where it lands' },
+  tideS: { value: [1.3, 1.9], basis: 'estimate', note: 'the lungs filling and emptying in a quiet breath (s): in from just before the cords are wide, out quickly at first and then slowly, and a short rest after it' },
+  narrows: { value: [0.16, 0.1], basis: 'estimate', note: 'how much of what a cough does to the airways a quiet breath out does: of its squeeze, and of the lungs emptying (squeeze.js; docs/patient.md)' },
+  coughLifts: { value: 0.45, basis: 'estimate', note: 'a fit of coughs empties the lungs past the end of a quiet breath out, by up to this share of a breath' },
+  systoleS: { value: [0.05, 0.33, 0.40, 0.58], basis: 'literature', note: 'the heart drawing together and filling again (s after the beat begins, at 78 a minute); the great vessels swell a little later and faster' },
   onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
 };
 /** How readily the patient coughs: the choice on the start screen. */
 export const COUGHS = ['none', 'usual', 'brisk'];
 const READY = { none: 0, usual: 1, brisk: 1.8 };
+/** How much breathing and the heartbeat move the airways: the choice on the start screen, and how much of the published sizes each is. */
+export const MOVES = ['none', 'small', 'usual'];
+const MUCH = { small: 0.5, usual: 1 };
 /** The parts lignocaine numbs one by one. */
 export const ZONES = ['larynx', 'trachea', 'right', 'left'];
 
@@ -61,13 +72,14 @@ const SPAN = [-5, 11];    // mm above the glottis that both pairs of cords take 
 const CLEAR = 38;         // mm above it, the tip is over the epiglottis: out of the larynx
 const SHUT = -0.25, SQUEEZE = 2.3, CLAMP = 1.5; // mm from the midline: the cords shut; the false cords in a cough, and in a spasm
 const v = (o) => o.value;
+const rise = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const LARYNX = v(SPASM.feels); // the parts a touch of which keeps a spasm going
 
 export class Patient {
   /**
    * o.sdf: the airway (with o.sdf.upper the cords move); o.seed: a number from the run's seed; o.coughs: one of COUGHS;
    * o.breathes: a mouth start, in which the cords move; o.spasm: laryngospasm can happen; o.relaxed: the throat falls back
-   * (both only with o.breathes)
+   * (both only with o.breathes); o.moves: one of MOVES
    */
   constructor(o) {
     this.sdf = o.sdf; this.upper = o.breathes ? o.sdf.upper : null;
@@ -103,6 +115,11 @@ export class Patient {
     this.spasm = this.upper && o.spasm ? new Laryngospasm(o.seed) : null;
     this.oxygen = new Oxygen(); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
+    this.moves = MOVES.includes(o.moves) ? o.moves : 'none';
+    this.heave = this.moves === 'none' ? null : still(); // where the lungs are in their breath and beat, for the scope (rod.js) and the picture
+    this.chest = 0;         // how full the lungs are: 0 at the end of a quiet breath out, 1 at the end of a quiet breath in
+    this.beat = { u: 0, n: 0 }; // how far through a beat, 0..1, and how many there have been
+    this.look.tide = 0;     // how far out of a quiet breath, 0..1, for the airways' width
   }
 
   _limit() { const [a, b] = v(PATIENT.limit); return a + (b - a) * this._rand(); }
@@ -130,6 +147,7 @@ export class Patient {
     this._oxygen(dt, care, rescue);
     if (coughs && !(this.spasm && this.spasm.shut)) this._coughs(dt, lens, care, !!rescue && rescue.out);
     this._cords(dt, rod);
+    if (this.heave) this._heaves(dt);
     if (this.throat) this.throat.step(dt, rod, Math.min(1, this._air), jaw);
     this._shown(dt, lens);
   }
@@ -263,6 +281,36 @@ export class Patient {
 
   /** How much of a breath out passes the mouth now, 0..1. */
   get breathOut() { return Math.max(0, 1 - this._air) * (this.spasm ? this.spasm.air : 1); }
+
+  // ---------------------------------------------------------------- the lungs and the heart
+
+  /** Heart beats so far, or null without a heart. */
+  get beats() { return this.heave ? this.beat.n + this.beat.u : null; }
+
+  _heaves(dt) {
+    const H = this.heave, B = this.breath, C = this.cough, k = MUCH[this.moves];
+    if (!this.upper) this._air = this._breathes(dt); // (with the cords there, they have done it)
+    // the breath. A cough holds it: a quick breath in first, then the lungs are emptied by as much as the fit has taken so far
+    const [in_, out] = v(PATIENT.tideS), t = B.t * Math.max(1, (in_ + out) / B.len);
+    let want;
+    if (C) {
+      const s = C.t - v(PATIENT.latencyS);
+      want = s >= v(PATIENT.shutS) || !C.first ? -v(PATIENT.coughLifts) * this._spent : s < 0 ? 0.6 : this.chest;
+    } else if (t < in_) want = B.deep * rise(t / in_);
+    else { const w = Math.min(1, (t - in_) / out), a = 1 - w; want = B.deep * a * a * a * (1 + 3 * w); }
+    if (this.spasm && this.spasm.shut) want *= this.spasm.air; // no air, no breath
+    const by = (want - this.chest) * Math.min(1, dt / 0.06), most = 4 * dt;
+    this.chest += by > most ? most : by < -most ? -most : by;
+    this.look.tide = k * Math.max(0, Math.min(1, 1 - this.chest));
+    // the beat, a little quicker while breathing in
+    const P = this.beat;
+    P.u += (dt * beatsAMinute(this.oxygen.spo2) * (0.97 + 0.06 * Math.max(0, Math.min(1, this.chest)))) / 60;
+    if (P.u >= 1) { P.u -= 1; P.n++; }
+    const [a, b, c, d] = v(PATIENT.systoleS), s = P.u * (60 / 78);
+    H.breath = k * this.chest;
+    H.heart = k * (rise((s - a) / (b - a)) - 0.75 * rise((s - c) / (d - c)) - 0.25 * rise((s - 0.62) / 0.14));
+    H.vessels = k * (rise((s - 0.10) / 0.12) - 0.6 * rise((s - 0.24) / 0.26) - 0.4 * rise((s - 0.46) / 0.30));
+  }
 
   // ---------------------------------------------------------------- the cords
 

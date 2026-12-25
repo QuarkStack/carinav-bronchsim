@@ -6,6 +6,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE, NOISE } from './airway-material.js';
+import { HEAVE } from '../anatomy/heave.js';
 import { CLOUD } from './cloud.js';
 import { upload } from './buffers.js';
 import { FROTH } from './froth.js';
@@ -16,6 +17,7 @@ const SHUTTER = 1 / 110; // s
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 attribute vec4 aAt;   // where on it, -1 to 1 each way, x toward the channel; how much of it is froth; how wide its hole is
 attribute vec4 aLook; // how plain it is; a number of its own; its share of mucus; its radius (mm), or 0 for a drop
 attribute vec3 aFace; // the way it faces
@@ -27,7 +29,7 @@ varying vec4 vSide;
 varying vec3 vWorld;
 void main() {
   vAt = aAt; vLook = aLook; vFace = aFace; vSide = aSide; vWorld = position;
-  gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(position), 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -140,7 +142,7 @@ export class DrawUpView {
     this.runs = u.uRuns; this.port = u.uPort.value; this.rise = u.uRise.value; this.riseK = u.uRiseK.value; this.riseF = u.uRiseF.value; this.any = u.uFroth; this.blood = u.uFrothB;
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uRuns: u.uRuns, uPort: u.uPort, uRise: u.uRise, uRiseK: u.uRiseK, uRiseF: u.uRiseF },
+      uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uUnder: u.uUnder, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain, uRuns: u.uRuns, uPort: u.uPort, uRise: u.uRise, uRiseK: u.uRiseK, uRiseF: u.uRiseF },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });

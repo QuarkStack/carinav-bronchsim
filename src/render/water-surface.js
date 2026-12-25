@@ -20,6 +20,7 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
+import { HEAVE } from '../anatomy/heave.js';
 import { WAVES, TURN, waveAt } from './waves.js';
 import { CLOUD } from './cloud.js';
 import { upload } from './buffers.js';
@@ -51,6 +52,7 @@ const LOOPS = 640;    // s, after which every moving pattern has come round to w
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 ${WAVES}
 uniform highp sampler2D uPlaces; // for each slice of the airway: its middle and radius, its axis, where that airway starts and ends (mm), its first and its last point, each with the bore there
 attribute vec4 aFlow; // mm along the airway, -1..1 across (2 to 3 on a face: middle to wall), speed down it (mm/s), how much there is (0..1)
@@ -75,7 +77,7 @@ void main() {
   vFirst = texelFetch(uPlaces, ivec2(3, i), 0); vLast = texelFetch(uPlaces, ivec2(4, i), 0);
   vWorld = position; vFlow = aFlow; vBody = aBody; vNormal = normal; vEnds = aEnds;
   if (aFlow.y < 1.5 && aEnds.w > 0.0) vWorld.y -= aEnds.w * waves(position.xz).x + smoothstep(0.0, 0.4, aEnds.w) * churned(position.xz).x;
-  gl_Position = fisheye((viewMatrix * vec4(vWorld, 1.0)).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(vWorld), 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -228,7 +230,7 @@ export class WaterSurface {
     this.mucus = new Mucus(wall); // what sticks: this file brings it after the model with the rest
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
-      uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uGlottis: u.uGlottis, uLarynxUp: u.uLarynxUp, uLarynxBack: u.uLarynxBack, uNotch: u.uNotch, uPlaces: { value: null } },
+      uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uGlottis: u.uGlottis, uLarynxUp: u.uLarynxUp, uLarynxBack: u.uLarynxBack, uNotch: u.uNotch, uPlaces: { value: null } },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });

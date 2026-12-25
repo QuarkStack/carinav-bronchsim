@@ -22,7 +22,9 @@ import { DrawUpView } from './draw-up-view.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { cross, dot, norm, smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
+import { PATIENT } from '../scope/patient.js';
 import { LENS_MAX_DROPS } from './lens-fx.js';
+import { HEAVE, heaveAt, still } from '../anatomy/heave.js';
 
 // the round image fills this much of the square it is drawn in, so its rim has something to blend with
 const FILL = 0.98;
@@ -371,7 +373,7 @@ export class EndoscopeView {
     }
     for (const [key, m] of want) {
       if (this.markers.has(key)) { this.markers.get(key).group.position.set(...m.centre); continue; } // (those on the cords move)
-      const mk = buildMarker(m, st, this.material.uniforms.uHalf);
+      const mk = buildMarker(m, st, this.material.uniforms);
       this.scene.add(mk.group);
       this.markers.set(key, mk);
     }
@@ -512,11 +514,16 @@ export class EndoscopeView {
   setCords({ folds: { cords, falseCords } }) { this.material.uniforms.uCordHalf.value.set(...cords.half, ...falseCords.half); }
 
   /** What the patient does to the view (patient.js): where the cords stand, how far the throat has fallen back, and a cough. */
-  setPatient({ look, upper }) {
+  setPatient({ look, upper, heave }) {
+    // the lungs in their breath and beat: what is further on moves further than what is round the lens (heave.js)
+    const { breath, vessels, heart } = heave || still(), p = this.pose.pos, { uHeave, uHeaved, uSqueeze } = this.material.uniforms;
+    uHeave.value.set(breath, vessels, heart);
+    uHeaved.value.fromArray(heaveAt(heave || still(), p[0], p[1], p[2], [0, 0, 0]));
     if (upper) this.setCords(upper);
     this.material.uniforms.uFall.value = upper ? upper.fall : 0;
     this.postMat.uniforms.uCough.value.set(look.lost, look.seed, look.kind);
-    this.material.uniforms.uSqueeze.value.set(look.bulge, look.empty * (0.6 + 0.4 * look.bulge)); // (some of what emptier lungs do lasts between the coughs)
+    const spent = look.empty * (0.6 + 0.4 * look.bulge), [press, empty] = PATIENT.narrows.value, tide = look.tide || 0; // (some of what emptier lungs do lasts between the coughs)
+    uSqueeze.value.set(look.bulge + (1 - look.bulge) * press * tide, spent + (1 - spent) * empty * tide);
     this.dim = look.dim;
   }
 
@@ -657,24 +664,25 @@ export class EndoscopeView {
 const MARK_RGB = [1.3, 0.42, 0.1], NAMED_RGB = [0.22, 0.62, 1.45];
 const markVertex = /* glsl */ `
 ${FISHEYE}
-void main() { gl_Position = fisheye((modelViewMatrix * vec4(position, 1.0)).xyz); }`;
+${HEAVE}
+void main() { gl_Position = fisheye((viewMatrix * vec4(heaved((modelMatrix * vec4(position, 1.0)).xyz), 1.0)).xyz); }`;
 const markFragment = /* glsl */ `
 uniform vec3 uColor;
 uniform float uOpacity;
 void main() { gl_FragColor = vec4(uColor, uOpacity); }`;
 
 /**
- * One marker: for an opening the ring, and the flat arrow for the card and target levels; for a landmark a ring laid on the wall. uHalf: the wall's own uniform
- * for the angle at the edge of the image, shared so both are drawn through the same lens.
+ * One marker: for an opening the ring, and the flat arrow for the card and target levels; for a landmark a ring laid on the wall. u: the wall's own uniforms,
+ * some of them shared so that both are drawn through the same lens and move together.
  */
-function buildMarker(m, st, uHalf) {
+function buildMarker(m, st, u) {
   const lv = m.level === 'card' ? { ring: st.cardRing, arrow: st.cardArrow, tube: 0.07 }
     : m.level === 'target' ? { ring: st.targetRing, arrow: st.targetArrow, tube: 0.045 } : { ring: st.otherRing, arrow: 0, tube: 0.03 };
   const r = Math.max(0.8, m.radius);
   const dir = new THREE.Vector3(m.dir[0], m.dir[1], m.dir[2]).normalize();
   const mat = (o) => new THREE.ShaderMaterial({
     vertexShader: markVertex, fragmentShader: markFragment,
-    uniforms: { uHalf, uColor: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: o } },
+    uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uColor: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: o } },
     transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
   });
   const group = new THREE.Group();

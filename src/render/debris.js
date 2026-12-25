@@ -14,6 +14,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { makeRng } from '../rng.js';
 import { FISHEYE } from './airway-material.js';
+import { HEAVE } from '../anatomy/heave.js';
 import { CLOUD } from './cloud.js';
 import { clamp, smoothstep } from '../math.js';
 
@@ -34,6 +35,7 @@ const JET = 150, DRAWN = 170; // mm/s, by the flush and by suction, close to the
 
 const vertexShader = /* glsl */ `
 ${FISHEYE}
+${HEAVE}
 attribute vec4 aDisc; // place on the disc, turned with it, -1 to 1 each way; how far off it is (mm); how plain
 attribute vec4 aKind; // a number of its own; 1 for fluff; how soft its edge is, 0..1; how it is turned over
 varying vec4 vDisc;
@@ -41,7 +43,7 @@ varying vec4 vKind;
 varying vec3 vWorld;
 void main() {
   vDisc = aDisc; vKind = aKind; vWorld = position;
-  gl_Position = fisheye((viewMatrix * vec4(position, 1.0)).xyz);
+  gl_Position = fisheye((viewMatrix * vec4(heaved(position), 1.0)).xyz);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -104,7 +106,7 @@ export class Debris {
     if (!wall) return;
     const u = wall.uniforms;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain },
+      vertexShader, fragmentShader, uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uTime: u.uTime, uNoise: u.uNoise, uCloud: u.uCloud, uStain: u.uStain },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
