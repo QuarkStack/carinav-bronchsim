@@ -33,13 +33,15 @@ test('a quiet breath in takes the airways down by about the published distances,
   for (const b of airway.branches) { const u = at({ breath: 1 }, b.end); assert.ok(u[2] <= 0 && Math.abs(u[0]) < 3.5 && Math.abs(u[1]) < 3.5 && size(u) < 15, `${b.id} ${u}`); }
 });
 
-test('a heartbeat moves what lies next to the heart and the aorta by 1 to 3 mm, the left more than the right, and little of the rest', () => {
-  const beat = (id) => Math.max(size(at({ heart: 1 }, mid(id))), size(at({ vessels: 1 }, mid(id))));
-  for (const id of ['LMB', 'LING', 'LB4', 'LB5', 'LB8']) between(beat(id), 0.7, 3, id);
-  for (const id of ['RB1', 'RB2', 'RB6', 'LB1+2']) between(beat(id), 0, 1, id);
-  const mean = (left) => { const all = airway.branches.filter((b) => b.slot && (b.id[0] === 'L') === left).map((b) => beat(b.id)); return all.reduce((a, b) => a + b, 0) / all.length; };
-  assert.ok(mean(true) > 1.3 * mean(false), `left ${mean(true)}, right ${mean(false)}`);
-  between(mean(true), 0.5, 1.6, 'left segments (1.2)'); between(mean(false), 0.05, 1, 'right segments (0.65)');
+test('a heartbeat moves the left main bronchus, the left upper lobe and the lingula most, the left lower lobe less, and little on the right', () => {
+  const beat = (id) => size(at({ heart: 1, vessels: 1 }, mid(id)));
+  const near = ['LMB', 'LUL', 'LUL-UD', 'LING', 'LB3', 'LB4', 'LB5'], lower = ['LLL', 'LLL-BT', 'LB6', 'LB7+8', 'LB9+10', 'LB9', 'LB10'], right = airway.branches.filter((b) => /^R/.test(b.id)).map((b) => b.id);
+  for (const id of near) between(beat(id), 1, 2, id);
+  for (const id of lower) between(beat(id), 0.3, 1, id);
+  for (const id of right) between(beat(id), 0, 0.5, id);
+  assert.ok(Math.min(...near.map(beat)) > Math.max(...lower.map(beat)));
+  const all = airway.branches.filter((b) => !/^R/.test(b.id)).map((b) => size(at({ heart: 1, vessels: 1 }, b.end)));
+  assert.ok(Math.max(...all) < 2.5, 'no more than was seen beside the heart (2 to 3 mm)');
 });
 
 test('it folds nowhere: two places next to each other never swap', () => {
@@ -83,10 +85,47 @@ test('each breath goes in and out once, about 78 beats a minute, half as much wh
   assert.deepEqual(MOVES, ['none', 'small', 'usual']);
   let breaths = 0; for (let i = 1; i < full.breath.length; i++) if (full.breath[i - 1] < 0.5 && full.breath[i] >= 0.5) breaths++;
   between(breaths, 13, 18, 'breaths a minute'); between(full.beats, 74, 82, 'beats a minute');
-  between(Math.max(...full.breath), 0.9, 1.2, 'full'); between(Math.min(...full.breath), -0.01, 0.05, 'empty');
+  between(Math.max(...full.breath), 0.75 * 0.9, 0.75 * 1.2, 'full: three quarters of the published size'); between(Math.min(...full.breath), -0.01, 0.05, 'empty');
   full.breath.forEach((x, i) => assert.ok(Math.abs(x / 2 - half.breath[i]) < 1e-9));
   for (const x of full.heart) assert.ok(x >= -1e-9 && x <= 1 + 1e-9);
   assert.ok(full.breath.every((x, i) => !i || Math.abs(x - full.breath[i - 1]) < 0.034), 'no jump from one tick to the next');
+});
+
+test('the heart beats lub-dub: two thumps, the second smaller, a systole apart, and then still for longer', () => {
+  const p = new Patient({ sdf, seed: 5, coughs: 'none', moves: 'usual' }), peaks = [];
+  let was = 0, up = false;
+  for (let k = 0; k < 20 / DT; k++) {
+    p.update(DT, { rod: { n: 0, s: [], x: [], contact: [], radius: [] }, lens: { pos: [0, 0, 60] }, care: { dosed: false, gaveMl: 0, fluid: { blow() {} }, coughedOn() {} } });
+    const x = p.heave.heart;
+    if (up && x < was) peaks.push([k * DT, was]);
+    if (x !== was) up = x > was;
+    was = x;
+  }
+  assert.ok(Math.abs(peaks.length / 20 / 2 - p.beats / 20) < 0.06, `${peaks.length} thumps in ${p.beats} beats`);
+  const big = peaks.filter(([, x]) => x > 0.8), small = peaks.filter(([, x]) => x <= 0.8);
+  assert.ok(Math.abs(big.length - small.length) <= 1);
+  for (const [t] of big.slice(0, -1)) {
+    const dub = small.find(([u]) => u > t), next = big.find(([u]) => u > t);
+    between(dub[0] - t, 0.25, 0.4, 'lub to dub (a systole, 0.33 s)');
+    assert.ok(next[0] - dub[0] > 1.15 * (dub[0] - t), 'a longer rest after it');
+  }
+});
+
+test('each has its own strength, which a run can be given, which can be changed on the way, and which its replay keeps', () => {
+  const next = randomDriver('strength'), d = drill({ moves: 'usual', overrides: { motion: { heart: 0 } } });
+  const step = (n) => { let b = 0, h = 0; for (let k = 0; k < n; k++) { d.tick({ suction: 0, buttons: 0, ...next(d.rod) }); b = Math.max(b, d.patient.heave.breath); h = Math.max(h, d.patient.heave.heart); } return [b, h]; };
+  const [b0, h0] = step(120 * 6);
+  assert.ok(b0 > 0.6 && b0 < 0.9 && h0 === 0, `${b0} ${h0}`);
+  d.tuneMotion({ breath: 1.5 }); d.tuneMotion({ heart: 2 });
+  step(120); const [b1, h1] = step(120 * 6);
+  between(b1 / b0, 1.8, 2.3, 'twice the breath'); between(h1, 1.9, 2.01, 'and the beat');
+  d.finish();
+  const h = readReplay(d.replay).header;
+  assert.deepEqual(h.overrides.motion, { breath: 0.75, heart: 0 }); assert.equal(h.motionChanges.length, 2);
+  const again = rerunReplay(d.replay, { buildAirway: (v) => anatomy(v), scopes, scoring }).drill;
+  assert.equal(again.rod.stateHash(), d.rod.stateHash());
+  const off = drill({ moves: 'none', overrides: { motion: { breath: 2 } } }); off.tuneMotion({ breath: 1 });
+  assert.equal(off.patient.heave, null); assert.equal(off.header.overrides.motion, undefined);
 });
 
 test('the airways narrow a little with a quiet breath out, far less than in a cough', () => {
@@ -103,7 +142,7 @@ test('the tip, held still, slides along the airway with the breath, while in the
     const z = [], room = [];
     for (let k = 0; k < 120 * 8; k++) { d.tick(hands()); const p = d.rod.tipPos(); z.push(p[2]); room.push(p[2] + (d.patient.heave ? heaveAt(d.patient.heave, ...p, [0, 0, 0])[2] : 0)); }
     const span = (a) => Math.max(...a) - Math.min(...a);
-    return { lung: span(z), room: span(room), expect: Math.abs(at({ breath: 1 }, d.rod.tipPos())[2]), z: d.rod.tipPos()[2] };
+    return { lung: span(z), room: span(room), expect: 0.75 * Math.abs(at({ breath: 1 }, d.rod.tipPos())[2]), z: d.rod.tipPos()[2] };
   };
   const off = slides('none'), on = slides('usual'), half = slides('small');
   assert.ok(off.lung < 0.1, `${off.lung}`);

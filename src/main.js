@@ -27,7 +27,7 @@ import { DebugPanel } from './debug/debug-panel.js';
 import { CARE, STRENGTHS } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
 import { SECRETIONS } from './scope/secretions.js';
-import { COUGHS, MOVES } from './scope/patient.js';
+import { COUGHS, MOVES, MOTION } from './scope/patient.js';
 import { loadSettings, saveSettings, MAP_SIZES, rumbleLevel, pushRumbleLevel, RumbleGate, BumpDetector, pushBumpDetector, keyName, PAD_BUTTONS, MARKER_DEFAULTS } from './input/settings.js';
 import { openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
@@ -491,6 +491,7 @@ function rebuildDebug() {
     markers: settings.markers,
     physics: { ...presetPhysics(scopes, app.presetId), ...(app.overrides.physics || {}) }, physicsDefaults: presetPhysics(scopes, app.presetId),
     fluid: { ...fluidDefaults(), ...(app.overrides.fluid || {}) }, fluidDefaults: fluidDefaults(),
+    motion: { ...MOTION, ...(app.overrides.motion || {}) }, motionDefaults: MOTION,
     ui: app.ui,
     look: { lensDrops: gfx.drops },
   });
@@ -704,6 +705,7 @@ function startReplay(buffer) {
   else if (h.versions && h.versions.anatomy && h.versions.anatomy !== thisAnatomy) toast(`Replay made with anatomy ${h.versions.anatomy}; this build has ${thisAnatomy}, so it may differ`);
   else if (mouth && (h.versions || {}).upper !== app.data.upper.version) toast(`Replay made with upper airway ${(h.versions || {}).upper || '0.1.0'}; this build has ${app.data.upper.version}, so it may differ`);
   else if (mouth && before020(h.sim)) toast(`Replay made with version ${h.sim}: fluid in the throat and a laryngospasm go differently since 0.20.0, so it may differ`);
+  else if (h.moves && !(h.overrides && h.overrides.motion)) toast(`Replay made with version ${h.sim}: breathing and the heartbeat move the airways differently since 0.23.1, so it may differ`);
   if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
 
@@ -925,8 +927,8 @@ function setAid(name, on, quiet = false) {
 
 function savePhysics() {
   try {
-    const { physics, fluid } = app.overrides;
-    if (physics || fluid) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid, pace: PACE } : {}) }));
+    const { physics, fluid, motion } = app.overrides;
+    if (physics || fluid || motion) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid, pace: PACE } : {}), ...(motion ? { motion } : {}) }));
     else localStorage.removeItem(TUNING_KEY);
   } catch { /* private mode */ }
 }
@@ -937,6 +939,7 @@ function wireDebug() {
       ...(o.rigidTipMm != null ? { rigidTipMm: o.rigidTipMm } : {}), ...(o.bendingMm != null ? { bendingMm: o.bendingMm } : {}),
       ...(app.overrides.physics ? { physics: app.overrides.physics } : {}),
       ...(app.overrides.fluid ? { fluid: app.overrides.fluid } : {}),
+      ...(app.overrides.motion ? { motion: app.overrides.motion } : {}),
     };
     app.approach = o.approach;
     newRun();
@@ -988,6 +991,14 @@ function wireDebug() {
     if (!Object.keys(fluid).length) delete app.overrides.fluid;
     savePhysics();
     if (app.drill && app.mode === 'live') app.drill.tuneFluid({ [key]: value });
+  });
+  debug.on('motion', ({ key, value }) => {
+    const motion = { ...(app.overrides.motion || {}) };
+    if (value === MOTION[key]) delete motion[key]; else motion[key] = value;
+    app.overrides = { ...app.overrides, motion };
+    if (!Object.keys(motion).length) delete app.overrides.motion;
+    savePhysics();
+    if (app.drill && app.mode === 'live') app.drill.tuneMotion({ [key]: value });
   });
   debug.on('lever-hold', (on) => { settings.sticks.leverHold = !!on; saveSettings(settings); applySettings(); });
   debug.on('rumble', (on) => { settings.rumble.enabled = on; saveSettings(settings); applySettings(); if (!on) ds.rumble(0, performance.now()); });
@@ -1486,6 +1497,11 @@ async function main() {
       const old = t.pace === PACE ? [] : ['runMmS', 'distalMlS'];
       for (const k of Object.keys(fluidDefaults())) if (Number.isFinite(t.fluid[k]) && !old.includes(k)) fluid[k] = t.fluid[k];
       if (Object.keys(fluid).length) app.overrides.fluid = fluid;
+    }
+    if (t && t.motion && typeof t.motion === 'object') {
+      const motion = {};
+      for (const k of Object.keys(MOTION)) if (Number.isFinite(t.motion[k])) motion[k] = Math.max(0, Math.min(2, t.motion[k]));
+      if (Object.keys(motion).length) app.overrides.motion = motion;
     }
   } catch { /* none */ }
   composer.fineFactor = v(scopes.handling.fine_mode_factor) ?? 0.25;

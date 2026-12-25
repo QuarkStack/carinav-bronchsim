@@ -122,6 +122,14 @@ const FLUID_LIVE = [
   ['fReset', 'Numerical resets', 'Places emptied because their numbers went wrong. Should stay at 0: if it rises, please save the replay.'],
 ];
 
+// How strongly breathing and the heartbeat move the airways: [key, label, min, max, step, what it does]
+const MOTION_SLIDERS = [
+  ['breath', 'Breathing moves the airways (strength)', 0, 2, 0.05,
+    'How far the airways slide with each breath, and how much they narrow with the breath out. 1 is the average in published scans: 4 mm at the carina, 8 to 9 mm in the basal segments.'],
+  ['heart', 'Heartbeat moves the airways (strength)', 0, 2, 0.05,
+    'How far they pulse with each beat. At 1, about 1.5 mm in the left main bronchus, the left upper lobe and the lingula, less in the left lower lobe and very little on the right.'],
+];
+
 // The patient: what drives the cords and the cough, none of it on show in a real procedure either
 const PATIENT_LIVE = [
   ['pCords', 'Cords apart at the back, right + left (mm)', 'From the midline to each cord. They open with each breath in and close no further than the scope between them lets them.'],
@@ -339,7 +347,20 @@ export class DebugPanel {
     fl.append(put);
 
     // the patient (live; its numbers are among the estimates below, and Cough reflex on the start screen sets how brisk it is)
-    this._section('Patient (live)').append(this._liveList(PATIENT_LIVE));
+    const pt = this._section('Patient (live)');
+    pt.append(this._liveList(PATIENT_LIVE), el('p', 'dbg-note', 'The two strengths below work with Breathing and heartbeat on Usual or, at half of what they say, on Small (start screen); with it Off nothing moves. Changes apply at once, are kept between visits, and are written into the replay.'));
+    const ptInputs = [];
+    for (const [key, label, min, max, step, tip] of MOTION_SLIDERS) {
+      const def = cfg.motionDefaults[key];
+      const inp = this._slider(pt, label, min, max, step, cfg.motion[key], true, `${tip}\n\nThis sim ships with ${def}.`);
+      const out = inp.nextSibling, mark = () => out.classList.toggle('tuned', Number(inp.value) !== def);
+      mark();
+      inp.addEventListener('input', () => { mark(); this.emit('motion', { key, value: Number(inp.value) }); });
+      ptInputs.push([inp, def]);
+    }
+    const ptReset = el('button', 'btn small ghost', 'Back to the starting values');
+    ptReset.addEventListener('click', () => { for (const [inp, def] of ptInputs) if (Number(inp.value) !== def) { inp.value = def; inp.dispatchEvent(new Event('input')); } });
+    pt.append(ptReset);
 
     // view
     const view = this._section('View');
@@ -428,7 +449,7 @@ export class DebugPanel {
     add('excess force N', { value: sc.excess_force?.force_N, basis: sc.excess_force?.basis });
     for (const [k, name] of [['pushMlS', 'saline push, mL/s'], ['markS', 'suction on the wall before petechiae, s'], ['bleedS', 'and before it bleeds, s'], ['gauzeS', 'handle held back for the gauze, s'], ['roomC', 'the room, °C'], ['warmS', 'a cold lens warming up in the patient, s'], ['coolsS', 'and cooling again out in the room, s']]) add(name, CARE[k]);
     for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['swells', 'thick mucus taken up by saline: how many times its volume of cloudy mucus it makes'], ['breathS', 'breathing mixing the small airways with what stands above them, share a second'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
-    for (const [k, name] of [['breathS', 'one quiet breath, s'], ['tideS', 'the lungs filling, emptying in it, s'], ['narrows', 'how much of what a cough does to the airways a quiet breath out does'], ['coughLifts', 'the lungs emptied by a fit of coughs, share of a breath'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['empties', 'share of the air still to come that each cough of a fit blows out'], ['fillsS', 'the breath in after a fit, s'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
+    for (const [k, name] of [['breathS', 'one quiet breath, s'], ['tideS', 'the lungs filling, emptying in it, s'], ['narrows', 'how much of what a cough does to the airways a quiet breath out does'], ['coughLifts', 'the lungs emptied by a fit of coughs, share of a breath'], ['vesselsLate', 'the great vessels moving after the heart, s'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['empties', 'share of the air still to come that each cough of a fit blows out'], ['fillsS', 'the breath in after a fit, s'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
     for (const [k, name] of [['limit', 'irritation that sets off a laryngospasm'], ['settlesS', 'that irritation settling, s'], ['closesS', 'cords closing, s'], ['ajar', 'share of the air they let past as that begins'], ['quick', 'length of a breath meanwhile, share of a quiet one'], ['grip', 'how hard one has to be worked at'], ['eases', 'how much of that goes each second: left alone, and more with a jaw thrust, the mask, deeper sedation'], ['inTheWay', 'share of it with the scope still in the larynx'], ['numb', 'more of it in a numbed larynx, up to'], ['partS', 'grip left when the cords begin to come apart']]) add(name, SPASM[k]);
     for (const [k, name] of [['breath', 'relaxed throat falling further with a breath in, mm'], ['jawBreath', 'the same with a jaw thrust, mm'], ['fallsS', 'falling back, s'], ['liftsS', 'lifting, s'], ['rests', 'the most it presses on the scope, N'], ['yields', 'giving way beyond that, mm/s for each N']]) add(name, THROAT[k]);
     est.append(ul);

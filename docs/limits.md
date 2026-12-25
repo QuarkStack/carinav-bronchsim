@@ -17,7 +17,7 @@
   bronchus wall at up to about 11 N while the tip stays under 8 N.
 - The airway walls are firm to the scope. They move with the breath and the heartbeat, but not when the scope pushes on them. In a patient the bronchi give and the lobes move with the scope,
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
-- The lungs move by the averages of published scans, the same in every run and with the same strength on every breath. How the movement grows from the neck
+- The lungs move by three quarters of the averages of published scans, the same in every run and with the same strength on every breath. How the movement grows from the neck
   to the diaphragm, how far each part next to the heart moves, and how much the airways narrow with a quiet breath out are estimates between
   those figures. Because the walls do not give, a flexed tip held against one while the lung slides past is pressed harder than it would be in a
   patient (up to about 5 N held still in RB4), and can slip out of a side branch at once instead of slowly. Fluid does not feel the movement.

@@ -125,6 +125,11 @@ How far the airways move with the breath and the heartbeat:
 - Bischoff A, Weinheimer O, Dutschke A, et al. Low-dose whole-chest dynamic CT for the assessment of large airway collapsibility in patients with suspected tracheobronchial instability. Radiol Cardiothorac Imaging. 2024;6(5):e240041. <https://pmc.ncbi.nlm.nih.gov/articles/PMC11540292>
 - Williams ZJ, Orton CM, Garner JL, et al. Feasibility of continuous bronchoscopy during exercise in the assessment of large airway movement in healthy subjects. J Appl Physiol. 2024;136(6):1429-1439. <https://pmc.ncbi.nlm.nih.gov/articles/PMC11649306>
 
+The rate and timing of the heartbeat:
+
+- Bachani N, Soorampally V, Vyas A, Jadwani J, Panicker G, Lokhandwala Y. The diastolic duration as a percentage of the cardiac cycle in healthy adults: a pilot study. Indian Heart J. 2025;77(2):73-77. <https://imsear.searo.who.int/handle/123456789/253347>
+- Quer G, Gouda P, Galarnyk M, Topol EJ, Steinhubl SR. Inter- and intraindividual variability in daily resting heart rate and its associations with age, sex, sleep, BMI, and time of year. PLoS One. 2020;15(2):e0227709. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7001906>
+
 How far the airways narrow in a cough:
 
 - Suto Y, Sugihara S, Yoshida K, Kato T, Kamba M, Ohta Y. Dynamic study of the tracheal cavity by fast MRI with coughing in patients with tracheomalacia. Yonago Acta Med. 1996;39:183-187 (its 10 healthy volunteers). <https://www.lib.tottori-u.ac.jp/yam/yam/bef_41/yam39-3/suto7/suto7.html>

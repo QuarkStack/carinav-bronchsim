@@ -7,20 +7,22 @@
 // The picture needs one thing more, that a place further on moves further than the one round the lens (HEAVE).
 //
 // Breathing: the lung goes down, a little forward and outward, by more the lower it lies, and the neck stays still. The heart:
-// round each of four places next to the airways the tissue is moved one way with each beat, less the further from it.
+// round each of six places next to the airways the tissue is moved one way with each beat, less the further from it.
 // How big each is, and where that was measured: docs/patient.md, checked by test 45. Only + - * /, so that a run can be made again
 // from its replay to the last bit.
 
-/** How far a full quiet breath in takes the lung at the lowest airways (100 mm under the carina): x for each mm from the middle, y, z (mm). */
+/** How far a full quiet breath in takes the lung, by the published averages (a run takes a share of it: MOTION in patient.js), at the lowest airways (100 mm under the carina): x for each mm from the middle, y, z (mm). */
 export const BREATH = [0.03, -3, -10.5];
 const TOP = 100, SPAN = 200, LOW = 0.52; // from the top of the trachea in the chest down; and how evenly it grows
 
 /** at: the middle of what moves; r: how far it reaches (mm); by: how far it takes the tissue there, at most (mm); beat: 1 the great vessels, 2 the heart itself. */
-export const BEATS = [
-  { name: 'aortic arch', at: [24, 4, 4], r: 42, by: [-0.9, -0.3, -0.9], beat: 1 },
-  { name: 'left atrium', at: [10, -8, -38], r: 48, by: [0.5, -0.6, -1.1], beat: 2 },
-  { name: 'left ventricle', at: [48, -24, -74], r: 58, by: [-2.7, -1.2, -0.8], beat: 2 },
-  { name: 'right atrium', at: [-20, -34, -62], r: 48, by: [1.0, -0.5, -0.7], beat: 2 },
+export const BEATS = [ // (since 0.23.1 more round the left main bronchus, the left upper lobe and the lingula, less in the left lower lobe and on the right)
+  { name: 'aortic arch', at: [24, 4, 4], r: 42, by: [-0.9, -0.4, -1.0], beat: 1 },
+  { name: 'left pulmonary artery', at: [44, -2, -20], r: 38, by: [-0.45, -0.3, -0.2], beat: 1 },
+  { name: 'left atrium', at: [24, -6, -28], r: 42, by: [-0.3, -0.6, -0.8], beat: 2 },
+  { name: 'left ventricle', at: [55, -24, -44], r: 46, by: [-1.5, -0.8, -0.5], beat: 2 },
+  { name: 'left ventricle, lower part', at: [46, -22, -84], r: 62, by: [-1.2, -0.5, -0.5], beat: 2 },
+  { name: 'right atrium', at: [-18, -30, -48], r: 48, by: [0.45, -0.25, -0.4], beat: 2 },
 ];
 
 /** Where a lung is in its breath and its beat, all 0 at rest. breath: 1 at the end of a quiet breath in; vessels, heart: 1 at the height of a beat. */

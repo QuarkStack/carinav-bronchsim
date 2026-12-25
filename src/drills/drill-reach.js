@@ -13,7 +13,7 @@
 
 import { ScopeRod } from '../scope/rod.js';
 import { LensCare, seedNumber, STRENGTHS, doseMg } from '../scope/lens-care.js';
-import { Patient } from '../scope/patient.js';
+import { Patient, MOTION } from '../scope/patient.js';
 import { Rescue } from '../scope/rescue.js';
 import { SECRETIONS } from '../scope/secretions.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
@@ -26,7 +26,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.23.0-m4';
+export const SIM_VERSION = '0.23.1-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -80,9 +80,9 @@ export class ReachDrill {
    * @param o.airway, o.sdf     built anatomy (tree.js, sdf.js)
    * @param o.scopes, o.scoring parsed data/scopes.json and data/scoring.json
    * @param o.presetId          'standard' | 'therapeutic' | 'ultrathin'
-   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value }, fluid: { key: value } } from the debug
+   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value }, fluid: { key: value }, motion: { breath, heart } } from the debug
    *                            panel; physics values are merged over the preset's physics (presetPhysics)
-   * @param o.fluidChanges   fluid numbers changed during a run, [[tick, { key: value }], ...] (replays)
+   * @param o.fluidChanges   fluid numbers changed during a run, [[tick, { key: value }], ...] (replays); o.motionChanges: the same for overrides.motion
    * @param o.approach          'head' | 'front'
    * @param o.variants, o.seed, o.versions  recorded in the replay header
    * @param o.anatomyPreset  { preset, version, fingerprint } of a private airway file, recorded in the header
@@ -116,6 +116,8 @@ export class ReachDrill {
     const P = { ...presetPhysics(o.scopes, this.presetId), ...(this.overrides.physics || {}) };
     if (this.overrides.physics) this.overrides.physics = { ...this.overrides.physics };
     if (this.overrides.fluid) this.overrides.fluid = { ...this.overrides.fluid };
+    // how strongly breathing and the heartbeat move the airways: always written down, so that a replay keeps its own if the starting values change
+    if (o.moves && o.moves !== 'none') this.overrides.motion = { ...MOTION, ...(this.overrides.motion || {}) }; else delete this.overrides.motion;
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
     this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
@@ -123,7 +125,7 @@ export class ReachDrill {
     const mouth = this.start === 'mouth';
     this.spasm = mouth && !!o.spasm;
     this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -153,6 +155,7 @@ export class ReachDrill {
     this.acts = [];
     this._scheduled = [...(o.namings || []), ...(o.acts || [])].sort((a, b) => a.tick - b.tick);
     this._fluidDue = Array.isArray(o.fluidChanges) ? o.fluidChanges.slice() : [];
+    this._motionDue = Array.isArray(o.motionChanges) ? o.motionChanges.slice() : [];
     this.phase = 'ready';
     this._started = false;
     this.ticks = 0;
@@ -365,6 +368,7 @@ export class ReachDrill {
       this._begin();
     }
     while (this._fluidDue.length && this._fluidDue[0][0] <= this.ticks) this.tuneFluid(this._fluidDue.shift()[1]);
+    while (this._motionDue.length && this._motionDue[0][0] <= this.ticks) this.tuneMotion(this._motionDue.shift()[1]);
     if (this.rescue.out) frame = { ...frame, advance: 0, suction: 0, buttons: frame.buttons & BTN.jaw }; // the scope is in the hand, not in the patient
     const q = this.recorder.push(frame);
     this.patient.update(this.dt, this, this.jawMatters && (q.buttons & BTN.jaw) !== 0);
@@ -446,6 +450,14 @@ export class ReachDrill {
     this.care.tune(o, this.lens);
     if (this.started || o.put) (this.recorder.header.fluidChanges ||= []).push([this.ticks, { ...o }]);
     else this.overrides.fluid = { ...(this.overrides.fluid || {}), ...o };
+  }
+
+  /** Change how strongly breathing or the heartbeat moves the airways now (debug panel): { breath } or { heart }. Kept for the replay like the fluid's. */
+  tuneMotion(o) {
+    if (!this.patient.heave) return; // they lie still in this run
+    Object.assign(this.patient.motion, o);
+    if (this.started) (this.recorder.header.motionChanges ||= []).push([this.ticks, { ...o }]);
+    else { Object.assign(this.overrides.motion, o); Object.assign(this.patient._motion, o); }
   }
 
   /** Whether a jaw thrust does anything in this run. */
@@ -536,7 +548,7 @@ export class ReachDrill {
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
   autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, lostStart: h.lostStart,
-  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
+  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, motionChanges: h.motionChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 
 /**

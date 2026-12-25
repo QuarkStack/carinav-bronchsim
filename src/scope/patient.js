@@ -52,7 +52,8 @@ export const PATIENT = {
   tideS: { value: [1.3, 1.9], basis: 'estimate', note: 'the lungs filling and emptying in a quiet breath (s): in from just before the cords are wide, out quickly at first and then slowly, and a short rest after it' },
   narrows: { value: [0.16, 0.1], basis: 'estimate', note: 'how much of what a cough does to the airways a quiet breath out does: of its squeeze, and of the lungs emptying (squeeze.js; docs/patient.md)' },
   coughLifts: { value: 0.45, basis: 'estimate', note: 'a fit of coughs empties the lungs past the end of a quiet breath out, by up to this share of a breath' },
-  systoleS: { value: [0.05, 0.33, 0.40, 0.58], basis: 'literature', note: 'the heart drawing together and filling again (s after the beat begins, at 78 a minute); the great vessels swell a little later and faster' },
+  lubDub: { value: [[0.02, 0.1, 0.3, 1], [0.33, 0.08, 0.22, 0.6]], basis: 'literature', note: 'the two thumps of a beat, one as the heart squeezes and a smaller one as it lets go: when each starts, how long it takes to rise and to fall (s, at 78 a minute), and how big it is. The time between them is a normal systole, 330 of 799 ms (Bachani 2025); their shapes and sizes are estimates' },
+  vesselsLate: { value: 0.04, basis: 'estimate', note: 'the great vessels move this long after the heart (s)' },
   onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
 };
 /** How readily the patient coughs: the choice on the start screen. */
@@ -61,6 +62,8 @@ const READY = { none: 0, usual: 1, brisk: 1.8 };
 /** How much breathing and the heartbeat move the airways: the choice on the start screen, and how much of the published sizes each is. */
 export const MOVES = ['none', 'small', 'usual'];
 const MUCH = { small: 0.5, usual: 1 };
+/** The strength of each with "usual": breath, as a share of the published distances (0.75 since 0.23.1); heart, of heave.js's BEATS. Two sliders in the debug panel. */
+export const MOTION = { breath: 0.75, heart: 1 };
 /** The parts lignocaine numbs one by one. */
 export const ZONES = ['larynx', 'trachea', 'right', 'left'];
 
@@ -73,13 +76,16 @@ const CLEAR = 38;         // mm above it, the tip is over the epiglottis: out of
 const SHUT = -0.25, SQUEEZE = 2.3, CLAMP = 1.5; // mm from the midline: the cords shut; the false cords in a cough, and in a spasm
 const v = (o) => o.value;
 const rise = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+/** How far a beat has the heart moved, s into it (at 78 a minute): lub-dub, then still. */
+const thumps = (s) => { let x = 0; for (const [at, up, down, size] of v(PATIENT.lubDub)) x += size * (rise((s - at) / up) - rise((s - at - up) / down)); return x; };
 const LARYNX = v(SPASM.feels); // the parts a touch of which keeps a spasm going
 
 export class Patient {
   /**
    * o.sdf: the airway (with o.sdf.upper the cords move); o.seed: a number from the run's seed; o.coughs: one of COUGHS;
    * o.breathes: a mouth start, in which the cords move; o.spasm: laryngospasm can happen; o.relaxed: the throat falls back
-   * (both only with o.breathes); o.moves: one of MOVES
+   * (both only with o.breathes); o.moves: one of MOVES;
+   * o.motion: how strong those are, { breath, heart } (see MOTION)
    */
   constructor(o) {
     this.sdf = o.sdf; this.upper = o.breathes ? o.sdf.upper : null;
@@ -117,6 +123,7 @@ export class Patient {
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
     this.moves = MOVES.includes(o.moves) ? o.moves : 'none';
     this.heave = this.moves === 'none' ? null : still(); // where the lungs are in their breath and beat, for the scope (rod.js) and the picture
+    this.motion = { ...MOTION, ...(o.motion || {}) }; this._motion = { ...this.motion }; // as set, and as it is now: a change comes on over a moment
     this.chest = 0;         // how full the lungs are: 0 at the end of a quiet breath out, 1 at the end of a quiet breath in
     this.beat = { u: 0, n: 0 }; // how far through a beat, 0..1, and how many there have been
     this.look.tide = 0;     // how far out of a quiet breath, 0..1, for the airways' width
@@ -288,7 +295,8 @@ export class Patient {
   get beats() { return this.heave ? this.beat.n + this.beat.u : null; }
 
   _heaves(dt) {
-    const H = this.heave, B = this.breath, C = this.cough, k = MUCH[this.moves];
+    const H = this.heave, B = this.breath, C = this.cough, k = MUCH[this.moves], M = this._motion, ease = Math.min(1, dt / 0.25);
+    for (const key in M) M[key] += (this.motion[key] - M[key]) * ease;
     if (!this.upper) this._air = this._breathes(dt); // (with the cords there, they have done it)
     // the breath. A cough holds it: a quick breath in first, then the lungs are emptied by as much as the fit has taken so far
     const [in_, out] = v(PATIENT.tideS), t = B.t * Math.max(1, (in_ + out) / B.len);
@@ -301,15 +309,15 @@ export class Patient {
     if (this.spasm && this.spasm.shut) want *= this.spasm.air; // no air, no breath
     const by = (want - this.chest) * Math.min(1, dt / 0.06), most = 4 * dt;
     this.chest += by > most ? most : by < -most ? -most : by;
-    this.look.tide = k * Math.max(0, Math.min(1, 1 - this.chest));
+    this.look.tide = k * M.breath * Math.max(0, Math.min(1, 1 - this.chest));
     // the beat, a little quicker while breathing in
     const P = this.beat;
     P.u += (dt * beatsAMinute(this.oxygen.spo2) * (0.97 + 0.06 * Math.max(0, Math.min(1, this.chest)))) / 60;
     if (P.u >= 1) { P.u -= 1; P.n++; }
-    const [a, b, c, d] = v(PATIENT.systoleS), s = P.u * (60 / 78);
-    H.breath = k * this.chest;
-    H.heart = k * (rise((s - a) / (b - a)) - 0.75 * rise((s - c) / (d - c)) - 0.25 * rise((s - 0.62) / 0.14));
-    H.vessels = k * (rise((s - 0.10) / 0.12) - 0.6 * rise((s - 0.24) / 0.26) - 0.4 * rise((s - 0.46) / 0.30));
+    const s = P.u * (60 / 78);
+    H.breath = k * M.breath * this.chest;
+    H.heart = k * M.heart * thumps(s);
+    H.vessels = k * M.heart * thumps(s - v(PATIENT.vesselsLate));
   }
 
   // ---------------------------------------------------------------- the cords
