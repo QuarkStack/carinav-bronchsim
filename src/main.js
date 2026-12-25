@@ -71,6 +71,7 @@ const app = {
   dialog: null, // 'controls', 'graphics', 'sound' or 'confirm' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
+const PACE = 2; // since 0.22.1 fluid runs at its real speed: a pace set before then is not kept
 const settings = loadSettings();
 const gfx = loadGraphics(); // this computer's graphics settings (render/graphics.js)
 const sounds = new Sounds(loadSound()); // audio/sounds.js
@@ -925,7 +926,7 @@ function setAid(name, on, quiet = false) {
 function savePhysics() {
   try {
     const { physics, fluid } = app.overrides;
-    if (physics || fluid) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid } : {}) }));
+    if (physics || fluid) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid, pace: PACE } : {}) }));
     else localStorage.removeItem(TUNING_KEY);
   } catch { /* private mode */ }
 }
@@ -1480,7 +1481,8 @@ async function main() {
     }
     if (t && t.fluid && typeof t.fluid === 'object') {
       const fluid = {};
-      for (const k of Object.keys(fluidDefaults())) if (Number.isFinite(t.fluid[k])) fluid[k] = t.fluid[k];
+      const old = t.pace === PACE ? [] : ['runMmS', 'distalMlS'];
+      for (const k of Object.keys(fluidDefaults())) if (Number.isFinite(t.fluid[k]) && !old.includes(k)) fluid[k] = t.fluid[k];
       if (Object.keys(fluid).length) app.overrides.fluid = fluid;
     }
   } catch { /* none */ }

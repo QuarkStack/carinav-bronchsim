@@ -150,7 +150,7 @@ test('the fluid moves fast while it is stirred, slower as it drains, slowly once
   const high = Math.max(...w.high);
   assert.ok(high > 0.5 && high < 2.5, `waves of ${high.toFixed(1)} mm`);
   assert.ok(run(1) > 0.6, `${w.pace.toFixed(2)} a second after`);
-  const draining = run(4);
+  const draining = run(1);
   assert.ok(draining > 0.2 && draining < 0.6, `${draining.toFixed(2)} as it drains`);
   assert.ok(run(14) < 0.06, `${w.pace.toFixed(2)} once it has settled`);
   // paused: the same picture, however long it is looked at
@@ -194,7 +194,7 @@ test('a steep airway that is full holds its fluid no higher than its own mouth',
 });
 
 test('suction in a pool stirs it up and brings large bubbles', () => {
-  const c = care(), lens = lensIn('RMB', 0.4), p = lens.pos.slice(); let big = 0, churn = 0, stir = 0;
+  const c = care(), lens = lensIn('RB6', 0.3), p = lens.pos.slice(); let big = 0, churn = 0, stir = 0;
   p[1] += 1;
   for (let k = 0; k < 480; k++) {
     c.update(DT, { lens: { ...lens, pos: p }, gap: 20, flush: k < 130, suction: k > 200 ? 1 : 0 });

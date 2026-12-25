@@ -84,10 +84,10 @@ const PHYSICS = [
 // Fluid sliders: [key, label, min, max, step, what it does]
 const FLUID_SLIDERS = [
   ['suctionMlS', 'Suction (mL/s)', 1, 20, 0.5, 'How fast the channel draws fluid while it is in the pool.'],
-  ['runMmS', 'How fast fluid runs (mm/s)', 20, 600, 5,
+  ['runMmS', 'How fast fluid runs (mm/s)', 20, 1500, 10,
     'Speed of a stream 2 mm deep running straight down; it slows on gentler slopes and when shallow. Lower it if a flush '
     + 'reaches the dependent segments too soon, or for thicker fluid.'],
-  ['distalMlS', 'Lost to small airways (mL/s each)', 0, 0.2, 0.005,
+  ['distalMlS', 'Lost to small airways (mL/s each)', 0, 0.2, 0.001,
     'How fast each of the smallest airways drawn passes fluid on, out of view. Raise it for pools that drain away sooner; '
     + '0 keeps everything in the airways drawn.'],
   ['returnMean', 'Average return (share)', 0.1, 0.85, 0.01,

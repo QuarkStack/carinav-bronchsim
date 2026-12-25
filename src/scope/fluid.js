@@ -34,7 +34,8 @@ import { slicesAlong } from '../anatomy/slices.js';
 
 /** Where the numbers come from; estimates are listed in the debug panel. */
 export const FLUID = {
-  runMmS: { value: 75, basis: 'estimate', note: 'how fast a stream 2 mm deep would run straight down; it slows with the slope and when shallow' },
+  runMmS: { value: 500, basis: 'estimate', note: 'how fast a stream 2 mm deep would run straight down; it slows with the slope and when shallow. '
+      + 'Worked out: water 0.5 to 1 mm deep on the 24 degree slope of the trachea reaches 0.3 to 1.3 m/s, and at most about 0.9 m/s from a standstill over 100 mm; taken at the slow end, as a real wall is uneven and coated in mucus' },
   returnShare: {
     value: { mean: 0.51, sd: 0.13, lo: 0.08, hi: 0.9 }, basis: 'derived',
     note: 'how much of a lavage of 150 mL suction can bring back. With the scope wedged 52% came back '
@@ -49,7 +50,7 @@ export const FLUID = {
   absorbH: { value: 0.53, basis: 'derived', note: 'share of the saline in the small airways that the lung takes up in an hour (53% after whole lung lavage in 4 patients, doi 10.1378/chest.120.1.271)' },
   raiseMmS: { value: 110, basis: 'estimate', note: 'how fast wedged suction brings fluid up through the airways ahead of the tip' },
   siteShare: { value: 0.04, basis: 'derived', note: 'more from the middle lobe and lingula than elsewhere (53.5 against 49.2%, Shikano 2021)' },
-  distalMlS: { value: 0.02, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more)' },
+  distalMlS: { value: 0.012, basis: 'estimate', note: 'how fast each of the smallest airways lets fluid on down, mL/s under 5 mm of it (faster under more). Set so that a wedged lavage returns the published share' },
   clings: {
     value: 0.25, basis: 'estimate',
     note: 'mL that stays on the wall of the small airways of each segment as a film, out of reach of suction: about 100 cm2 of wall with some 25 micrometres on it. '
@@ -103,6 +104,8 @@ const NK = KINDS.length;
 const N = 9;              // points across a slice, each way, to measure it
 const STEPS = 16;         // entries in a slice's table of depth against volume
 const HEAD = 60;          // mm of head when a full slice holds twice its volume
+const PASSES = 4;         // steps of the running fluid in each tick: with one, a fast stream moves less than one slice a tick and piles up
+const FASTEST = 1000;     // mm/s, the most that a stream reaches over the length of the trachea
 const LAST_ML = [0.6, 1.4]; // less than the first of these within reach: air breaks through and only specks come; more than the second: it comes as a stream
 const LAST_SHARE = 0.45;    // and then at this share of the rate, during each spit
 const LENDS_S = 15;       // s after which what came up out of the small airways counts as new when it runs down again
@@ -453,27 +456,30 @@ export class AirwayFluid {
     if (this.bloody) this._clots(dt);
     // one pair of slices after another, from the far ends back to the trachea, so that what has just run on makes room
     // for what follows. (Worked out all at once, a slice fed from three sides was sent past level and back every tick.)
-    for (let l = links.length - 1; l >= 0; l--) {
-      const { a, b, mm, r, sill } = links[l];
-      if (v[a] < DRY && v[b] < DRY) continue;
-      const dz = lv[a] - lv[b], from = dz > 0 ? a : b, to = dz > 0 ? b : a, drop = Math.abs(dz);
-      if (v[from] < DRY || drop < 1e-9) continue; // level with each other: nothing runs (and drop divides below)
-      const over = lv[from] - Math.max(this.floor[a], this.floor[b], sill); // over the sill between them
-      if (over <= 0.02) continue;
-      const x = Math.min(1, over / (2 * r));
-      let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
-      if (from === this.block || to === this.block) if (l === this._behind()) area *= this.blockBy * Math.sqrt(this.blockBy);
-      if (this._pull > 0 && to === b && this._pulled[b]) area *= 1 - this._pull; // suction holds it up
-      const s = Math.min(300, C * Math.sqrt(drop / mm) * Math.min(1, Math.pow(over / 2, 2 / 3))) * this._ease(from);
-      const even = drop / (1 / this._area(from) + 1 / this._area(to));
-      // never past level with each other: a small step on the flat, a long one down a slope
-      let q = Math.min(area * s * dt, (0.3 + 0.6 * clamp((this.floor[from] - this.floor[to]) / drop, 0, 1)) * even, (0.9 * v[from]) / cells[from].links.length);
-      // (a slice rises much faster once it is full, so that step can still take it past the other: halve it then)
-      for (let n = 0; n < 6 && this._level(to, v[to] + gel[to] + q) > this._level(from, v[from] + gel[from] - q); n++) q *= 0.5;
-      if (!(q > 0)) continue;
-      const wetA = Math.max(0.3, Math.PI * r * r * this.fill(from)), run = dz > 0 ? q : -q;
-      this.speed[from] += (clamp(run / dt / wetA, -300, 300) - this.speed[from]) * 0.2; this._ran[from] = 1;
-      this._pass(from, to, q);
+    const part = dt / PASSES;
+    for (let pass = 0; pass < PASSES; pass++) {
+      for (let l = links.length - 1; l >= 0; l--) {
+        const { a, b, mm, r, sill } = links[l];
+        if (v[a] < DRY && v[b] < DRY) continue;
+        const dz = lv[a] - lv[b], from = dz > 0 ? a : b, to = dz > 0 ? b : a, drop = Math.abs(dz);
+        if (v[from] < DRY || drop < 1e-9) continue; // level with each other: nothing runs (and drop divides below)
+        const over = lv[from] - Math.max(this.floor[a], this.floor[b], sill); // over the sill between them
+        if (over <= 0.02) continue;
+        const x = Math.min(1, over / (2 * r));
+        let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
+        if (from === this.block || to === this.block) if (l === this._behind()) area *= this.blockBy * Math.sqrt(this.blockBy);
+        if (this._pull > 0 && to === b && this._pulled[b]) area *= 1 - this._pull; // suction holds it up
+        const s = Math.min(FASTEST, C * Math.sqrt(drop / mm) * Math.min(1, Math.pow(over / 2, 2 / 3))) * this._ease(from);
+        const even = drop / (1 / this._area(from) + 1 / this._area(to));
+        // never past level with each other: a small step on the flat, a long one down a slope
+        let q = Math.min(area * s * part, (0.3 + 0.6 * clamp((this.floor[from] - this.floor[to]) / drop, 0, 1)) * even, (0.9 * v[from]) / cells[from].links.length);
+        // (a slice rises much faster once it is full, so that step can still take it past the other: halve it then)
+        for (let n = 0; n < 6 && this._level(to, v[to] + gel[to] + q) > this._level(from, v[from] + gel[from] - q); n++) q *= 0.5;
+        if (!(q > 0)) continue;
+        const wetA = Math.max(0.3, Math.PI * r * r * this.fill(from)), run = dz > 0 ? q : -q;
+        this.speed[from] += (clamp(run / part / wetA, -300, 300) - this.speed[from]) * 0.2 / PASSES; this._ran[from] = 1;
+        this._pass(from, to, q);
+      }
     }
     this._spill();
     this._in.fill(0);

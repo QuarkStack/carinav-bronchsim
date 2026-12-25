@@ -127,6 +127,9 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
   it went. 0.0018 of the blood for each mL down there, 0.45 of it at most, counted about 8 s after it goes down and wearing off over 15
   minutes ([Pirozynski 1988](https://www.pubmed.gov/2212912/): 100 mL was over in 10 minutes, 200 mL in 10 to 30). Oxygen answers for 0.6 of it,
   the part still getting some air, and does nothing for the rest, which is why a big lavage falls even on 6 L/min.
+- **What counts is what has gone down into the lung**, out of reach of suction, not what is seen in the airways. A flood in the main bronchi that has run on
+  within seconds does not lower the saturation by itself: the oxygen in the lungs and the blood bridges it. Lavages wedged in one segment leave about
+  half of the fluid behind; saline given in the trachea and not sucked out nearly all goes down.
 - **Against published lavages**: on air 100 mL takes 5% off here and 200 mL 9%, against up to 7% and up to 15% reported (Pirozynski 1988). With
   150 mL on 2 L/min the monitor falls 5% to a low of 93%; in 100 consecutive lavages done to the American Thoracic Society's 2012 guideline the mean
   saturation during the lavage was 90.2% on air and 91.7% on 5 L/min by prongs, from a baseline of 96.4%, and the mean time back to the starting

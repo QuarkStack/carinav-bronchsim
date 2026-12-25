@@ -6,7 +6,7 @@ How fluid moves in the airways, what it does to the view, and where the numbers 
 
 **Saline flush** (F, or R2): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
 for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
-wall glints. A segment holds the water for several seconds; in the trachea it runs on down (next section).
+wall glints. A segment that points backward holds the water for a second or two; in the trachea it runs straight on down (next section).
 
 The suction button goes down further the longer the key is held: a light touch at first, right down after 1.2 s (0 to 3 s in Controls; with Shift, four times as slow).
 On the controller it follows L2. The panel shows how far down it is, beside the insertion length, in amber when the channel is blocked.
@@ -64,7 +64,7 @@ subsegment. Zoomed in past that framing, it centres on the tip. Fit goes back to
 left and right edges (R, L, A or P) turn with it and say which side of the patient is there, and the caption under
 it says where you are looking from (the front, the left, behind, the right).
 
-## Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1, the throat 0.20.0)
+## Where the saline goes (0.11.0, moving fluid 0.12.0 and 0.12.1, the throat 0.20.0, its real speed 0.22.1)
 
 The patient lies flat on their back, so fluid runs toward the back. The airway is cut into about 700 slices, each about
 4 mm long. Each has a level, worked out from the airway's own shape, and passes fluid to a neighbour whose level is lower.
@@ -72,6 +72,12 @@ The patient lies flat on their back, so fluid runs toward the back. The airway i
 - Saline given in the trachea runs down the membranous wall, over the carina into both main bronchi, and ends mostly in
   the segments that point backward: the superior segments of both lower lobes (RB6, LB6), the posterior basal segments
   (RB10, LB10) and RB2. Saline given in the middle lobe or lingula runs back out of it unless the scope is wedged.
+- **How fast (0.22.1).** On a patient lying flat the trachea slopes down toward the carina by about 24 degrees. Water 0.5 to 1 mm deep on that
+  slope runs at 0.3 to 1.3 m/s (the thickness of the film against its viscosity), and gravity alone could not take it past about 0.9 m/s
+  over 100 mm. The sim takes 0.5 m/s for a stream 2 mm deep, slower when shallower or on a gentler slope; up to 0.22.0 it was a fraction of that. 20 mL given at 5 mL/s now
+  leaves the trachea within about a second of the last of it, the main bronchi within about 4 s, and the dependent segments over about 10 to 20 s.
+  Given faster than it can run on into the segments (about 50 mL without a pause) it still floods the main bronchi, and 100 mL the trachea.
+- So a flush in the trachea has to be sucked out while it goes in, or followed down to where it pools.
 - A flooded segment backs up into the airway above it. The more goes in, the further it backs up and the more there is to
   suck out.
 - **The lens** goes under when it is below the surface, and picks up drops when it only touches it.
@@ -141,8 +147,8 @@ out by the same rules.
 | All airways drawn, trachea to two generations past the subsegments | 54 mL | 51 to 57 mL, worked out from the dimensions of Weibel's classic model (1963) to generation 4 to 6 |
 | One segment with its branches | 0.6 to 1.5 mL | worked out from the diameters in [Montaudon 2007](https://doi.org/10.1111/j.1469-7580.2007.00811.x): the same order |
 | Wedged, first 50 mL | 17 mL on average | median 15.5 mL, middle half 13 to 18 ([Levy 2018](https://doi.org/10.1186/s12931-018-0786-z)) |
-| Wedged, second 50 mL | 26 mL | median 25 mL, 21 to 30 (the same) |
-| Wedged, 150 mL in all | 50% | mean 52%, 9 to 86% ([Shikano 2021](https://doi.org/10.1111/crj.13462)); median 51%, 39 to 60% ([Shimoda 2022](https://doi.org/10.1371/journal.pone.0275377)) |
+| Wedged, second 50 mL | 27 mL | median 25 mL, 21 to 30 (the same) |
+| Wedged, 150 mL in all | 51% | mean 52%, 9 to 86% ([Shikano 2021](https://doi.org/10.1111/crj.13462)); median 51%, 39 to 60% ([Shimoda 2022](https://doi.org/10.1371/journal.pone.0275377)) |
 
 The first saline to reach a segment mostly stays there, and of what follows more and more comes back; each segment keeps its own
 tally. How much comes back also differs from run to run and between segments, and is a little higher in the middle lobe and lingula. The
@@ -156,7 +162,7 @@ than was instilled. The results give the saline and the lignocaine apart, and wh
 in the debug panel (backtick, Fluid), with sliders for the suction rate, how fast fluid runs, how much is lost to the small airways
 and how much is returned. They can be changed during a run, are kept between visits, and are written into the replay with
 the moment of each change, so the replay repeats them. The speed was renumbered in 0.12.0 (75 gives the pace that 220 gave
-before), so a speed set in an earlier version goes back to the starting value.
+before) and the starting value raised in 0.22.1, so a speed or a loss to the small airways set in an earlier version goes back to the starting value.
 
 ## Mucus (0.13.3)
 

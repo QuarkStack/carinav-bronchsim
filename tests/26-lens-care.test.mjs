@@ -62,9 +62,10 @@ test('the view whites out, turns cloudy, and clears over about a second; the wat
   assert.ok(c.under > 0.9 && c.murk > 0.7, `under ${c.under}, murk ${c.murk}`);
   assert.equal(c.state(), 'under water');
   run(c, 0.6, { flush: true }); // held to 5 mL: there is enough to fill the segment
-  run(c, 1);
+  run(c, 0.3);
+  assert.ok(c.under > 0.5, 'a segment holds the water for a moment');
+  run(c, 0.7);
   assert.ok(c.murk < 0.15, `still cloudy ${c.murk}`);
-  assert.ok(c.under > 0.5, 'a segment holds the water for a while');
   let streaks = 0;
   const dry = make();
   run(dry, 1, { flush: true });

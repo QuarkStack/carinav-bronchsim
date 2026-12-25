@@ -72,7 +72,7 @@ test('suction takes blood and clot, counts both, and clot blocks the channel unt
 });
 
 test('the lens: hidden in blood, reddened in blood-stained fluid, and filmed as it comes up out of blood', () => {
-  const dip = (share) => { const c = care(), L = lensIn('BI', 0.6), i = c.fluid.at(L.pos); for (const j of [-2, -1, 0, 1, 2]) { c.fluid.add(i + j, 1.2 * share, 2); if (share < 1) c.fluid.add(i + j, 1.2 * (1 - share), 0); } run(c, 0.5, { lens: L }); return c; };
+  const dip = (share) => { const c = care(), L = lensIn('BI', 0.6), i = c.fluid.at(L.pos); c.fluid.tune({ runMmS: 75 }); for (const j of [-2, -1, 0, 1, 2]) { c.fluid.add(i + j, 1.2 * share, 2); if (share < 1) c.fluid.add(i + j, 1.2 * (1 - share), 0); } run(c, 0.5, { lens: L }); return c; };
   const frank = dip(1), pink = dip(0.012), clear = dip(0);
   assert.ok(frank.under > 0.9 && frank.stain > 0.7, `${frank.under} ${frank.stain}`); assert.equal(frank.state(), 'in blood');
   assert.ok(frank.blood > 0.2, 'a film on the lens');
