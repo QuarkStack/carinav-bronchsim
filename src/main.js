@@ -1325,12 +1325,12 @@ function breathSound() {
   if (half) sounds.labour(half);
 }
 
-/** The suction, the fluid it draws and the room, and the monitor's tone as each wave of the pulse trace starts: once a frame. */
+/** The suction, which runs all the time, the fluid it draws and the room, and the monitor's tone as each wave of the pulse trace starts: once a frame. */
 function roomSound(dt) {
   if (app.dialog === 'sound') return; // (its own to try)
   const d = app.drill, c = d && d.care, running = !!d && d.phase === 'running' && !document.hidden, P = hud.pleth;
-  sounds.follow(dt, running ? { q: c.q, much: c.flow / c.drawMlS, fold: c.fold, blocked: c.blocked, pushes: c.pushing, doses: c.sprayS < CARE.doseS.value } : null,
-    running || (!!d && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden));
+  const on = running || (!!d && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden);
+  sounds.follow(dt, on ? { q: c.q, much: c.flow / c.drawMlS, fold: c.fold, blocked: c.blocked, pushes: c.pushing, doses: c.sprayS < CARE.doseS.value } : null, on);
   const news = P.pulse - (roomSound.pulse ?? P.pulse); roomSound.pulse = P.pulse;
   if (running && news > 0 && news < 4) sounds.beep(d.patient.oxygen.spo2); // (more than that is a new run, or a jump in a replay)
 }

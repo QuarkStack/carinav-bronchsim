@@ -2,6 +2,7 @@
 
 import { SettingsDialog } from './settings-dialog.js';
 import { el } from './dom.js';
+import { FROTHS } from '../audio/machines.js';
 import { SPASM } from '../scope/spasm.js';
 import { beatsAMinute } from '../scope/oxygen.js';
 
@@ -19,6 +20,7 @@ export class SoundDialog extends SettingsDialog {
     this.volume = this._range(card, 'Volume', 0, 1, 0.05, (v) => `${Math.round(100 * v)}%`, null, (v) => { set.volume = v; });
     this.parts = {};
     for (const [k, label] of [['patient', 'Patient'], ['suction', 'Suction and fluid'], ['monitor', 'Monitor'], ['room', 'Room']]) this.parts[k] = this._range(card, label, 0, 1, 0.05, (v) => `${Math.round(100 * v)}%`, null, (v) => { set[k] = v; });
+    this.froth = this._select(card, 'Fluid in the suction', Object.entries(FROTHS).map(([k, f]) => [k, f.name]), null, (k) => { set.froth = k; });
     const try_ = el('div', 'actions'), button = (text, play) => { const b = el('button', 'btn small', text); b.addEventListener('click', () => { this.sounds.wake(); play(); }); try_.append(b); };
     button('Hear a coughing fit', () => this._cough()); button('Hear a laryngospasm', () => this._spasm()); button('Hear the suction', () => this._suction()); button('Hear the monitor', () => this._monitor());
     this.said = el('p', 'muted gfx-help', '');
@@ -35,7 +37,8 @@ export class SoundDialog extends SettingsDialog {
     this.on.checked = set.on;
     this.volume.value = set.volume; this.volume.dispatchEvent(new Event('sync'));
     for (const k in this.parts) { this.parts[k].value = set[k]; this.parts[k].dispatchEvent(new Event('sync')); }
-    this.said.textContent = clips.length ? 'The first cough of a fit and the ones after it are different recordings, chosen by chance. A laryngospasm crows with each breath in as the cords close (stridor), is silent while they are shut, and crows again as they come apart; the two breaths after it are laboured. The monitor sounds with each beat, lower as the oxygen falls. Suction hisses, drops and gurgles as it draws fluid, and goes quiet when it is blocked or held on the wall.' : 'This copy of the simulator has no recordings of the patient.';
+    this.froth.value = set.froth;
+    this.said.textContent = clips.length ? 'The first cough of a fit and the ones after it are different recordings, chosen by chance. A laryngospasm crows with each breath in as the cords close (stridor), is silent while they are shut, and crows again as they come apart; the two breaths after it are laboured. The monitor sounds with each beat, lower as the oxygen falls. The suction hisses all the time, and less the further its button is pressed, as the air is then drawn in at the tip of the scope; fluid froths in it.' : 'This copy of the simulator has no recordings of the patient.';
   }
 
   _cough() { this._over(() => false); [0, 0.75, 1.3].forEach((s, i) => setTimeout(() => this.sounds.cough({ first: i === 0, k: 1 - 0.08 * i }), 100 + 1000 * s)); }
@@ -56,14 +59,14 @@ export class SoundDialog extends SettingsDialog {
     });
   }
 
-  /** On in air, then drawing fluid, then the last of it with air, then held on the wall. */
+  /** Running with the button up, pressed bit by bit in air, drawing fluid, the last of it with air, held on the wall, and let go. */
   _suction() {
     let was = 0;
     this._over((s) => {
-      const much = s < 1.5 ? 0 : s < 4 ? 0.9 : s < 5.5 ? 0.25 : 0;
-      this.sounds.follow(s - was, s < 8 ? { q: Math.min(1, s / 0.15), much, fold: s < 6.5 ? 0 : 1 } : null, false);
+      const much = s < 3.5 ? 0 : s < 6 ? 0.9 : s < 7.5 ? 0.25 : 0, q = s < 1.5 ? 0 : s < 9 ? Math.min(1, s - 1.5) : Math.max(0, 1 - (s - 9) / 0.15);
+      this.sounds.follow(s - was, s < 10.5 ? { q, much, fold: s < 7.5 || s > 9 ? 0 : 1 } : null, false);
       was = s;
-      return s < 8;
+      return s < 10.5;
     });
   }
 

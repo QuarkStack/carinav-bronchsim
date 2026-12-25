@@ -15,8 +15,8 @@ Australian Consumer Law) allows.
   themselves. Neither of this repository's licences covers them: do not take them out to use or pass on.
 - The recordings of stridor in the same file were made for this simulator by its author. Neither licence covers them either: they are here
   only as part of the simulator.
-- The recordings of laboured breathing in the same file are here only as part of the simulator too, and neither licence covers them.
-- The monitor, the suction, the bubbles and the room are made by the program (`src/audio/machines.js`), with no recordings. Sources for the monitor's tone:
+- The recordings of laboured breathing in the same file were made for this simulator by its author as well, and are here on the same footing.
+- The monitor, the suction, the froth in it and the room are made by the program (`src/audio/machines.js`), with no recordings. Sources for the monitor's tone:
   Loeb RG, Brecknell B, Sanderson PM. The sounds of desaturation: a survey of commercial pulse oximeter sonifications. Anesth Analg. 2016;122(5):1395-1403.
   Brown Z, Edworthy J, Sneyd R. A comparison of linear and logarithmic auditory tones in pulse oximeters. <https://core.ac.uk/download/74388635.doc>
 

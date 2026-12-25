@@ -7,12 +7,12 @@
 
 import { SPASM } from '../scope/spasm.js';
 import { PATIENT } from '../scope/patient.js';
-import { Machines } from './machines.js';
+import { FROTHS, Machines } from './machines.js';
 
 export const SOUND_KEY = 'bronchsim.sound';
 /** What can be turned up or down by itself. */
 export const PARTS = ['patient', 'suction', 'monitor', 'room'];
-export const soundDefaults = () => ({ on: true, volume: 0.7, patient: 1, suction: 0.8, monitor: 0.6, room: 0.5 });
+export const soundDefaults = () => ({ on: true, volume: 0.7, patient: 1, suction: 0.8, monitor: 0.6, room: 0.5, froth: 'frothy' });
 
 /** The settings kept on this computer. */
 export function loadSound(store = globalThis.localStorage) {
@@ -20,6 +20,7 @@ export function loadSound(store = globalThis.localStorage) {
   try {
     const kept = JSON.parse(store.getItem(SOUND_KEY) || '{}');
     if (typeof kept.on === 'boolean') s.on = kept.on;
+    if (Object.hasOwn(FROTHS, kept.froth)) s.froth = kept.froth;
     for (const k of ['volume', ...PARTS]) if (Number.isFinite(kept[k])) s[k] = Math.min(1, Math.max(0, kept[k]));
   } catch { /* none kept */ }
   return s;
@@ -92,7 +93,7 @@ export class Sounds {
       this.out = this.ctx.createGain();
       this.out.connect(this.ctx.destination);
       for (const k of PARTS) { this.parts[k] = this.ctx.createGain(); this.parts[k].connect(this.out); }
-      this.machines = new Machines(this.ctx, this.parts, this.rand);
+      this.machines = new Machines(this.ctx, this.parts, this.rand, this.set.froth);
       this.apply();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -109,6 +110,7 @@ export class Sounds {
   /** The settings have changed. */
   apply() {
     if (this.out) this.out.gain.setTargetAtTime(this.set.on ? this.set.volume * this.set.volume : 0, this.ctx.currentTime, 0.02);
+    if (this.machines) this.machines.kind = this.set.froth;
     for (const k in this.parts) this.parts[k].gain.setTargetAtTime(this.set[k] * this.set[k], this.ctx.currentTime, 0.02);
   }
 

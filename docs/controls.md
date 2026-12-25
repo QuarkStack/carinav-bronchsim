@@ -130,12 +130,14 @@ Windows work out both halves of a choice for every point.
 The patient is heard: a recording for each cough of a fit, and with laryngospasm on, a crowing stridor with each breath in as the cords close and
 again as they come apart. While they are shut there is nothing to hear, and the first two breaths after it are laboured.
 
-The room is made by the program as it goes, with no recordings (0.24.0, `src/audio/machines.js`):
+The room is made by the program as it goes, with no recordings (0.24.0, suction reworked in 0.24.1, `src/audio/machines.js`):
 
 - **Monitor:** a tone with each wave of the pulse trace, 880 Hz at 100% and lower by the same step for each 1% less (about 660 Hz at 90%, 490 at 80%). Pulse oximeters on sale
   start at 479 to 921 Hz, and half of them use equal steps to the ear like this ([Loeb 2016](https://experts.arizona.edu/en/publications/the-sounds-of-desaturation-a-survey-of-commercial-pulse-oximeter-/)). It follows the number on the monitor, so it is as late as that is. There are no alarms.
-- **Suction:** a hiss of air, which drops and gurgles while fluid comes up, each bubble ringing at the pitch of its size, and goes nearly quiet when the wall
-  or a clot shuts the channel. Saline and lignocaine make a short rush as they go in.
+- **Suction:** a hiss that never stops, as the suction runs all the time. It is loudest with the button up, when the air goes in at the valve, and drops the further
+  the button is pressed, as more is drawn up from the tip instead: to about a third in air, a fifth in fluid, and least when the wall or a clot shuts the channel. Fluid
+  comes up as froth, thousands of tiny bubbles bursting over a rush of fluid, with a choice of three (**Fluid in the suction**, in the Sound window: frothy, fine foam,
+  wet slurp). Saline and lignocaine make a short rush as they go in.
 - **Room:** air conditioning, faint. How loud all of these are is an estimate.
 
 **Sound** (start menu, or pause menu) has a switch, the volume, a slider for each

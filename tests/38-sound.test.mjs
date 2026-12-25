@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SIM, readJSON, anatomy } from './helpers.mjs';
 import { crow, Relief, Sounds, SOUND_KEY, loadSound, pickClip, saveSound, soundDefaults } from '../src/audio/sounds.js';
-import { Machines, suctionSound, tone } from '../src/audio/machines.js';
+import { froth, FROTHS, Machines, suctionSound, tone } from '../src/audio/machines.js';
 import { Patient } from '../src/scope/patient.js';
 import { RESERVED_KEYS } from '../src/input/settings.js';
 
@@ -46,8 +46,8 @@ test('by chance, but never the one before it again while there is another', () =
 test('the settings are kept, and what cannot be used is left out', () => {
   const store = { v: {}, getItem(k) { return this.v[k] ?? null; }, setItem(k, x) { this.v[k] = x; } };
   assert.deepEqual(loadSound(store), soundDefaults()); assert.equal(soundDefaults().on, true);
-  saveSound({ on: false, volume: 0.25, monitor: 0 }, store); assert.deepEqual(loadSound(store), { ...soundDefaults(), on: false, volume: 0.25, monitor: 0 });
-  for (const [kept, want] of [['{"volume":7,"room":-1}', { ...soundDefaults(), volume: 1, room: 0 }], ['{"on":"no","volume":"loud"}', soundDefaults()], ['nonsense', soundDefaults()]]) { store.v[SOUND_KEY] = kept; assert.deepEqual(loadSound(store), want); }
+  saveSound({ on: false, volume: 0.25, monitor: 0, froth: 'wet' }, store); assert.deepEqual(loadSound(store), { ...soundDefaults(), on: false, volume: 0.25, monitor: 0, froth: 'wet' });
+  for (const [kept, want] of [['{"volume":7,"room":-1,"froth":"toString"}', { ...soundDefaults(), volume: 1, room: 0 }], ['{"on":"no","volume":"loud"}', soundDefaults()], ['nonsense', soundDefaults()]]) { store.v[SOUND_KEY] = kept; assert.deepEqual(loadSound(store), want); }
   assert.deepEqual(loadSound({ getItem() { throw new Error('private window'); } }), soundDefaults());
   assert.ok(RESERVED_KEYS.KeyM, 'M turns the sound on and off');
 });
@@ -119,24 +119,34 @@ test('the monitor sounds lower by the same step for each 1% less, within what ox
   assert.ok(tone(90) / tone(100) > 0.72 && tone(90) / tone(100) < 0.78); assert.equal(tone(30), tone(50));
 });
 
-test('suction hisses in air, drops and gurgles with fluid, and is all but silent when it is shut off', () => {
-  const air = suctionSound({ q: 1 }), wet = suctionSound({ q: 1, much: 0.8 }), held = suctionSound({ q: 1, fold: 1 }), clogged = suctionSound({ q: 1, much: 0.1, blocked: true });
-  assert.equal(air.gurgle, 0); assert.ok(wet.hiss < 0.5 * air.hiss && wet.hz < 0.6 * air.hz && wet.gurgle > 0.5);
-  for (const s of [held, clogged]) assert.ok(s.hiss < 0.2 * air.hiss && s.gurgle === 0);
-  assert.deepEqual([suctionSound({ q: 0, much: 1 }).hiss, suctionSound({ q: 0, much: 1 }).gurgle], [0, 0]);
-  assert.ok(suctionSound({ q: 1, fold: -0.1 }).hiss === air.hiss, 'the wall springing back is not louder');
+test('the suction hisses all the time, less the further its button is down, least when it is shut off, and never not at all', () => {
+  const up = suctionSound({ q: 0 }), half = suctionSound({ q: 0.5 }), air = suctionSound({ q: 1 }), wet = suctionSound({ q: 1, much: 0.8 }), held = suctionSound({ q: 1, fold: 1 }), clogged = suctionSound({ q: 1, much: 0.1, blocked: true });
+  assert.equal(up.hiss, 1); assert.ok(up.hiss > half.hiss && half.hiss > air.hiss && air.hiss > wet.hiss && wet.hiss > held.hiss && held.hiss > 0.05); assert.deepEqual(clogged, held);
+  assert.ok(up.hz > air.hz && air.hz > wet.hz); assert.ok(wet.froth > 0.5); for (const s of [up, air, held, suctionSound({ q: 0, much: 1 })]) assert.equal(s.froth, 0);
+  assert.equal(suctionSound({ q: 1, fold: -0.1 }).hiss, air.hiss, 'the wall springing back is not louder');
 });
 
-test('the room, the suction and the bubbles follow the run, and stop with it', () => {
+test('froth is a crackle of tiny bubbles without a note of its own, as loud in each kind', () => {
+  let u = 0.3; const rand = () => { u = (u * 997.13 + 0.317) % 1; return u; }, sr = 16000, n = 2 * sr;
+  for (const kind of Object.keys(FROTHS)) {
+    const x = froth(kind, n, sr, rand); let e = 0, most = 0; for (const s of x) { e += s * s; most = Math.max(most, Math.abs(s)); }
+    assert.ok(Math.abs(Math.sqrt(e / n) - 0.12) < 0.02, kind); assert.ok(most <= 1);
+    // a note would show as the sound being like itself a whole number of swings later
+    let alike = 0; for (let lag = Math.round(sr / 200); lag > 40; lag--) { let c = 0; for (let i = 0; i + lag < n; i += 2) c += x[i] * x[i + lag]; alike = Math.max(alike, (2 * c) / e); }
+    assert.ok(alike < 0.12, `${kind}: ${alike}`);
+  }
+});
+
+test('the room, the suction and the froth follow the run, and stop with it', () => {
   const param = () => ({ value: 0, last: null, setTargetAtTime(v) { this.last = v; }, setValueAtTime() {}, linearRampToValueAtTime() {} }), rings = [];
-  const node = () => ({ gain: param(), frequency: param(), Q: param(), connect: (to) => to, start() {}, stop() {} });
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), playbackRate: param(), connect: (to) => to, start() {}, stop() {} });
   const ctx = { currentTime: 1, sampleRate: 8000, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }), createBufferSource: node, createBiquadFilter: node, createGain: node, createOscillator: () => { const o = node(); rings.push(o); return o; } };
-  let u = 0.3; const M = new Machines(ctx, { suction: {}, monitor: {}, room: {} }, () => { u = (u * 997.13 + 0.317) % 1; return u; }), k = (w) => w.g.gain.last ?? 0;
+  let u = 0.3; const M = new Machines(ctx, { suction: {}, monitor: {}, room: {} }, () => { u = (u * 997.13 + 0.317) % 1; return u; }), k = (w) => w.k;
   const run = (now, on = true, s = 2) => { for (let i = 0; i < 60 * s; i++) M.follow(1 / 60, now, on); };
-  run({ q: 0, much: 0, fold: 0 }); assert.ok(k(M.air) > 0 && k(M.hiss) === 0 && M.bubbles === 0);
-  run({ q: 1, much: 0, fold: 0 }); assert.ok(k(M.hiss) > 0.1 && M.bubbles === 0);
-  run({ q: 1, much: 0.5, fold: 0 }); assert.ok(M.bubbles > 25 && M.bubbles < 80, `${M.bubbles} bubbles in 2 s`);
+  run({ q: 0, much: 0, fold: 0 }); const idle = k(M.hiss); assert.ok(k(M.air) > 0 && idle > 0 && k(M.foams) === 0);
+  run({ q: 1, much: 0, fold: 0 }); assert.ok(k(M.hiss) > 0 && k(M.hiss) < 0.5 * idle && k(M.foams) === 0 && !M._loop, 'made only when it is wanted');
+  run({ q: 1, much: 0.5, fold: 0 }); assert.ok(k(M.foams) > 0.2 && k(M.slurp) > 0); M.kind = 'wet'; run({ q: 1, much: 0.5, fold: 0 }); assert.equal(M._loop.kind, 'wet');
   run({ q: 0, much: 0, fold: 0, pushes: true }); assert.ok(k(M.jet) > 0);
   M.beep(97); assert.equal(M.beeps, 1);
-  const n = M.bubbles; run(null, false); for (const w of [M.hiss, M.hum, M.gurgle, M.jet, M.air, M.draught]) assert.equal(k(w), 0); assert.equal(M.bubbles, n);
+  run(null, false); for (const w of [M.hiss, M.hum, M.slurp, M.foams, M.jet, M.air, M.draught]) assert.equal(k(w), 0);
 });
