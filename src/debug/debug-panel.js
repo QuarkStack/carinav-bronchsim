@@ -218,9 +218,14 @@ export class DebugPanel {
   /** Build the panel. cfg: { scopes, scoring, presetId, overrides, approach, variants, applicable, seed, gyro, ui } */
   build(cfg) {
     const r = this.root;
+    // which sections were open, and how far down the panel was: a new run rebuilds it, and used to put both back to the start
+    if (r.firstChild) { this.opened = new Set([...r.querySelectorAll('details')].filter((d) => d.open).map((d) => d.dataset.sec)); this.at = r.scrollTop; }
     r.textContent = '';
     const head = el('div', 'dbg-head');
-    head.append(el('h2', null, 'Debug and tuning'), el('span', 'dbg-hint', 'Backtick ( ` ) closes'));
+    const fold = el('button', 'btn tiny ghost', 'Fold all');
+    fold.title = 'Close every section, so the panel is short again';
+    fold.addEventListener('click', () => { for (const d of r.querySelectorAll('details')) d.open = false; r.scrollTop = 0; });
+    head.append(el('h2', null, 'Debug and tuning'), fold, el('span', 'dbg-hint', 'Backtick ( ` ) closes'));
     r.append(head);
 
     // live values
@@ -350,7 +355,15 @@ export class DebugPanel {
 
     // the patient (live; its numbers are among the estimates below, and Cough reflex on the start screen sets how brisk it is)
     const pt = this._section('Patient (live)');
-    pt.append(this._liveList(PATIENT_LIVE), el('p', 'dbg-note', 'The two strengths below work with Breathing and heartbeat on Usual or, at half of what they say, on Small (start screen); with it Off nothing moves. Changes apply at once, are kept between visits, and are written into the replay.'));
+    // the two buttons first: with several sections open they used to sit a long way down the panel (27/12/2026)
+    const o2 = el('button', 'btn small', 'SpO\u2082 and lung fluid\u2026');
+    o2.title = 'How far SpO2 falls with fluid left in the lung (two points), the lavage going on, and the saturations at which a run has to end. Pauses the run while it is open.';
+    o2.addEventListener('click', () => this.emit('oxygen-open'));
+    const ptReset = el('button', 'btn small ghost', 'Back to the starting values');
+    ptReset.title = 'The sliders in this section back to what the simulator ships with (the SpO2 window has a reset of its own).';
+    const ptTop = el('div', 'dbg-row-btns');
+    ptTop.append(o2, ptReset);
+    pt.append(ptTop, this._liveList(PATIENT_LIVE), el('p', 'dbg-note', 'The two strengths below work with Breathing and heartbeat on Usual or, at half of what they say, on Small (start screen); with it Off nothing moves. Changes apply at once, are kept between visits, and are written into the replay.'));
     const ptInputs = [];
     for (const [key, label, min, max, step, tip] of MOTION_SLIDERS) {
       const def = cfg.motionDefaults[key];
@@ -360,13 +373,7 @@ export class DebugPanel {
       inp.addEventListener('input', () => { mark(); this.emit('motion', { key, value: Number(inp.value) }); });
       ptInputs.push([inp, def]);
     }
-    const ptReset = el('button', 'btn small ghost', 'Back to the starting values');
     ptReset.addEventListener('click', () => { for (const [inp, def] of ptInputs) if (Number(inp.value) !== def) { inp.value = def; inp.dispatchEvent(new Event('input')); } });
-    pt.append(ptReset);
-    const o2 = el('button', 'btn small', 'SpO\u2082 and lung fluid\u2026');
-    o2.title = 'How far SpO2 falls with fluid left in the lung (two points), the lavage going on, and whether 70% ends the run. Pauses the run while it is open.';
-    o2.addEventListener('click', () => this.emit('oxygen-open'));
-    pt.append(o2);
 
     // view
     const view = this._section('View');
@@ -460,11 +467,13 @@ export class DebugPanel {
     for (const [k, name] of [['ceiling', 'most fluid in the lung takes off SpO2, %'], ['dwell', 'lavage going on: extra share, builds s, eases s, from mL, full at mL'], ['answers', 'share of the fall from fluid that oxygen can help'], ['suctionShunt', 'blood missing the air while suction is held']]) add(name, OXYGEN[k]);
     for (const [k, name] of [['breath', 'relaxed throat falling further with a breath in, mm'], ['jawBreath', 'the same with a jaw thrust, mm'], ['fallsS', 'falling back, s'], ['liftsS', 'lifting, s'], ['rests', 'the most it presses on the scope, N'], ['yields', 'giving way beyond that, mm/s for each N']]) add(name, THROAT[k]);
     est.append(ul);
+    if (this.at) this.root.scrollTop = this.at; // back to where it was before this rebuild
   }
 
   _section(title) {
     const s = el('details', 'dbg-sec');
-    s.open = title === 'Live' || title.startsWith('Scope');
+    s.dataset.sec = title;
+    s.open = this.opened ? this.opened.has(title) : title === 'Live' || title.startsWith('Scope');
     s.append(el('summary', null, title));
     this.root.append(s);
     return s;

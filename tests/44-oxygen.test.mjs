@@ -31,9 +31,11 @@ function lavage(ml, { prongs = 0, fromS = 10, overS = 30, afterS = 300, suction 
 
 test('fluid left in the lung takes the saturation down by as much as the two points say, worst case as published, and it comes back over the minutes after', () => {
   assert.deepEqual(lavage(0), { start: 98, low: 98, end: 98 });
-  const air100 = lavage(100), air200 = lavage(200); // Pirozynski 1988: 100 mL took up to 7% off, 200 mL up to 15%: here with nothing returned
+  const air100 = lavage(100), air140 = lavage(140); // Pirozynski 1988: 100 mL took up to 7% off and 200 mL up to 15%; the second point now sits at 140 mL
   assert.ok(air100.start - air100.low >= 6 && air100.start - air100.low <= 7, JSON.stringify(air100));
-  assert.ok(air200.start - air200.low >= 13 && air200.start - air200.low <= 15, JSON.stringify(air200));
+  assert.ok(air140.start - air140.low >= 13 && air140.start - air140.low <= 15, JSON.stringify(air140));
+  const air200 = lavage(200);
+  assert.ok(air200.start - air200.low > air140.start - air140.low, 'and more fluid still, further');
   const b = lavage(73, { prongs: 2 }); // Agarwal 2013, Singh 2014: about 146 mL on 2 L/min, a fall of 4.6 to 4.9%: here half of it left in the lung
   assert.ok(b.start - b.low >= 3 && b.start - b.low <= 6, JSON.stringify(b));
   assert.ok(air200.end > air200.low && air200.end < air200.start, `on the way back after five minutes, not all the way: ${JSON.stringify(air200)}`);
@@ -43,13 +45,16 @@ test('fluid left in the lung takes the saturation down by as much as the two poi
 
 test('the two points: 0 mL is no fall, straight lines through both, the same slope beyond, never below 0 or above the ceiling, and nonsense put right', () => {
   const t = oxygenTuning();
-  assert.deepEqual([t.p1Ml, t.p1Drop, t.p2Ml, t.p2Drop], [100, 7, 200, 15]);
-  assert.deepEqual([0, -5, NaN, 50, 100, 150, 200, 300].map((ml) => dropFor(ml, t)), [0, 0, 0, 3.5, 7, 11, 15, 23]);
+  assert.deepEqual([t.p1Ml, t.p1Drop, t.p2Ml, t.p2Drop], [100, 7, 140, 15]);
+  assert.deepEqual([0, -5, NaN, 50, 100, 120, 140, 200].map((ml) => dropFor(ml, t)), [0, 0, 0, 3.5, 7, 11, 15, 27]);
   assert.equal(dropFor(2000, t), t.ceiling, 'the ceiling');
   const flat = oxygenTuning({ p1Ml: 100, p1Drop: 10, p2Ml: 200, p2Drop: 10 });
   assert.deepEqual([50, 100, 400].map((ml) => dropFor(ml, flat)), [5, 10, 10]);
-  const odd = oxygenTuning({ p1Ml: 150, p2Ml: 90, p1Drop: 12, p2Drop: 4, ceiling: 5, dwellExtra: -1, ends70: 'yes' });
-  assert.ok(odd.p2Ml > odd.p1Ml && odd.p2Drop >= odd.p1Drop && odd.ceiling >= odd.p2Drop && odd.dwellExtra === 0 && odd.ends70 === true, JSON.stringify(odd));
+  const odd = oxygenTuning({ p1Ml: 150, p2Ml: 90, p1Drop: 12, p2Drop: 4, ceiling: 5, dwellExtra: -1, endsOn: 'yes', endsSpo2: 20, endsFluidSpo2: 60 });
+  assert.ok(odd.p2Ml > odd.p1Ml && odd.p2Drop >= odd.p1Drop && odd.ceiling >= odd.p2Drop && odd.dwellExtra === 0 && odd.endsOn === true, JSON.stringify(odd));
+  assert.deepEqual([odd.endsSpo2, odd.endsFluidSpo2], [50, 60], 'no ending below 50%, and the fluid one never under the other');
+  assert.equal(oxygenTuning({ endsSpo2: 88 }).endsFluidSpo2, 88, 'the fluid level follows it up');
+  assert.deepEqual([oxygenTuning({ ends70: false }).endsOn, oxygenTuning({ ends70: true }).endsOn], [false, true], 'the switch of 0.27.0 still works');
   const high = oxygenTuning({ p2Drop: 40, ceiling: 20 });
   assert.equal(high.ceiling, 40, 'the ceiling never keeps a point from being reached');
   assert.deepEqual(oxygenTuning({}), OXYGEN_TUNING);
@@ -63,9 +68,9 @@ function settled(ml, tuning = {}, prongs = 0) {
 }
 
 test('what is entered is what the monitor shows on room air, however big, past the old limit on the blood that misses the air', () => {
-  for (const [ml, want] of [[100, 7], [200, 15]]) { // (a minute on, a little of it has cleared)
+  for (const [ml, want] of [[100, 7], [140, 15]]) { // (a minute on, a little of it has cleared)
     const o = settled(ml);
-    assert.ok(Math.abs(o.start - o.spo2 - o.drop) <= 0.8 && o.drop <= want && o.drop > 0.92 * want, `${ml} mL: ${o.start} to ${o.spo2}, ${o.drop}`);
+    assert.ok(Math.abs(o.start - o.spo2 - o.drop) <= 0.8 && o.drop <= want && o.drop > 0.88 * want, `${ml} mL: ${o.start} to ${o.spo2}, ${o.drop}`);
   }
   const big = settled(200, { p2Drop: 30 }); // needs 0.55 of the blood past the air; no more than 0.45 could up to 0.26.0, 11% at most
   assert.ok(Math.abs(big.start - big.spo2 - big.drop) <= 0.8 && big.drop > 26, `${big.start} to ${big.spo2}, ${big.drop}`);
@@ -73,7 +78,7 @@ test('what is entered is what the monitor shows on room air, however big, past t
   const o = settled(150);
   o.tune({ p1Drop: 3, p2Drop: 5 });
   for (let k = 0; k < 60 / DT; k++) o.step(DT, 1, { lungMl: 150 });
-  assert.ok(o.start - o.spo2 <= 4, `changed during the run, it follows: ${o.spo2}`);
+  assert.ok(o.start - o.spo2 <= 6, `changed during the run, it follows: ${o.spo2}`);
   const on6 = settled(200, {}, 6), on0 = settled(200);
   assert.ok(on6.spo2 - on0.spo2 >= 3, `6 L/min holds it higher: ${on6.spo2} against ${on0.spo2}`);
 });
@@ -118,7 +123,7 @@ test('oxygen helps: more of it at the prongs, the less the fall, and the lungs a
   assert.ok(OXYGEN.curve.basis === 'derived' && OXYGEN.breathes.basis === 'literature');
 });
 
-test('a fall to 70% ends every run, laryngospasm or not: the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
+test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is pulling it down, 75% otherwise, the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
   const flood = (o = {}, tune = null) => {
     const d = go(drill({ mode: 'training', ...o }), 0.5, { advance: 0.5 });
     if (tune) d.tuneOxygen(tune);
@@ -127,13 +132,15 @@ test('a fall to 70% ends every run, laryngospasm or not: the anaesthetic team ta
     return d;
   };
   const a = flood();
-  assert.equal(a.rescue.ends, 'desat'); assert.equal(a.patient.oxygen.spo2, 70);
+  assert.equal(a.rescue.ends, 'desat'); assert.equal(a.patient.oxygen.spo2, 85, 'the fall is all from fluid, so the fluid level ends it');
   const s = a.finish().patient.oxygen;
-  assert.equal(s.ends, 'desat'); assert.equal(s.low, 70);
-  assert.ok(a.replay && a.recorder.header.overrides.oxygen.ends70 === true);
-  const b = flood({}, { ends70: false });
-  assert.equal(b.rescue.ends, null, 'switched off'); assert.ok(b.patient.oxygen.spo2 < 70);
-  assert.deepEqual(b.recorder.header.oxygenChanges, [[60, { ends70: false }]]);
+  assert.equal(s.ends, 'desat'); assert.equal(s.low, 85);
+  assert.ok(a.replay && a.recorder.header.overrides.oxygen.endsSpo2 === 75 && a.recorder.header.overrides.oxygen.endsFluidSpo2 === 85);
+  const b = flood({}, { endsOn: false });
+  assert.equal(b.rescue.ends, null, 'switched off'); assert.ok(b.patient.oxygen.spo2 < 85);
+  assert.deepEqual(b.recorder.header.oxygenChanges, [[60, { endsOn: false }]]);
+  const d = flood({}, { endsFluidSpo2: 90 });
+  assert.equal(d.rescue.ends, 'desat'); assert.equal(d.patient.oxygen.spo2, 90, 'the level can be moved during the run');
   // saline pushed in the trachea and left there, with the curve changed half way: the replay does the same
   const r = go(drill({ mode: 'training', start: 'trachea' }), 0.5, { advance: 0.5 });
   for (let k = 0; k < 24; k++) { go(r, 1.05, { buttons: BTN.flush }); go(r, 0.1); } // 5 mL a press
@@ -235,9 +242,14 @@ test('the SpO2 window: the boxes hold what the model takes, nonsense is put righ
   w.show({}, o, true);
   assert.equal(root.hidden, false);
   const boxes = w.boxes;
-  assert.deepEqual([boxes.p1Ml.value, boxes.p1Drop.value, boxes.p2Ml.value, boxes.p2Drop.value, boxes.ceiling.value], ['100', '7', '200', '15', '35']);
-  assert.deepEqual([boxes.dwellExtra.value, boxes.dwellBuildS.value, boxes.dwellEaseS.value], ['30', '3', '2'], 'the dwell in per cent and minutes');
-  assert.equal(boxes.ends70.checked, true);
+  assert.deepEqual([boxes.p1Ml.value, boxes.p1Drop.value, boxes.p2Ml.value, boxes.p2Drop.value, boxes.ceiling.value], ['100', '7', '140', '15', '35']);
+  assert.deepEqual([boxes.dwellExtra.value, boxes.dwellBuildS.value, boxes.dwellEaseS.value], ['75', '3', '2'], 'the dwell in per cent and minutes');
+  assert.deepEqual([boxes.endsSpo2.value, boxes.endsFluidSpo2.value, boxes.endsOn.checked], ['75', '85', true]);
+  // a fluid level below the other is put right as the box is left
+  boxes.endsFluidSpo2.value = '60';
+  boxes.endsFluidSpo2.fire('change');
+  assert.equal(boxes.endsFluidSpo2.value, '75');
+  changes.length = 0;
   // the readout: the fluid counting now, the dwell, the fall from the points and with dwell, and the monitor
   assert.equal(w.out.ml.textContent, `${(Math.round(o.counts * 10) / 10)} mL`);
   assert.equal(w.out.spo2.textContent, `${o.spo2}% / ${o.start}%`);

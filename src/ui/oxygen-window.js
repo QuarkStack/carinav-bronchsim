@@ -1,5 +1,6 @@
 // The SpO2 window (26/12/2026), opened from the debug panel: how far the saturation falls with fluid left in the lung, set by
-// two points, the most it can fall, how much more it falls the longer a lavage goes on, and whether a fall to 70% ends every run.
+// two points, the most it can fall, how much more it falls the longer a lavage goes on, and the two saturations at which a run
+// has to end (27/12/2026).
 // A small card beside the debug panel, clear of the monitor; the run is paused while it is open (main.js). What it shows comes
 // from oxygen.js, which does the work: this only reads and sets OXYGEN_TUNING.
 
@@ -73,14 +74,22 @@ export class OxygenWindow {
     row('Eases (two thirds) over', 'dwellEaseS', 0.2, 30, 0.5, 'min', 1 / 60);
     const D = OXYGEN.dwell.value;
     dw.append(el('p', 'o2-note', `While more than ${D.fromMl} mL of saline lies in the airways below the cords within reach of suction (all of it from ${D.fullMl} mL). It only adds to a fall, so with no fluid in the lung it does nothing.`));
-    const ends = el('label', 'o2-check'), box = el('input');
-    box.type = 'checkbox'; box.checked = this.t.ends70;
-    box.addEventListener('change', () => this._commit());
-    this.boxes.ends70 = box;
-    ends.append(box, document.createTextNode(' End the run at 70% SpO\u2082: the anaesthetic team takes over (always so with laryngospasm)'));
-    dw.append(ends);
     r.append(dw);
-    const foot = el('div', 'o2-foot'), reset = el('button', 'btn small ghost', 'Reset to 100 mL \u2192 7%, 200 mL \u2192 15%'), done = el('button', 'btn small primary', 'Done');
+    // the saturation at which a run has to end: one level for a laryngospasm and anything else, a higher one for a fall
+    // that comes mostly from fluid left in the lung
+    const en = el('div', 'o2-sec');
+    en.append(el('h3', null, 'Ending the run'));
+    const enRow = (label, key) => { const d = el('div', 'o2-point'); d.append(el('span', 'o2-lab wide', label), num(key, 50, 95, 1), el('span', null, '% SpO\u2082')); en.append(d); };
+    enRow('Laryngospasm, and any other cause', 'endsSpo2');
+    enRow('Mostly fluid left in the lung', 'endsFluidSpo2');
+    const ends = el('label', 'o2-check'), box = el('input');
+    box.type = 'checkbox'; box.checked = this.t.endsOn;
+    box.addEventListener('change', () => this._commit());
+    this.boxes.endsOn = box;
+    ends.append(box, document.createTextNode(' End a run without a laryngospasm this way (with one it always ends)'));
+    en.append(ends, el('p', 'o2-note', 'The anaesthetic team takes over and the run stops. Fluid gets the higher number, because a flooded lung does not come back with a jaw thrust or a mask. Whichever level is reached, the team takes over; the fluid one counts while more than half the fall comes from fluid.'));
+    r.append(en);
+    const foot = el('div', 'o2-foot'), reset = el('button', 'btn small ghost', 'Reset to 100 mL \u2192 7%, 140 mL \u2192 15%'), done = el('button', 'btn small primary', 'Done');
     reset.title = 'Every value in this window back to what the simulator ships with';
     reset.addEventListener('click', () => { this.t = oxygenTuning(OXYGEN_TUNING); this._fill(); this.h.onChange({ ...this.t }); this._draw(this.t); });
     done.addEventListener('click', () => this.hide());

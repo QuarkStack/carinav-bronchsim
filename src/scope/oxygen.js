@@ -19,11 +19,11 @@ export const OXYGEN = {
   breathes: { value: { air: 0.21, prongs2: 0.24, prongs4: 0.32, prongs6: 0.40, mask: 0.87 }, basis: 'literature',
     note: 'the share of oxygen in what is breathed in: nasal prongs at 2 to 6 L/min give about 0.24 to 0.40, the more of it the less the patient draws in past the prongs (standard teaching; it varies with how hard the patient breathes). A tight mask with pressure is not quite 100% either' },
   wasted: { value: 0.02, basis: 'estimate', note: 'and the share of that which never reaches the air sacs, as the lungs are not perfect: it leaves a well patient at 97 to 98% on room air' },
-  curve: { value: [[100, 7], [200, 15]], basis: 'derived',
-    note: 'how far the saturation falls on room air (%) with this much fluid left in the lung (mL), once it has settled: two points, joined to 0 mL = 0% by straight lines and carried on past the second at the same slope. 100 mL took up to 7% off and 200 mL up to 15% (Pirozynski 1988). Counted on what stays in the lung (gone past the reach of suction and not come back), these are the fall when nothing returns; a lavage with half of it returned falls about as far as published ones: 146 mL on 2 L/min, 4.6 to 4.9% down to a mean low of 91.9% (Agarwal 2013, Singh 2014); in 100 consecutive lavages the mean was 90.2% on air against 91.7% on 5 L/min by prongs, from a baseline of 96.4% (JPMA 2013;63:1363)' },
-  ceiling: { value: 35, basis: 'estimate', note: 'however much fluid there is, it takes no more than this off on room air (%); never less than the second point, so that what is entered is reached. At 35% a flood of some 400 mL left in the lung, or less after a long lavage, reaches the 70% at which the anaesthetic team takes over (rescue.js)' },
-  dwell: { value: { extra: 0.3, buildS: 180, easeS: 120, fromMl: 1, fullMl: 5 }, basis: 'estimate',
-    note: 'the longer a lavage goes on, the further it falls: while saline lies in the airways within reach of suction below the cords (none of this under 1 mL, all of it from 5 mL), the fall grows by up to this share, two thirds of the way in 3 minutes, and eases two thirds of the way back in 2 minutes once it is drawn out or has soaked away. No study measures it: after 100 mL of lavage over 5 to 6 minutes PaO2 was lowest an hour later and back by three hours, as airway resistance rose (Klein 1998, Intensive Care Med 24:1289), while hypoxic vasoconstriction works the other way within minutes' },
+  curve: { value: [[100, 7], [140, 15]], basis: 'derived',
+    note: 'how far the saturation falls on room air (%) with this much fluid left in the lung (mL), once it has settled: two points, joined to 0 mL = 0% by straight lines and carried on past the second at the same slope. 100 mL took up to 7% off and 200 mL up to 15% (Pirozynski 1988); the second point was moved to 140 mL on 27/12/2026, so that a fall of that size comes with less fluid. Counted on what stays in the lung (gone past the reach of suction and not come back), these are the fall when nothing returns; a lavage with half of it returned falls about as far as published ones: 146 mL on 2 L/min, 4.6 to 4.9% down to a mean low of 91.9% (Agarwal 2013, Singh 2014); in 100 consecutive lavages the mean was 90.2% on air against 91.7% on 5 L/min by prongs, from a baseline of 96.4% (JPMA 2013;63:1363)' },
+  ceiling: { value: 35, basis: 'estimate', note: 'however much fluid there is, it takes no more than this off on room air (%); never less than the second point, so that what is entered is reached. With the points at 100 mL and 140 mL it is reached by some 240 mL left in the lung, or 165 mL after a long lavage, well past the fall at which the anaesthetic team takes over (rescue.js)' },
+  dwell: { value: { extra: 0.75, buildS: 180, easeS: 120, fromMl: 1, fullMl: 5 }, basis: 'estimate',
+    note: 'the longer a lavage goes on, the further it falls: while saline lies in the airways within reach of suction below the cords (none of this under 1 mL, all of it from 5 mL), the fall grows by up to this share (three quarters since 27/12/2026), two thirds of the way in 3 minutes, and eases two thirds of the way back in 2 minutes once it is drawn out or has soaked away. No study measures it: after 100 mL of lavage over 5 to 6 minutes PaO2 was lowest an hour later and back by three hours, as airway resistance rose (Klein 1998, Intensive Care Med 24:1289), while hypoxic vasoconstriction works the other way within minutes' },
   answers: { value: 0.6, basis: 'estimate', note: 'the share of that which is lung still getting some air, so that oxygen helps with it; the rest is flooded and oxygen does nothing for it' },
   clearsS: { value: 900, basis: 'literature', note: 'and how long it takes for fluid in the lung to stop counting: 100 mL was over in 10 minutes and 200 mL in 10 to 30 (Pirozynski 1988); the mean time back to the starting saturation was 4.9 minutes on air and 2.4 on prongs, up to half an hour at the longest (JPMA 2013;63:1363); the lung takes the fluid itself up over hours' },
   fillsS: { value: 8, basis: 'estimate', note: 'fluid that has just gone down takes this long to tell on the saturation' },
@@ -45,23 +45,32 @@ export const FLOWS = [0, 2, 4, 6];
 /**
  * What the debug panel's SpO2 window can change during a run, and what each starts as: the two points (mL of fluid left in
  * the lung, % the saturation falls on room air), the most it can fall, how much more it falls the longer a lavage goes on
- * and how fast that comes and goes, and whether a fall to 70% ends every run (it always does with a laryngospasm).
+ * and how fast that comes and goes, and the saturation at which a run has to end. Two of those, both set here since
+ * 0.28.0 (27/12/2026): endsSpo2 for a laryngospasm and for any other cause, endsFluidSpo2, higher, for a fall
+ * most of which comes from fluid left in the lung. endsOn switches the ending off for a run without a laryngospasm;
+ * with one it always applies.
  */
 export const OXYGEN_TUNING = {
   p1Ml: OXYGEN.curve.value[0][0], p1Drop: OXYGEN.curve.value[0][1], p2Ml: OXYGEN.curve.value[1][0], p2Drop: OXYGEN.curve.value[1][1],
   ceiling: OXYGEN.ceiling.value, dwellExtra: OXYGEN.dwell.value.extra, dwellBuildS: OXYGEN.dwell.value.buildS, dwellEaseS: OXYGEN.dwell.value.easeS,
-  ends70: true,
+  endsOn: true, endsSpo2: 75, endsFluidSpo2: 85,
 };
 const between = (x, lo, hi, or) => (Number.isFinite(x) ? (x < lo ? lo : x > hi ? hi : x) : or);
-/** The same, put right where it cannot work: the second point beyond the first, no fall that gets less with more fluid, a ceiling no lower than the second point. */
+/**
+ * The same, put right where it cannot work: the second point beyond the first, no fall that gets less with more fluid, a
+ * ceiling no lower than the second point, and a fluid ending no lower than the one for everything else (fluid stops a run
+ * sooner, so its number is the higher). ends70, the one switch up to 0.27.0, still works: it is read as endsOn.
+ */
 export function oxygenTuning(o = {}) {
-  const d = OXYGEN_TUNING, t = { ...d, ...o };
+  const d = OXYGEN_TUNING, t = { ...d, ...(typeof o.ends70 === 'boolean' ? { endsOn: o.ends70 } : {}), ...o };
   const p1Ml = between(t.p1Ml, 1, 2000, d.p1Ml), p2Ml = between(t.p2Ml, p1Ml + 1, 3000, Math.max(d.p2Ml, p1Ml + 1));
   const p1Drop = between(t.p1Drop, 0, 60, d.p1Drop), p2Drop = between(t.p2Drop, p1Drop, 60, Math.max(d.p2Drop, p1Drop));
+  const ends = between(t.endsSpo2, 50, 95, d.endsSpo2);
   return {
     p1Ml, p1Drop, p2Ml, p2Drop, ceiling: between(t.ceiling, p2Drop, 60, Math.max(d.ceiling, p2Drop)),
     dwellExtra: between(t.dwellExtra, 0, 2, d.dwellExtra), dwellBuildS: between(t.dwellBuildS, 10, 1800, d.dwellBuildS), dwellEaseS: between(t.dwellEaseS, 10, 1800, d.dwellEaseS),
-    ends70: typeof t.ends70 === 'boolean' ? t.ends70 : d.ends70,
+    endsOn: typeof t.endsOn === 'boolean' ? t.endsOn : d.endsOn,
+    endsSpo2: ends, endsFluidSpo2: between(t.endsFluidSpo2, ends, 95, Math.max(d.endsFluidSpo2, ends)),
   };
 }
 

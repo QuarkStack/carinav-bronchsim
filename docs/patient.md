@@ -155,7 +155,8 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
   standard teaching, and vary with how hard the patient breathes. High flow nasal oxygen is not modelled.
 - **Fluid in the lung**: saline, lignocaine or blood that goes past the reach of suction floods part of the lung, and blood passing it comes
   back as it went. How far that takes the saturation down is set by **two points** (0.27.0): with nothing returned, 100 mL takes 7% off on room
-  air and 200 mL takes 15% ([Pirozynski 1988](https://www.pubmed.gov/2212912/): up to 7% and up to 15%). Between 0 mL and the first point, and
+  air and 140 mL takes 15% ([Pirozynski 1988](https://www.pubmed.gov/2212912/): up to 7% at 100 mL and up to 15% at 200 mL; the
+  second point was moved to 140 mL on 27/12/2026, so a fall that size comes with less fluid). Between 0 mL and the first point, and
   between the two, it runs in a straight line, and past the second it carries on at the same slope to a ceiling of 35%; 0 mL is always 0%. The
   debug panel's **SpO₂ and lung fluid** window moves both points, the ceiling and the lavage numbers below, with a graph of the curve and a live
   readout; the run is paused while it is open, changes are kept between visits and written into the replay, and Reset puts everything back.
@@ -164,7 +165,7 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
   22% of the blood for a 7% fall, 38% for 15%. Oxygen answers for 0.6 of it, the part still getting some air, and does nothing for the rest, which
   is why a big lavage falls even on 6 L/min. Before 0.27.0 the shunt itself was the setting, capped at 0.45, which held the fall under about 11%.
 - **Lavage duration** (0.27.0): the longer saline lies in the airways within reach of suction below the cords (none of it under 1 mL, all of it
-  from 5 mL), the further the saturation falls: the fall from the curve grows by up to 30%, two thirds of the way there in 3 minutes, and eases
+  from 5 mL), the further the saturation falls: the fall from the curve grows by up to 75% (30% up to 0.27.0; raised on 27/12/2026), two thirds of the way there in 3 minutes, and eases
   two thirds of the way back in 2 minutes once the fluid is drawn out or soaks away. It only multiplies a fall, so with nothing in the lung it does
   nothing. No study measures it: after 100 mL of lavage over 5 to 6 minutes PaO₂ was lowest an hour later and back by three hours, as airway
   resistance rose ([Klein 1998](https://doi.org/10.1007/s001340050764)), while hypoxic vasoconstriction works the other way over minutes. An ESTIMATE.
@@ -184,8 +185,12 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
 - **When oxygen is called for**: the saturation more than 4% below where it started, or under 90%, for over a minute (British Thoracic Society
   2013, grade D). In practice the bedside card marks the prongs as due and says why, and a line comes up in the airway once per episode. Training
   shows no more than the room would: the number on the monitor, and nothing else. Neither mode puts the prongs on for you.
-- **70% ends the run** (0.27.0): at 70% the anaesthetic team takes over and the run stops, whatever brought it about, not only a laryngospasm. The
-  results say so. The SpO₂ window can switch that off for a run that is only being tuned; with a laryngospasm on it holds whatever the window says.
+- **A low saturation ends the run** (0.27.0; two levels since 0.28.0): the anaesthetic team takes over and the run stops, whatever brought the fall
+  about, not only a laryngospasm. **75%** for a laryngospasm and for any other cause, and **85%** where most of the fall comes from fluid left in the
+  lung, because a flooded lung does not come back with a jaw thrust or a mask (both set on 27/12/2026; up to 0.27.0 it was 70% for
+  everything). Which level applies is settled by the fall from fluid against the whole fall from where the saturation started: more than half of it
+  from fluid gives the fluid level, and the cords being shut always gives the other one. The results say why the run ended. Both levels are in the
+  SpO₂ window, which can also switch the ending off for a run without a laryngospasm, for tuning; with one on it always ends.
 - **The results** give the starting saturation, the lowest it reached, where it ended, the highest flow used and how long after the start the
   prongs first went on.
 - Drawn at the bedside as prongs across the nose with their tubing (`pictures/prongs.webp`, cut from the two pictures supplied for it). None of
@@ -235,7 +240,7 @@ It is an emergency, and since 0.18.0 it is one here: it has to be treated, the o
   pull for air (estimates). With the scope still in the patient the picture tugs a little and unevenly for as long as the cords are shut.
 - **Help** comes 60 s after it is called for (an estimate). Drugs and doses are left to the anaesthetic team, on the learning points: this is
   not a simulator of anaesthesia.
-- **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, if SpO₂ comes down to 70%
+- **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, if SpO₂ comes down to the level that ends a run (75% by default, in the SpO₂ window)
   whether anyone has called or not, and at a second spasm. If the cords open after SpO₂ has been below 85%, the procedure stops once it is back
   to 92%. After a brief spasm with a quick return to normal you may numb the larynx and go back in.
 - **Practice and training**: practice shows a card with what the patient needs (scope out of the larynx, help, oxygen, jaw thrust), why, and a

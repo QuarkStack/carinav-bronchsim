@@ -157,18 +157,26 @@ controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSen
 bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
 damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
 header, and marked when changed part-way through a run), Fluid (how fast it runs, how much a lavage returns, suction,
-mucus and bleeding), Patient (breathing and heartbeat strengths, and the **SpO₂ and lung fluid** window below), view
+mucus and bleeding), Patient (the **SpO₂ and lung fluid** window and a reset at the top of it, then the breathing and
+heartbeat strengths), view
 options (wireframe, what sticks to the lens on or off, and buttons that put each kind there), anatomy variants, and
 replays: download the last run, watch a replay file, or re-run one headlessly and compare the result.
+
+With several sections open the panel is longer than the window, so (0.28.0) it scrolls past the bottom bar to its last
+line, each section's heading sticks under the panel's own head while you scroll through it, so it can be folded from
+anywhere, **Fold all** in the head closes the lot, and starting a new run leaves the sections you had open open and the
+panel where it was.
 
 ### SpO₂ and lung fluid (button under Patient)
 
 A small window beside the panel, clear of the monitor, for tuning how far the saturation falls with fluid left in the
-lung (0.27.0). Two points, each a volume in mL and the fall in % on room air, start at 100 mL → 7% and 200 mL → 15%;
+lung (0.27.0). Two points, each a volume in mL and the fall in % on room air, start at 100 mL → 7% and 140 mL → 15%;
 0 mL is always no fall, the curve runs straight between the points and on past the second at the same slope, up to the
 ceiling. A graph shows the curve, both points, the ceiling and where the run stands on it, with a dashed line for what
-the lavage going on adds. Under it are the extra fall at full dwell, how long that takes to build and to ease, and a
-tick for whether 70% ends the run. The readout gives the fluid counting now, the dwell, the fall with and without it,
+the lavage going on adds. Under it are the extra fall at full dwell (75% more to start with) and how long that takes to
+build and to ease, then **Ending the run**: the saturation that ends a laryngospasm or any other run (75%), the one
+for a fall that comes mostly from fluid left in the lung (85%), and a tick for whether a run without a laryngospasm
+ends that way at all (0.28.0). The readout gives the fluid counting now, the dwell, the fall with and without it,
 and the monitor. The run is paused while the window is open, so the picture holds still; the monitor catches up about
 25 s after it closes (8 s for the fluid to tell, 17 s for the probe). Changes are kept between visits and written into
 the replay with the moment they were made; Reset puts every value back. Esc or the × closes it. What the numbers mean

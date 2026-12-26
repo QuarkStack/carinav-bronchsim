@@ -79,8 +79,8 @@ export class BedsideCard {
 /** Why a run had to end, and what happens then. */
 export const ENDS = {
   team: 'Help came with the cords still shut, and the anaesthetic team took over the airway.',
-  hypoxia: 'SpO₂ fell to 70% with the cords still shut, and the medical emergency team took over the airway.',
-  desat: 'SpO₂ fell to 70%: the procedure was stopped, and the anaesthetic team took over the airway.',
+  hypoxia: 'SpO₂ fell to where the run has to end with the cords still shut, and the medical emergency team took over the airway.',
+  desat: 'SpO₂ fell to where the run has to end: the procedure was stopped, and the anaesthetic team took over the airway. With fluid left in the lung that is 85% by default, and 75% for anything else (debug panel, SpO₂ window).',
   again: 'A second laryngospasm: the procedure was stopped, and the anaesthetic team took over the airway.',
   low: 'The cords opened, but SpO₂ had fallen below 85%: the procedure was stopped, and the patient is watched for 2 to 3 hours.',
 };

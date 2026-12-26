@@ -727,6 +727,7 @@ function startReplay(buffer) {
   else if (mouth && before020(h.sim)) toast(`Replay made with version ${h.sim}: fluid in the throat and a laryngospasm go differently since 0.20.0, so it may differ`);
   else if (h.moves && !(h.overrides && h.overrides.motion)) toast(`Replay made with version ${h.sim}: breathing and the heartbeat move the airways differently since 0.23.1, so it may differ`);
   else if (!(h.overrides && h.overrides.oxygen)) toast(`Replay made with version ${h.sim}: SpO\u2082 with fluid in the lung goes differently since 0.27.0, so it may differ`);
+  else if (h.overrides.oxygen.endsSpo2 === undefined) toast(`Replay made with version ${h.sim}: a run now ends at 75% SpO\u2082, or 85% where fluid in the lung is pulling it down, in place of 70%, so it may differ`);
   if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
 
