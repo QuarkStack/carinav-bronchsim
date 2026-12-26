@@ -193,13 +193,38 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .dbg-est { list-style: none; padding: 0; margin: 4px 0; }
 .dbg-est li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px dotted #1f2833; }
 
-/* loading, toast */
-.loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: rgba(11, 13, 16, 0.88); }
+/* loading: the drawing lies lowest and holds to the left edge, the logo to the middle of the bottom edge, at any window
+   size; the spinner, the comment and the bar are in the middle. The fonts hold only the letters of the logo. */
+@font-face { font-family: "Carinav Word"; font-weight: 500; src: url("vendor/fonts/poppins-500.woff2") format("woff2"); }
+@font-face { font-family: "Carinav Word"; font-weight: 400; src: url("vendor/fonts/poppins-400.woff2") format("woff2"); }
+@font-face { font-family: "Carinav Nav"; font-weight: 500; src: url("vendor/fonts/montserrat-alternates-500.woff2") format("woff2"); }
+.loading { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: var(--bg); }
+.loading p { margin: 0; }
+/* The right lung of the drawing (the patient's left) shows, and the trachea stands just inside the window's edge */
+.loading-art { position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; height: min(96%, 130vw); transform: translateX(-43.6%); animation: appear 0.5s ease-out; }
+.loading-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 100vw); padding: 36px 24px; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center;
+  background: radial-gradient(closest-side, rgba(11, 13, 16, 0.86) 55%, rgba(11, 13, 16, 0)); }
+.loading-comment { font-size: 16px; min-height: 2.8em; display: flex; align-items: center; text-wrap: balance; }
+.loading-text { font-size: 12px; color: var(--muted); }
 .spinner { width: 34px; height: 34px; border: 3px solid #24303c; border-top-color: var(--teal); border-radius: 50%; animation: spin 0.9s linear infinite; }
-.fatal .spinner, .fatal .loadbar { display: none; }
 .loadbar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: #24303c; overflow: hidden; }
-.loadbar i { display: block; width: 0; height: 100%; background: var(--teal); transition: width 0.25s linear; }
+.loading .loadbar[hidden] { display: block !important; visibility: hidden; } /* (its place is kept, so nothing jumps when it comes) */
+.loadbar i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--teal), #45b4f5); transition: width 0.25s linear; }
+.fatal .loading .spinner, .fatal .loading .loadbar, .fatal .loading-comment { display: none !important; }
+.fatal .loading-text { font-size: 15px; color: var(--text); }
+.loading-logo { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap;
+  background: radial-gradient(closest-side, rgba(11, 13, 16, 0.8) 60%, rgba(11, 13, 16, 0)); font: 500 clamp(36px, 6.5vh, 84px)/1 "Carinav Word", system-ui, sans-serif; }
+.loading-logo img { width: 3.34em; height: auto; margin-bottom: 0.2em; }
+.wordmark span { font-family: "Carinav Nav", "Carinav Word", system-ui, sans-serif; color: #45b4f5; margin-left: 0.02em; }
+.loading .wordmark-sub { font-weight: 400; font-size: max(10px, 0.2em); letter-spacing: 0.14em; text-indent: 0.14em; text-transform: uppercase; color: var(--muted); margin-top: 0.75em; }
+@media (max-height: 560px) {
+  .loading-mid { top: 34%; padding: 10px 24px; gap: 8px; }
+  .loading-logo { font-size: 26px; bottom: 4%; }
+}
+@media (prefers-reduced-motion: reduce) { .loading-art { animation: none; } }
+@keyframes appear { from { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
 .toast { position: fixed; z-index: 40; top: 14px; left: 50%; transform: translateX(-50%); background: #1d2630; border: 1px solid var(--line); padding: 8px 14px; border-radius: 6px; max-width: 80vw; }
 
 /* modals */

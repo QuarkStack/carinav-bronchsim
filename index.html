@@ -54,7 +54,20 @@
 
 <section id="debug" class="debug" aria-label="Debug and tuning" hidden></section>
 
-<div id="loading" class="loading"><div class="spinner"></div><div id="loading-text">Loading</div><div id="loading-bar" class="loadbar" role="progressbar" aria-label="How far the loading is" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div></div>
+<div id="loading" class="loading">
+  <img class="loading-art" src="pictures/loading-airway.svg" alt="">
+  <div class="loading-mid">
+    <div class="spinner"></div>
+    <p id="loading-comment" class="loading-comment" aria-hidden="true"></p>
+    <div id="loading-bar" class="loadbar" role="progressbar" aria-label="How far the loading is" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <p id="loading-text" class="loading-text" role="status">Loading</p>
+  </div>
+  <div class="loading-logo">
+    <img src="pictures/carinav-mark.svg" alt="">
+    <p class="wordmark">Cari<span>nav</span></p>
+    <p class="wordmark-sub">Bronchoscopy simulator</p>
+  </div>
+</div>
 <div id="toast" class="toast" role="status" hidden></div>
 
 <div id="start" class="modal" hidden>

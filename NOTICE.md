@@ -8,6 +8,9 @@ Australian Consumer Law) allows.
 
 - **three.js** r187 (`vendor/`), copyright 2010-2026 three.js authors, MIT licence (`vendor/three-LICENSE.txt`),
   unmodified build files.
+- **Poppins** (`vendor/fonts/poppins-*.woff2`), copyright 2020 The Poppins Project Authors, and **Montserrat Alternates**
+  (`vendor/fonts/montserrat-alternates-500.woff2`), copyright 2011 The Montserrat Project Authors, both under the SIL Open Font
+  License 1.1 (the licence files lie beside them). Changed: cut down to the letters of the logo.
 
 ## Sounds
 
@@ -24,6 +27,7 @@ Australian Consumer Law) allows.
 
 - `pictures/face.webp` and `pictures/prongs.webp` were made with an image generator and show no real person. The other files in
   `pictures/` (the depth of the face, the gauze, the hands and the mask) were drawn for this simulator.
+- `pictures/loading-airway.svg` (recoloured) and `pictures/carinav-mark.svg` (redrawn) come from designs supplied by the simulator's author.
 
 ## Third-party data under a licence
 

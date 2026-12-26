@@ -1,6 +1,6 @@
 Carinav bronchoscopy simulator: the software (everything in this repository except data/, the
 documentation and vendor/) is licensed under the PolyForm Noncommercial License 1.0.0 below.
-The data and documentation are licensed under CC BY-NC 4.0 (LICENSE-DATA.md); vendor/ keeps its own MIT licence;
+The data and documentation are licensed under CC BY-NC 4.0 (LICENSE-DATA.md); vendor/ keeps its own licences (MIT, SIL OFL);
 third-party credits are in NOTICE.md.
 
 Required Notice: Copyright (c) 2026 QuarkStack (https://github.com/QuarkStack/carinav-bronchsim)

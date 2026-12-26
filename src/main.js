@@ -368,7 +368,7 @@ async function rebuildAnatomy(variants, withUpper = app.startWhere === 'mouth') 
   const table = activeTable();
   if (table !== app.data.table) variants = [];
   app.meshReady = false;
-  loading.start(withUpper ? 'Building the airway, mouth to the lungs' : 'Building the airway');
+  loading.start(withUpper ? 'Building the airway, mouth to the lungs' : 'Building the airway', { mouth: withUpper });
   app.variants = variants.slice();
   app.builtTable = table;
   app.airway = airwayFromTable(table, app.variants);
@@ -1452,7 +1452,7 @@ function toast(text, ms = 3500) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
-function fatal(text) { loading.start(text); document.body.classList.add('fatal'); }
+function fatal(text) { loading.fail(text); }
 
 // ---------------------------------------------------------------- start
 async function main() {
