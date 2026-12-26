@@ -20,6 +20,7 @@ import { AirwayFluid, FLUID } from './fluid.js';
 import { Bubbles } from './bubbles.js';
 import { DrawUp } from './draw-up.js';
 import { SECRETIONS, BLOODY, SHARE, placeSecretions, clearedOf } from './secretions.js';
+import { LAVAGE, Trap } from './lavage.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -154,6 +155,8 @@ export class LensCare {
     this.blocked = false;
     this.dosed = false;   // a squirt of lignocaine began in this tick; sprayS: s since the last began
     this.sprayS = 9; this._sprayed = CARE.doseMl.value; this._sprayHeld = false; this._runs = false;
+    this.trap = new Trap(); // what suction brings up, kept for a lavage (lavage.js)
+    this._aliquot = 0;    // mL of the aliquot going in, 0 for a flush
     this.gaveMl = 0;      // mL of saline that went in in this tick
     this.tug = 0;         // 0..1, thick mucus being drawn into the channel
     this.inGel = 0;       // 0..1, the lens in thick mucus
@@ -196,7 +199,7 @@ export class LensCare {
     this.places = []; this.site = null; // (the segment that bleeds, if one does: bleeding.js)
     if (this.secretions !== 'none') ({ places: this.places, site: this.site } = placeSecretions(this.fluid, this.secretions, some));
 
-    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, lignocaineMl: 0, flushes: 0, suckedMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
+    this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, lignocaineMl: 0, flushes: 0, aliquots: 0, suckedMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
   }
 
@@ -225,7 +228,7 @@ export class LensCare {
   /** How red the view is this far from the wall ahead. */
   redAt(gap) { return 1 - smoothstep(1.0, this.nearMm, gap); }
 
-  /** What has happened since the last call, for the page's notes: 'mark', 'bleed', 'gauze', 'stubborn', 'blocked' or 'unblocked'. */
+  /** What has happened since the last call, for the page's notes: 'mark', 'bleed', 'gauze', 'stubborn', 'blocked', 'unblocked' or 'shut' (the small airways, by strong suction). */
   take() { const e = this._events; if (e.length) this._events = []; return e; }
   _tell(type) { if (this._events.length < 20) this._events.push(type); }
 
@@ -268,24 +271,36 @@ export class LensCare {
     return i < 0 ? this.slice : i;
   }
 
-  /** Saline going in: a tap gives 2 mL, holding it goes on to 5. */
+  /** Begin to push an aliquot of 20, 30 or 60 mL for a lavage, or stop the one going in (0). Returns whether it could be done. */
+  instil(ml) {
+    if (ml === 0) { if (!this.pushing || !this._aliquot) return false; this.pushing = false; this._aliquot = 0; return true; }
+    if (this.pushing || !LAVAGE.aliquots.value.includes(ml)) return false;
+    this._push(ml);
+    this.count.aliquots++;
+    return true;
+  }
+  /** mL of the last push of saline that have gone in. */
+  get pushedMl() { return this._pushed; }
+  _push(aliquot) {
+    this.pushing = true; this._pushed = 0; this.jetS = 0; this.jet = 1; this._aliquot = aliquot;
+    this.tone = this.under > 0.4 ? 1.6 : 1;
+  }
+
+  /** Saline going in: a tap gives 2 mL, holding it goes on to 5; an aliquot goes in to the end. */
   _saline(dt, held, lens, gap) {
-    if (held && !this._flushHeld && !this.pushing) {
-      this.pushing = true; this._pushed = 0; this.jetS = 0; this.jet = 1;
-      this.tone = this.under > 0.4 ? 1.6 : 1;
-      this.count.flushes++;
-    }
+    if (held && !this._flushHeld && !this.pushing) { this._push(0); this.count.flushes++; }
     this._flushHeld = held; this.gaveMl = 0;
     this.jetS += dt;
     if (this.pushing) {
-      const upTo = held ? CARE.maxMl.value : CARE.tapMl.value;
+      const upTo = this._aliquot || (held ? CARE.maxMl.value : CARE.tapMl.value);
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml; this.gaveMl = ml;
       this.count.salineMl += ml;
+      this.trap.gave(ml, this._aliquot > 0);
       this._through(ml);
       const on = this._lands(lens, gap, 2); // just ahead of the lens
       this.fluid.add(on, ml); this.bubbles.air(ml, on);
-      if (this._pushed >= upTo - 1e-9) this.pushing = false;
+      if (this._pushed >= upTo - 1e-9) { this.pushing = false; this._aliquot = 0; }
       // the jet rinses the lens
       this._washed = true;
       for (const d of this.fx.drops) d.full *= Math.exp(-1.2 * ml);
@@ -426,10 +441,13 @@ export class LensCare {
     const port = lens && this.slice >= 0 ? move(lens.pos, cross(lens.fwd, lens.up), PORT * this.tipR) : null;
     const inMucus = port && F.gelled ? F.gelOver(this.slice, port) : -99;
     this._dipped = !!port && (F.over(this.slice, port) > 0 || inMucus > -0.3 || this.tug > 0.05);
+    const cell = this.slice >= 0 ? F.grid.cells[this.slice] : null, wedged = cell ? smoothstep(0.62, 0.9, this.tipR / cell.r) : 0;
+    const eased = this.trap.eases(dt, wedged, this.q, want > 0); // (suction that is too strong shuts the small airways)
+    if (this.trap.shut > 0.5 && !this._toldShut) { this._toldShut = true; this._tell('shut'); }
     if (want > 0 && port && F.wet) {
-      const lumen = F.grid.cells[this.slice].r;
       inAirway = true;
-      got = F.suck(this.slice, port, want, smoothstep(0.62, 0.9, this.tipR / lumen), dt);
+      got = F.suck(this.slice, port, want, wedged * eased, dt);
+      if (got > 0) this.trap.drew(F.taken, (this.sdf.airway.branches[cell.branch] || { id: 'throat' }).id, wedged);
     }
     this.count.suckedMl += got;
     this._channel(dt, got, inAirway);
@@ -706,7 +724,7 @@ export class LensCare {
   summary() {
     const c = this.count, r1 = (x) => Math.round(x * 10) / 10, f = this.fluid.total();
     return {
-      salineMl: r1(c.salineMl), lignocaineMl: r1(c.lignocaineMl), flushes: c.flushes, suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
+      salineMl: r1(c.salineMl), lignocaineMl: r1(c.lignocaineMl), flushes: c.flushes, ...(c.aliquots ? { aliquots: c.aliquots, lavage: this.trap.summary() } : {}), suckedMl: r1(c.suckedMl), airwaysMl: r1(f.airways), distalMl: r1(f.distal), suctionS: r1(c.suctionS), wallS: r1(c.wallS), longestWallS: r1(c.longestWallS),
       marks: c.marks, cleared: { wipe: c.wipe, flush: c.flush, gauze: c.gauze }, dirtyS: r1(c.dirtyS),
       ...(this.site ? { bleeding: { slot: this.site.slot, lostMl: r1(this.site.lost), stopped: this.site.stopped } } : {}),
       ...(this.secretions !== 'none' ? { secretions: { kind: this.secretions, mucusMl: r1(c.mucusMl), blocks: c.blocks, ...clearedOf(this.fluid, this.places) } } : {}),

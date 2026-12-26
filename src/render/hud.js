@@ -13,6 +13,8 @@ import { UPPER_REGIONS } from '../anatomy/upper.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { CARE } from '../scope/lens-care.js';
 import { Pleth } from './pleth.js';
+import { LAVAGE, mmHgOf } from '../scope/lavage.js';
+import { Pots } from '../ui/pots.js';
 import { heaveAt } from '../anatomy/heave.js';
 
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
@@ -53,7 +55,7 @@ const FOLDS = [['segments', 'Segments'], ['aids', 'Training aids'], ['data', 'Pr
 const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
 export function fmtTime(s) {
-  if (!(s >= 0)) s = 0;
+  s = s >= 0 ? Math.round(s * 10) / 10 : 0; // (rounded first, or 119.96 s reads 1:60.0)
   const m = Math.floor(s / 60), r = s - m * 60;
   return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`;
 }
@@ -298,12 +300,15 @@ export class Hud {
     this.tipBar = bar('Tip', [[0.02, 'contact'], [0.5, 'excess']]);
     this.pushBar = bar('Push', [[1.0, 'slip']]);
     this.slipEl = el('div', 'slip-flag', 'Slipping');
-    // suction, under it: how far the button is pressed; amber while the channel is blocked
+    // suction, under it: how far the button is pressed, as a pressure; amber while the channel is blocked or it is too strong for a
+    // lavage, whose usual range is marked in practice; and how far the suction on the wall is turned up
     const suck = (this.suckGauge = el('div', 'suck')), well = el('div', 'suck-track'), named = el('div', 'gauge-title', 'Suction');
     this.suckFill = el('div', 'suck-fill');
     this.suckText = el('span', 'suck-value', 'off');
-    named.append(this.suckText); well.append(this.suckFill); suck.append(named, well);
-    suck.title = 'How far the suction button is pressed. A held key presses it further the longer you hold it (Controls, Key speeds); a trigger follows your finger.';
+    named.append(this.suckText); this.wallBtn = el('button', 'btn tiny suck-wall', '');
+    well.append(el('i', 'suck-aim'), this.suckFill); suck.append(named, well, this.wallBtn);
+    this.wallBtn.title = 'The suction on the wall, mmHg: turn it down to 80 mmHg for a lavage';
+    suck.title = 'The suction at the tip: how far the button is pressed, of what the wall gives. A held key presses it further the longer you hold it (Controls, Key speeds); a trigger follows your finger.';
     this.jawEl = el('div', 'jaw-flag', 'Jaw thrust');
     const flags = el('div', 'ins-flags');
     flags.append(this.jawEl, this.slipEl);
@@ -322,8 +327,14 @@ export class Hud {
     this.learnTitle = el('h3', null, 'Learning points');
     this.learnList = el('ul', 'learn-list');
     this.learnEl.replaceChildren(this.learnTitle, this.learnList);
+    // the specimen pots, once there is a lavage
+    this.potsEl = el('section', 'hud-pots'); this.potsEl.hidden = true;
+    const potRow = el('div', 'pots');
+    this.pots = new Pots(potRow);
+    this.potBtn = el('button', 'btn small', 'Seal this pot');
+    this.potsEl.append(el('div', 'gauge-title', 'Specimen pots'), potRow, this.potBtn);
     const main = el('div', 'hud-main');
-    main.append(run, g);
+    main.append(run, g, this.potsEl);
     this.foldEls.segments.box.append(slots);
     this.foldEls.aids.box.append(aids);
     this.foldEls.data.box.append(met, forces);
@@ -413,9 +424,18 @@ export class Hud {
     this.holdIcon.classList.toggle('on', !!ui.leverHold);
     const pressed = ro.suction || 0;
     this.suckFill.style.transform = `scaleX(${pressed.toFixed(3)})`;
-    this.suckText.textContent = pressed > 0.01 ? `${Math.round(100 * pressed)}%` : 'off';
+    const mmHg = mmHgOf(pressed), T = ro.trap, teach = drill.mode !== 'training';
+    this.suckText.textContent = pressed > 0.01 ? `${Math.round(mmHg)} mmHg` : 'off';
     this.suckGauge.classList.toggle('on', pressed > 0.01);
-    this.suckGauge.classList.toggle('blocked', !!ro.blocked);
+    this.suckGauge.classList.toggle('blocked', !!ro.blocked || (!!T && teach && mmHg > LAVAGE.hardMmHg.value[0]));
+    this.suckGauge.classList.toggle('aim', !!T && teach);
+    put(this.wallBtn, `Wall ${ui.wallMmHg ?? LAVAGE.fullMmHg.value}${ui.wallKey ? ` (${ui.wallKey})` : ''}`);
+    if (this.potsEl.hidden !== !T) { this.potsEl.hidden = !T; this.fitted = false; }
+    if (T) {
+      this.pots.show(T.pots);
+      put(this.potBtn, T.open ? `Seal pot ${T.pots.length}${ui.potKey ? ` (${ui.potKey})` : ''}` : `All ${T.pots.length} pots sealed`);
+      this.potBtn.disabled = !T.open || T.open.ml < 0.5;
+    }
     // roll
     const rd = ro.roll / DEG;
     this.rollNeedle.setAttribute('transform', `rotate(${(rd * this.rollScale).toFixed(1)})`);

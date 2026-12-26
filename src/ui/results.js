@@ -10,6 +10,7 @@ import { slotStatus } from '../render/results-map.js';
 import { AIDS, fmtTime } from '../render/hud.js';
 import { STEPS } from '../scope/rescue.js';
 import { LINES, ENDS } from './bedside-card.js';
+import { lavageSection } from './pots.js';
 import { $, el, lowerFirst } from './dom.js';
 
 /**
@@ -48,6 +49,7 @@ export function fillResults(s, o) {
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
+  if (s.lensCare && s.lensCare.lavage) box.append(lavageSection(s.lensCare.lavage, (id) => (o.airway && o.airway.byId[id] ? lowerFirst(lostName(id)) : 'the throat')));
   const t = el('table', 'sum-table');
   for (const [k, val] of rows) { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); }
   box.append(t);
@@ -125,7 +127,7 @@ function lensRows(c, drops, patient) {
   const doses = (patient && patient.doses) || 0, lignoMl = c.lignocaineMl ?? doses * CARE.doseMl.value; // (not in the runs recorded before v0.17.0)
   const inMl = c.salineMl + lignoMl, of = [[c.salineMl, 'saline', c.flushes, 'flush', 'flushes'], [lignoMl, 'lignocaine', doses, 'dose', 'doses']].filter(([ml]) => ml > 0);
   return [
-    ['Fluid instilled', inMl ? `${inMl.toFixed(1)} mL: ${of.map(([ml, what, n, one, more]) => `${what} ${ml.toFixed(1)} mL in ${n} ${n === 1 ? one : more}`).join(', ')}` : 'None'],
+    ['Fluid instilled', inMl ? `${inMl.toFixed(1)} mL: ${of.map(([ml, what, n, one, more]) => `${what} ${ml.toFixed(1)} mL in ${what === 'saline' && c.aliquots ? `${c.aliquots} ${c.aliquots === 1 ? 'aliquot' : 'aliquots'}${n ? ' and ' : ''}` : ''}${n || !(what === 'saline' && c.aliquots) ? `${n} ${n === 1 ? one : more}` : ''}`).join(', ')}` : 'None'],
     // (runs recorded before v0.11.0 have no account of where it went)
     // All that came up, saline or not, since a suction trap cannot tell them apart: it can be more than was instilled.
     ...((inMl || c.suckedMl) && c.suckedMl !== undefined ? [

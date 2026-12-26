@@ -1,0 +1,108 @@
+// Bronchoalveolar lavage (27/12/2026): the suction trap. Saline goes in as an aliquot of 20, 30 or 60 mL, and from the first
+// of these on, whatever suction brings up is collected in a specimen pot until the trainee seals it and takes the next. Up to
+// LAVAGE.pots of them are kept, each with what it holds, so that they can be compared side by side as at the bedside.
+//
+// Whatever was drawn up before that first aliquot came through the same channel. It is kept apart, by the airway it was drawn
+// from, as the measure of how far the sample is contaminated with secretions that are not from the lung beyond the wedge.
+// lens-care.js moves the fluid; this only keeps account of it, and says how the small airways take the suction.
+
+import { smoothstep } from '../math.js';
+
+/** The numbers behind it, and where each comes from (guideline: published; estimate: set by eye). */
+export const LAVAGE = {
+  aliquots: { value: [20, 30, 60], basis: 'guideline', note: 'mL. Guidelines give 20 to 60 mL at a time (American Thoracic Society 2012, British Thoracic Society 2013)' },
+  fullMmHg: { value: 150, basis: 'estimate', note: 'wall suction with the button right down (lens-care.js works its flows out for this)' },
+  lowMmHg: { value: 80, basis: 'guideline', note: 'the most, with the wall suction turned down for a lavage' },
+  aimMmHg: { value: [50, 80], basis: 'technique', note: 'the usual range for a lavage' },
+  hardMmHg: { value: [100, 130], basis: 'guideline', note: 'under 100 mmHg, or the airways shut (American Thoracic Society 2012). How fast it gets worse above that is an estimate' },
+  shutsS: { value: 0.6, basis: 'estimate', note: 'they shut over about this long, and open again in half of it' },
+  leaks: { value: 0.06, basis: 'estimate', note: 'the share of the flow that still comes through shut airways' },
+  pots: { value: 5, basis: 'technique', note: 'aliquots kept apart' },
+  foams: { value: [8, 35], basis: 'estimate', note: 'mL returned from the wedge: from the first to the second of these, more and more of it comes from the alveoli and froths with their surfactant' },
+};
+const v = (k) => LAVAGE[k].value;
+const NONE = () => ({ ml: 0, mucusMl: 0, bloodMl: 0 });
+const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
+
+/** What the suction control asks for, 0..1, as a pressure below that of the room. */
+export const mmHgOf = (q) => q * v('fullMmHg');
+
+/** A pot with nothing in it. gave: mL of saline given while it was the open one; saline, mucus, blood: mL in it, as fluid; stray: mL drawn up without a wedge. */
+const newPot = () => ({ gave: 0, ml: 0, saline: 0, mucus: 0, blood: 0, foam: 0, stray: 0, sealed: false });
+
+export class Trap {
+  constructor() {
+    this.on = false;         // from the first aliquot
+    this.pots = [];          // the last one is open unless it is sealed
+    this.before = NONE();    // drawn up before the first aliquot, and from which airways ({ branch id: the same })
+    this.from = {};
+    this.wedgedMl = 0;       // returned from beyond a wedge so far
+    this.shut = 0;           // 0..1, the small airways pulled shut by suction that is too strong
+    this.pull = { s: 0, sum: 0, max: 0, hardS: 0 }; // of the suction on a wedged segment once the trap is on
+    this.version = 0;        // goes up when a pot is opened or sealed
+  }
+
+  /** The pot that is filling, or null. */
+  get open() { const p = this.pots[this.pots.length - 1]; return p && !p.sealed ? p : null; }
+  get full() { return this.pots.length >= v('pots') && !this.open; }
+
+  /** Saline going in: an aliquot turns the trap on. */
+  gave(ml, aliquot) {
+    if (aliquot && !this.on) { this.on = true; this._next(); }
+    if (this.open) this.open.gave += ml;
+  }
+
+  _next() { if (this.pots.length < v('pots')) this.pots.push(newPot()); this.version++; }
+
+  /** Seal the open pot and take the next. Returns whether there was anything in it to keep. */
+  seal() {
+    const p = this.open;
+    if (!p || p.ml < 0.5) return false;
+    p.sealed = true;
+    this._next();
+    return true;
+  }
+
+  /**
+   * How much of a wedge's pull reaches the fluid beyond it this tick. Only once the trap is on: clearing mucus from a segment
+   * with the suction right down stays as it was.
+   */
+  eases(dt, wedged, q, drawing) {
+    const mmHg = mmHgOf(q), [a, b] = v('hardMmHg'), want = this.on && drawing ? smoothstep(0.3, 0.8, wedged) * smoothstep(a, b, mmHg) : 0;
+    this.shut += (want - this.shut) * (1 - Math.exp(-dt / (want > this.shut ? v('shutsS') : v('shutsS') / 2)));
+    if (want === 0 && this.shut < 0.005) this.shut = 0;
+    if (this.on && drawing && wedged > 0.5 && mmHg > 5) {
+      const P = this.pull;
+      P.s += dt; P.sum += mmHg * dt; P.max = Math.max(P.max, mmHg);
+      if (mmHg > a) P.hardS += dt;
+    }
+    return 1 - (1 - v('leaks')) * this.shut;
+  }
+
+  /** What suction has brought up in this tick: mm3 of saline, mucus and blood, from an airway (branch id), with the scope wedged this well (0..1). */
+  drew([saline, mucus, blood], branch, wedged) {
+    const ml = (saline + mucus + blood) / 1000;
+    if (!this.on) {
+      for (const t of [this.before, (this.from[branch] ||= NONE())]) { t.ml += ml; t.mucusMl += mucus / 1000; t.bloodMl += blood / 1000; }
+      return;
+    }
+    if (wedged > 0.5) this.wedgedMl += ml;
+    const p = this.open;
+    if (!p) return;
+    p.ml += ml; p.saline += saline / 1000; p.mucus += mucus / 1000; p.blood += blood / 1000;
+    if (wedged > 0.5) p.foam += ml * smoothstep(v('foams')[0], v('foams')[1], this.wedgedMl); else p.stray += ml;
+  }
+
+  /** For the results, or null when there was no lavage. */
+  summary() {
+    if (!this.on) return null;
+    const pots = this.pots.filter((p) => p.ml > 0.05 || p.gave > 0), P = this.pull, all = (k) => pots.reduce((a, p) => a + p[k], 0);
+    const kept = (t) => ({ ml: r2(t.ml), mucusMl: r3(t.mucusMl), bloodMl: r3(t.bloodMl) });
+    return {
+      pots: pots.map((p) => ({ gave: r1(p.gave), ml: r1(p.ml), saline: r2(p.saline), mucus: r3(p.mucus), blood: r3(p.blood), foam: r2(p.foam), stray: r2(p.stray), sealed: p.sealed })),
+      gaveMl: r1(all('gave')), backMl: r1(all('ml')), strayMl: r1(all('stray')),
+      before: { ...kept(this.before), from: Object.fromEntries(Object.entries(this.from).map(([k, t]) => [k, kept(t)])) },
+      ...(P.s > 0 ? { suction: { meanMmHg: Math.round(P.sum / P.s), maxMmHg: Math.round(P.max), hardS: r1(P.hardS), s: r1(P.s) } } : {}),
+    };
+  }
+}

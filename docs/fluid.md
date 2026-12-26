@@ -4,7 +4,7 @@ How fluid moves in the airways, what it does to the view, and where the numbers 
 
 ## Saline flush and suction (0.10.0)
 
-**Saline flush** (F, or R2): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
+**Saline flush** (F or R2, the first line of the saline menu): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
 for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
 wall glints. A segment that points backward holds the water for a second or two; in the trachea it runs straight on down (next section).
 
@@ -15,6 +15,24 @@ On the controller it follows L2. The panel shows how far down it is, beside the 
 the lens: the last of the water is pulled toward the channel in a few quick passes, with the scope's light on its uneven
 edge and on the bubbles in it, and the view bends through it. With suction during the flush or within a second of it the lens is left clean; without it,
 drops stay behind.
+
+**Lavage tools (0.29.0, 27/12/2026).** The saline control opens a small menu: the flush, or an aliquot of 20, 30 or 60 mL. The same control
+gives the line that is lit, which is the one used last in the run, or the flush. The scope holds still while the menu is open.
+
+- **Aliquots** go in at 5 mL/s, as a flush does, and to the end unless they are stopped.
+- **Suction as a pressure.** The button right down is taken as 150 mmHg, the pressure the flows were worked out for. Once a lavage has begun, more than
+  100 mmHg on a wedged segment shuts the small airways (all but 6% of the flow by 130 mmHg, over about 0.6 s; both estimates), so the wall comes in
+  and little returns until it is eased. At 50 to 80 mmHg the return is what it was before. The suction on the wall can be turned down to 80 mmHg; that is a
+  control of the page, as the frames of a replay keep the pressure at the tip.
+- **Specimen pots** (`lavage.js`, drawn by `ui/pots.js`). The first aliquot puts one on the suction line. It keeps the mL of saline, mucus and blood drawn into
+  it, how much of that came from a wedge late enough to be alveolar (which froths; an estimate), and how much was drawn without a wedge. Up to five are sealed
+  one by one. The drawing is a few shapes of SVG that change only when their contents have, so it costs the graphics card nothing. Its colours are estimates:
+  1% blood is pink, 5% red, 15% dark.
+- **What came up before the first aliquot** is counted by airway, as mL and as mucus and blood. It is the measure of contamination in the results.
+- Aliquots and sealed pots are kept in the replay with their tick, like the other choices in a run (`drill-reach.js`, `act`).
+
+Limits and ranges: [American Thoracic Society 2012](https://doi.org/10.1164/rccm.201202-0320ST) (under 100 mmHg; 30% or more back is best, under 10% can
+mislead) and British Thoracic Society 2013 (60 to 180 mL in all).
 
 What clears what:
 

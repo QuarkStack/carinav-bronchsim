@@ -455,3 +455,40 @@ body.input-pad .pad-sel { outline: 2px solid #8fb8ff; outline-offset: 2px; }
 .cap.icon svg { display: block; width: 14px; height: 14px; }
 
 .h1-sub { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 6px; }
+
+/* lavage (27/12/2026): the saline menu, the wall suction and the specimen pots */
+.saline { border-color: var(--teal); min-width: 210px; }
+.saline .namer-opt.sel { background: #17504d; border-color: var(--teal); }
+.saline-keys { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 250px; }
+.suck-track { position: relative; }
+.suck-aim { display: none; position: absolute; top: 0; bottom: 0; left: 33.3%; width: 20%; background: #1d4d36; }
+.suck.aim .suck-aim { display: block; }
+.suck-fill { position: relative; opacity: 0.85; }
+.suck-value { white-space: nowrap; }
+.suck-wall { width: 100%; margin-top: 5px; padding: 1px 4px; font-size: 11.5px; white-space: nowrap; }
+.hud-pots { display: grid; gap: 5px; }
+.hud-pots .gauge-title { margin: 0; }
+.pots { display: flex; gap: 6px; }
+.pot { position: relative; flex: 0 1 50px; min-width: 0; display: grid; justify-items: center; font-size: 11px; line-height: 1.25; color: var(--muted); white-space: nowrap; }
+.pot b { color: var(--text); font-weight: 600; }
+.pot-n { font-weight: 600; }
+.pot.open .pot-n { color: var(--teal); }
+.pot-art { width: 100%; height: auto; display: block; }
+.pot-glass { fill: #1a222b; }
+.pot-edge { fill: none; stroke: #6d7f91; stroke-width: 1.4; }
+.pot.open .pot-edge { stroke: var(--teal); }
+.pot-shine { stroke: #fff; stroke-opacity: 0.28; stroke-width: 2; stroke-linecap: round; fill: none; }
+.pot-marks path { stroke: #dfe6ec; stroke-opacity: 0.55; stroke-width: 0.8; }
+.pot-marks text { fill: #dfe6ec; fill-opacity: 0.6; font: 6.5px system-ui, sans-serif; }
+.pot-strands path { fill: none; stroke: #eceadb; stroke-width: 1.5; stroke-linecap: round; stroke-opacity: 0.8; }
+.pot-lid { fill: #2c6fae; }
+.pot-tubes { stroke: #9fb0c0; stroke-width: 2.4; fill: none; }
+.sealed .pot-tubes { display: none; }
+.sum-lavage .pots { margin: 6px 0 10px; gap: 14px; }
+.sum-lavage .pot { flex: 0 0 74px; font-size: 13px; }
+body.tall .hud-pots { grid-template-columns: auto auto; align-items: center; }
+body.tall .hud-pots .gauge-title { grid-column: 1 / -1; }
+body.tall .hud-pots .pot { flex: 0 0 42px; }
+.saline-n { display: inline-block; width: 1.6em; color: var(--muted); }
+.pot-surface { fill: #fff; fill-opacity: 0.22; }
+@media (max-width: 1439px) { .suck .gauge-title { letter-spacing: 0; font-size: 10px; } .suck-value { font-size: 11px; } }

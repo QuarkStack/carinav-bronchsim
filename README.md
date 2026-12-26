@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.28.1-m4) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.29.0-m5) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -8,7 +8,7 @@ frequencies, a private airway file option read on your own computer, and three d
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
 inspection checklist), or drive to a target segment, in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
-cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. From the
+cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. For a lavage, saline goes in as aliquots of 20, 30 or 60 mL, suction reads in mmHg, and what comes back collects in up to five specimen pots. From the
 mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard and narrows the airways, and lignocaine down the scope
 settles it. Laryngospasm, heard as stridor until the cords have shut, which has to be treated before the oxygen runs out, and a relaxed throat that needs a jaw thrust can be switched on. Drawn right out, the scope looks down on the patient, with gauze to wipe the lens. Every run has a saturation on the monitor: fluid left in the lungs brings it down by as much as two points say (100 mL takes 7% off and 140 mL 15% with none of it returned, moved in the debug panel's SpO2 window), the longer a lavage goes on the further it falls, suction held on takes a little more, and oxygen can be given by nasal prongs at 2, 4 or 6 L/min (X, R3 or the Oxygen button), which practice mode asks for once it is called for and training mode leaves to you. At 75%, or 85% where fluid in the lung is pulling it down, the anaesthetic team takes over and the run ends (both set in that window). With each breath the airways slide past the scope and narrow a little, and near the heart they pulse with each beat (small or off on the start screen, a slider for each in the debug panel). There is no sedation to give yet.
 
@@ -64,7 +64,7 @@ One file per subject, in `docs/`:
 - `src/scope`: the scope and what goes through it. `rod.js` is the scope as an XPBD Cosserat rod with wall contact (set-up,
   stepping, readouts; `rod-solve.js` solves the whole chain at once, block tridiagonal, so the shaft has the stiffness
   that is set; `rod-contact.js` holds clearance, contact, friction anchors and the hard limit; both are mixed into
-  `ScopeRod.prototype`; `rod-units.js` has the force unit). `lens-care.js` is the lens, the flush and the suction, `fluid.js`
+  `ScopeRod.prototype`; `rod-units.js` has the force unit). `lens-care.js` is the lens, the flush and the suction, `lavage.js` the aliquots' limits and the specimen pots, `fluid.js`
   the fluid in the airways, `secretions.js` and `bleeding.js` what else is in it, `draw-up.js` and `bubbles.js` what
   suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm, `oxygen.js`
   the oxygen level, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat

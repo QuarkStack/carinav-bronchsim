@@ -27,7 +27,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.28.1-m4';
+export const SIM_VERSION = '0.29.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -348,10 +348,15 @@ export class ReachDrill {
     return { correct: chosen === branch, event: e };
   }
 
-  /** Do one of ACTS (rescue.js) for the patient. Returns whether it could be done now. */
+  /**
+   * Do one of ACTS (rescue.js) for the patient, or a step of a lavage: 'saline:20' (30, 60) pushes an aliquot, 'saline:0' stops
+   * it, 'pot' seals the specimen pot (lavage.js). Returns whether it could be done now.
+   */
   act(id) {
-    if (this.phase === 'ready' && id === 'prongs') this._begin(); // oxygen may well go on before the scope moves: the run starts with it
-    if (this.phase !== 'running' || !this.rescue.act(id)) return false;
+    const saline = /^saline:(\d+)$/.exec(id);
+    if (this.phase === 'ready' && (id === 'prongs' || saline)) this._begin(); // oxygen may well go on before the scope moves: the run starts with it
+    if (this.phase !== 'running') return false;
+    if (saline || id === 'pot' ? this.rescue.out || !(saline ? this.care.instil(Number(saline[1])) : this.care.trap.seal()) : !this.rescue.act(id)) return false;
     this.acts.push({ tick: this.ticks, act: id });
     return true;
   }
@@ -553,7 +558,7 @@ export class ReachDrill {
       available: sc.available.length,
       progress: structuredProgress(sc.order, sc.available),
       contacts: sc.contact.count, excess: sc.excess.count, redOutS: sc.redOutTime,
-      lens: this.care.state(), instilledMl: this.care.count.salineMl + this.care.count.lignocaineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, blocked: this.care.blocked, doses: this.care.count.doses, lignocaineMg: this.care.count.doses * doseMg(this.lignocaine), lignocaine: this.lignocaine, coughs: this.patient.count.coughs,
+      lens: this.care.state(), instilledMl: this.care.count.salineMl + this.care.count.lignocaineMl, suckedMl: this.care.count.suckedMl, suctionS: this.care.count.suctionS, suction: this.care.q, trap: this.care.trap.on ? this.care.trap : null, blocked: this.care.blocked, doses: this.care.count.doses, lignocaineMg: this.care.count.doses * doseMg(this.lignocaine), lignocaine: this.lignocaine, coughs: this.patient.count.coughs,
       spo2: this.patient.oxygen.spo2, prongs: this.rescue.prongs, oxygenWanted: this.patient.oxygen.wants && this.rescue.prongs < 6, out: this.rescue.out,
       jaw: this.patient.jaw, spasm: this.rescue.lately, fallen: this.throat === 'relaxed' && !this.patient.jaw,
     };

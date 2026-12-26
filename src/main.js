@@ -45,6 +45,8 @@ import { buildStart, readStart } from './ui/start-screen.js';
 import { loading } from './ui/loading.js';
 import { $, el, lowerFirst } from './ui/dom.js';
 import { PadMenu } from './ui/pad-menu.js';
+import { SalineMenu, CHOICES } from './ui/saline-menu.js';
+import { LAVAGE } from './scope/lavage.js';
 import { Legend } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
 
@@ -126,7 +128,9 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm) })) fitLegend(); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm), lavage: potsOn() })) fitLegend(); }
+/** A lavage has begun in this live run: there are specimen pots. */
+const potsOn = () => !!(app.drill && app.mode === 'live' && app.drill.care.trap.on);
 
 /** The keys and controller buttons an action has now (feedback 19/12/2026), as { keys: ['N'], pads: ['Square'] }. */
 function controlsFor(action) {
@@ -249,6 +253,11 @@ function setTouch(on) { touch.show(on); document.body.classList.toggle('touch', 
 window.addEventListener('keydown', (e) => {
   if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
   if (e.repeat) return;
+  if (saline.open && !app.overlay && !app.dialog) {
+    const n = /^Digit([1-9])$/.exec(e.code);
+    if (n) { saline.pick(Number(n[1]) - 1); return; }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); saline.pick(); return; }
+  }
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
   if (!app.namer && care.shown && !app.overlay && !app.dialog && /^Digit[1-9]$/.test(e.code)) { care.number(Number(e.code.slice(5))); return; }
   if (app.namer && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { namerRing(e.code === 'ArrowLeft' ? -1 : 1); return; }
@@ -270,6 +279,8 @@ for (const [name] of AIDS) {
   hud.aidBtns[name].addEventListener('click', (e) => { setAid(name, !app.ui[name]); e.currentTarget.blur(); });
 }
 hud.nameBtn.addEventListener('click', (e) => { e.currentTarget.blur(); openNamer(); });
+hud.potBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sealPot(); });
+hud.wallBtn.addEventListener('click', (e) => { e.currentTarget.blur(); turnWall(); });
 
 hud.connectBtn.addEventListener('click', async () => {
   try {
@@ -449,7 +460,7 @@ function newRun() {
   app.shownTarget = undefined;
   hud.setTarget(null);
   app.mode = 'live';
-  closeNamer();
+  closeNamer(); saline.reset(); pushes.flush = false; app.wallMmHg = LAVAGE.fullMmHg.value;
   rumbleGate.reset();
   bumps.reset(); pushBumps.reset();
   // training and the naming drill start every run with all aids hidden; practice reach turns them back on after
@@ -667,8 +678,61 @@ function cardPress(c, f) {
   return hit || (edge ? (f.advance > 0 ? 'up' : 'down') : null);
 }
 
+// ---------------------------------------------------------------- saline, the wall suction and the specimen pots
+const saline = new SalineMenu($('saline'), pushSaline);
+const pushes = { was: false, flush: false, first: false, finger: false }; // the saline control was down; a flush is going in, has just begun, is held by a finger on the menu
+window.addEventListener('pointerup', () => { pushes.finger = false; });
+window.addEventListener('pointercancel', () => { pushes.finger = false; });
+
+/** A line of the menu was chosen: an aliquot goes in to the end, and the flush for as long as the control stays down (2 to 5 mL). */
+function pushSaline(ml, finger) {
+  if (ml) { app.drill.act(`saline:${ml}`); showLegend(); return; }
+  pushes.flush = pushes.first = true; pushes.finger = finger;
+}
+
+/** The key or button that seals a pot, for its button in the panel: Name does it where it has nothing to name. */
+function potKey() {
+  const p = controlsFor('pot'), n = controlsFor('name');
+  return app.inputKind === 'pad' ? p.pads[0] || (app.drill.naming ? '' : n.pads[0]) : app.inputKind === 'keys' ? p.keys[0] : '';
+}
+
+/** The saline control: it opens the menu, or stops the aliquot going in. */
+function salinePressed(d) {
+  if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
+  if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
+  const { keys, pads } = controlsFor('flush'), k = (app.inputKind === 'pad' ? pads : keys)[0];
+  saline.show(app.inputKind === 'touch' ? '' : app.inputKind === 'pad' ? `↑ ↓ to choose, ${k || 'Cross'} to give it, Circle to close` : `↑ ↓ or 1 to ${CHOICES.length} to choose, ${k || 'Enter'} to give it, Esc to close`);
+}
+
+/** Whether the flush is still going in this tick (held: the control is down). */
+function flushing(held) {
+  if (!pushes.flush) return false;
+  const on = pushes.first || held || pushes.finger;
+  pushes.first = false;
+  if (!on) pushes.flush = false;
+  return on;
+}
+
+/** The suction on the wall, turned down for a lavage and up again: a page control, as the frames keep the pressure at the tip. */
+function turnWall() {
+  const { fullMmHg: { value: full }, lowMmHg: { value: low } } = LAVAGE;
+  app.wallMmHg = app.wallMmHg === low ? full : low;
+  toast(`Wall suction ${app.wallMmHg} mmHg${app.wallMmHg === low ? ': the button right down now stays in the range for a lavage' : ''}`, 2500);
+}
+
+/** Seal the specimen pot and take the next one. */
+function sealPot() {
+  const d = app.drill, T = d && d.care.trap;
+  if (!d || app.mode !== 'live' || d.phase !== 'running') return;
+  if (!T.on) { toast(`The specimen pots come into use with the first aliquot of saline (${LAVAGE.aliquots.value[0]} mL or more).`, 4000); return; }
+  const n = T.pots.length, ml = T.open ? T.open.ml : 0;
+  if (d.act('pot')) toast(`Pot ${n} sealed with ${ml.toFixed(ml < 10 ? 1 : 0)} mL. ${T.open ? `Pot ${T.pots.length} is on.` : 'That was the last one.'}`, 2500);
+  else toast(T.full ? `All ${n} pots are sealed.` : 'Nothing in this pot yet.', 2500);
+}
+
 // ---------------------------------------------------------------- at the bedside: the scope right out of the patient
 const care = new BedsideCard($('care'), doForPatient);
+const salineCard = {}; // what the controls last did on the saline menu
 const carePress = {}; // what the controls last did on the card
 
 /** The scope is out of the patient in a live run: the controls work the card, and the jaw thrust, until it is back in. */
@@ -696,7 +760,7 @@ function startReplay(buffer) {
     app.drill = new ReachDrill({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring, ...optionsOf(h) });
     app.shownTarget = undefined;
     hud.setTarget(null);
-    closeNamer();
+    closeNamer(); saline.reset();
     beginView(app.drill);
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
@@ -1135,6 +1199,9 @@ function tick() {
   const d = app.drill;
   const snap = composer.save();
   const f = composer.tick(STEP);
+  if (app.wallMmHg) f.suction = quant((f.suction * app.wallMmHg) / LAVAGE.fullMmHg.value);
+  const salineHeld = (f.buttons & BTN.flush) !== 0, salinePress = salineHeld && !pushes.was;
+  pushes.was = salineHeld;
   if ((ds.connected && ds.active()) || (pad.connected && pad.active())) noteInput('pad');
   // a menu or overlay is open: the controller works it (D-pad or left stick, Cross, Circle, right stick to scroll)
   // and nothing reaches the scope; Options or Esc still resumes from the pause menu
@@ -1146,6 +1213,17 @@ function tick() {
     return;
   }
   if (app.dialog) { composer.restore(snap); return; }
+  if (saline.open) {
+    // the same as with the choices card below, but suction goes on
+    composer.restore(snap); composer.cancelNeutral();
+    if (!d || app.mode !== 'live' || d.rescue.out || !(d.phase === 'running' || d.phase === 'ready')) { saline.close(); return; }
+    const k = cardPress(salineCard, f);
+    if (f.buttons & BTN.pause || k === 'close') saline.close();
+    else if (salinePress || k === 'select') saline.pick();
+    else if (k === 'up' || k === 'down') saline.move(k === 'up' ? -1 : 1);
+    if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction, buttons: holding(snap).buttons | (flushing(salineHeld) ? BTN.flush : 0) });
+    return;
+  }
   if (app.namer) {
     // the choices card is open: the scope holds still (the clock runs on), and the controls choose instead; a
     // mapped button pressed on the card does nothing to the scope (Circle is lever to neutral by default: its ease
@@ -1167,7 +1245,9 @@ function tick() {
     return;
   }
   const b = f.buttons;
-  if (b & BTN.name) openNamer();
+  if (b & BTN.name) { if (potsOn() && !d.naming) sealPot(); else openNamer(); }
+  if (b & BTN.pot) sealPot();
+  if (b & BTN.vacuum) turnWall();
   if (b & BTN.labels) setAid('labels', !app.ui.labels);
   if (b & BTN.overview) setAid('overview', !app.ui.overview);
   if (b & BTN.clock) setAid('clock', !app.ui.clock);
@@ -1191,7 +1271,8 @@ function tick() {
     return;
   }
   if (blocked) { composer.restore(snap); return; }
-  let frame = f, injected = false;
+  if (salinePress && !pushes.flush) { Object.assign(salineCard, { prevAdv: f.advance, prevPad: padMenu() }); salinePressed(d); }
+  let frame = { ...f, buttons: (f.buttons & ~BTN.flush) | (flushing(salineHeld) ? BTN.flush : 0) }, injected = false;
   // test hook: frames pushed into app.inject (from the console or the headless check) drive the scope instead
   if (app.inject && app.inject.length) {
     const g = app.inject.shift();
@@ -1302,7 +1383,7 @@ function draw(dt) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov, d.patient.heave);
-  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs });
+  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs, pot: potsOn() });
   const bed = app.mode === 'live' ? cardOf(d) : null, last = bed ? Math.max(...bed.lines.map((l) => l.n || 0)) : 0;
   care.show(bed, { pad: '↑ ↓ to choose, Cross to do it', keys: `1 to ${last}, or ↑ ↓ and Enter`, touch: '' }[app.inputKind]);
   document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
@@ -1312,6 +1393,7 @@ function draw(dt) {
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
+    wallMmHg: app.wallMmHg, wallKey: app.inputKind === 'keys' ? controlsFor('vacuum').keys[0] : '', potKey: potKey(),
   });
   rumble(d);
 }
@@ -1387,6 +1469,7 @@ const LENS_NOTES = {
   gauze: 'Tip wiped with saline gauze.',
   blocked: 'The channel is blocked. Flush to clear it, and draw some saline up with thick mucus or clot.',
   unblocked: 'The channel is clear again.',
+  shut: 'Too strong: over 100 mmHg shuts the small airways, and little comes back. Ease off, let them open, and draw at 50 to 80 mmHg.',
 };
 /** Shows them in practice; training keeps all but the gauze for the results. */
 function lensNotes(d) {
@@ -1437,7 +1520,7 @@ function patientNotes(d) {
   for (const { type, by, where } of d.patient.take()) {
     if (d.mode === 'training') continue;
     const touched = `the scope touched ${COUGHED_AT[where] || 'the wall'}`;
-    if (type === 'spasm') { closeNamer(); toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. The card lists what the patient needs.`, 7000); }
+    if (type === 'spasm') { closeNamer(); saline.close(); toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. The card lists what the patient needs.`, 7000); }
     else if (type === 'spasm-over') toast(`The cords are open again. Keep the oxygen on until SpO₂ is back, then numb the larynx${how('spray')} and wait half a minute before you pass it.`, 9000);
     else if (!told.has(by + where)) {
       told.add(by + where);
