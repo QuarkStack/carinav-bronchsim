@@ -328,6 +328,11 @@ body.tall .hud-folds { display: grid; grid-template-columns: repeat(auto-fit, mi
 body.aside-open .modal:not(.aside), body.aside-open .help { visibility: hidden; }
 .gfx-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px; }
 .gfx-note { font-size: 12px; margin: 6px 0 8px; }
+.gfx-note p { margin: 6px 0; }
+.gfx-times { border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.gfx-times th { font-weight: 500; color: var(--muted); }
+.gfx-times th, .gfx-times td { text-align: right; padding: 2px 0 2px 18px; }
+.gfx-times th:first-child, .gfx-times td:first-child { text-align: left; padding-left: 0; }
 .gfx .gfx-help { margin: 0 0 12px; }
 .gfx .actions + .gfx-help { margin-top: 10px; }
 .card label.gfx-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; font-size: 13px; color: var(--text); margin: 6px 0 4px; }

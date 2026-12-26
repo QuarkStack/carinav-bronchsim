@@ -27,7 +27,6 @@ Australian Consumer Law) allows.
 
 - `pictures/face.webp` and `pictures/prongs.webp` were made with an image generator and show no real person. The other files in
   `pictures/` (the depth of the face, the gauze, the hands and the mask) were drawn for this simulator.
-- `pictures/loading-airway.svg` (recoloured) and `pictures/carinav-mark.svg` (redrawn) come from designs supplied by the simulator's author.
 
 ## Third-party data under a licence
 

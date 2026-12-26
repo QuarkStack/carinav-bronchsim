@@ -49,38 +49,40 @@ export function applyPreset(g, name) { if (PRESETS[name]) Object.assign(g, PRESE
 /** Whether the frame at `now` (ms) is drawn, given when the last one was and the cap: 1.5 ms of slack, as screens drift. */
 export function frameDue(now, last, cap) { return !cap || now - last >= 1000 / cap - 1.5; }
 
-/**
- * The preset to use, from the time each takes to draw a frame ({ low: ms, ... }): the best-looking one that leaves a
- * quarter of a sixtieth of a second for everything else; failing that, a quarter of a thirtieth; failing that, Low.
- */
-export function choosePreset(ms) {
-  const order = Object.keys(PRESETS).reverse();
-  for (const fps of [60, 30]) {
-    const p = order.find((k) => Number.isFinite(ms[k]) && ms[k] <= (0.75 * 1000) / fps);
-    if (p) return { preset: p, fps };
+/** Counts frames as they come: the average rate, and the rate of the slowest second. add(now in ms) while it counts, skip() while not. */
+export class FrameMeter {
+  constructor() { this.gaps = []; this.last = null; }
+
+  add(now) { if (this.last !== null) this.gaps.push(now - this.last); this.last = now; }
+  skip() { this.last = null; }
+
+  /** { avg, low } in frames a second; low: the slowest stretch of a second or a little more. */
+  result() {
+    const g = this.gaps, sum = g.reduce((a, b) => a + b, 0);
+    if (!(sum > 0)) return { avg: 0, low: 0 };
+    const avg = (1000 * g.length) / sum;
+    let low = avg, from = 0, t = 0;
+    for (let i = 0; i < g.length; i++) {
+      t += g[i];
+      while (t - g[from] >= 1000) t -= g[from++];
+      if (t >= 1000) low = Math.min(low, (1000 * (i - from + 1)) / t);
+    }
+    return { avg, low };
   }
-  return { preset: 'low', fps: 0 };
 }
 
 /**
- * How long each preset takes on this computer. apply(picture): switch to it; draw(): one whole frame; finish(): wait
- * until the graphics card has drawn everything asked of it; now(): ms; rest(): let the page breathe; onStep(name).
- * The first frames at each preset are thrown away: the card compiles the new wall and wakes up from saving power.
+ * The preset to use, from the speed test ({ low: { avg, low }, ... }): the best-looking one that holds 60 frames a second,
+ * failing that 30, failing that Low. To hold it is to average 92% of it with no second under 80%, as a few late frames do
+ * not show. A screen that draws fewer than 60 a second itself (some do on battery) gives Low and Medium the same rate:
+ * then that rate stands in for 60.
  */
-export async function speedTest({ apply, draw, finish, now, rest, onStep = () => {}, minMs = 220, minFrames = 5, warmMs = 120 }) {
-  const out = {};
-  for (const name of Object.keys(PRESETS)) {
-    onStep(name);
-    await rest();
-    apply(PRESETS[name]);
-    draw(); finish();
-    for (let t = now(); now() - t < warmMs;) { draw(); finish(); }
-    let n = 0;
-    const t0 = now();
-    // a few frames at a time, then wait for them, as in a run, where one is drawn while the next is prepared
-    do { draw(); if (++n % 3 === 0) finish(); } while (n < minFrames || now() - t0 < minMs);
-    finish();
-    out[name] = (now() - t0) / n;
+export function choosePreset(r) {
+  const order = Object.keys(PRESETS).reverse(), { low: a, medium: b } = r;
+  const screen = a && b && a.avg < 55 && a.avg > 40 && b.avg > 0.97 * a.avg ? a.avg : 60;
+  for (const fps of [screen, 30]) {
+    const p = order.find((k) => r[k] && r[k].avg >= 0.92 * fps && r[k].low >= 0.8 * fps);
+    if (p) return { preset: p, fps: Math.round(fps) };
   }
-  return out;
+  return { preset: 'low', fps: 0 };
 }

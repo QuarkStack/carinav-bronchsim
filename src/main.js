@@ -33,7 +33,8 @@ import { openingMark, NAME_AIM } from './drills/naming.js';
 import { N_PER_NEWTON } from './scope/rod-units.js';
 import { ControlsDialog } from './ui/controls-dialog.js';
 import { GraphicsDialog } from './ui/graphics-dialog.js';
-import { loadGraphics, saveGraphics, speedTest, frameDue } from './render/graphics.js';
+import { loadGraphics, saveGraphics, frameDue, FrameMeter, PRESETS, PRESET_NAMES } from './render/graphics.js';
+import { BenchRun, BENCH } from './drills/benchmark.js';
 import { SoundDialog } from './ui/sound-dialog.js';
 import { Relief, Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
@@ -68,6 +69,7 @@ const app = {
   drillType: 'segment-reach', sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
+  bench: null, // the speed test while it is on: { i, name, run (null while the next preset is made ready), meter, end(stopped) }
   dialog: null, // 'controls', 'graphics', 'sound' or 'confirm' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
@@ -174,6 +176,7 @@ function syncMapButtons() {
   $('ov-auto').setAttribute('aria-pressed', settings.map.autoZoom ? 'true' : 'false');
 }
 function openControls() {
+  if (app.bench) return;
   if (app.drill && app.drill.phase === 'running' && app.mode === 'live') togglePause(true);
   app.dialog = 'controls';
   controls.show(settings);
@@ -187,17 +190,7 @@ function applyGraphics(picture = gfx) {
 }
 const graphics = new GraphicsDialog($('graphics'), {
   onChange: () => { saveGraphics(gfx); applyGraphics(); },
-  onTest: async (onStep) => {
-    if (!app.meshReady) { await rebuildAnatomy(app.variants); newRun(); } // from the first menu: something to draw
-    const gl = renderer.getContext(), px = new Uint8Array(4);
-    app.testing = true; // the frame loop stands still meanwhile
-    try {
-      return await speedTest({
-        apply: applyGraphics, draw: () => draw(0), finish: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px),
-        now: () => performance.now(), rest: () => new Promise((res) => { setTimeout(res, 30); }), onStep,
-      });
-    } finally { app.testing = false; lastT = performance.now(); applyGraphics(); }
-  },
+  onTest: () => { graphics.hide(); confirmLeave(speedTest); },
   onClose: closeAside,
 });
 /** The Graphics and Sound windows stand at the side, with the picture left clear. */
@@ -867,6 +860,7 @@ function wireOverlays() {
   for (const b of document.querySelectorAll('#replay-bar [data-speed]')) b.addEventListener('click', () => setReplaySpeed(Number(b.dataset.speed)));
   $('replay-stop').addEventListener('click', () => { newRun(); showOverlay(null); });
   $('btn-menu').addEventListener('click', () => {
+    if (app.bench) { app.bench.end(true); return; }
     if (app.dialog) return;
     if (app.drill && app.drill.phase === 'running') togglePause(true);
     else if (app.overlay === 'pause') confirmLeave(() => { newRun(); openStart(); });
@@ -891,9 +885,11 @@ function wireOverlays() {
   });
   syncMapButtons();
   $('help-close').addEventListener('click', () => { $('help').hidden = true; });
+  $('bench-stop').addEventListener('click', () => { if (app.bench) app.bench.end(true); });
 }
 
 function togglePause(on) {
+  if (app.bench) { app.bench.end(true); return; }
   const d = app.drill;
   if (!d) return;
   const want = on ?? (d.phase === 'running' || d.phase === 'ready');
@@ -1034,10 +1030,77 @@ function wireDebug() {
   debug.on('hash', () => { debug.hashOut.textContent = app.drill ? app.drill.rod.stateHash() : ''; });
 }
 
+// ---------------------------------------------------------------- the speed test
+/** The same run at each preset, one after another (drills/benchmark.js), then the start screen with the results in the Graphics window. */
+async function speedTest() {
+  if (app.bench) return;
+  const was = { anatomy: app.anatomy, variants: app.variants }, fits = app.meshReady && app.builtTable === app.data.table && !app.variants.length && !app.builtUpper;
+  const names = Object.keys(PRESETS), times = {};
+  let stopped = false;
+  app.bench = { run: null, end: () => { stopped = true; } };
+  app.drill = null; app.replay = null; app.replayHeader = null;
+  app.mode = 'replay'; // (nothing in it is kept, and the controls do not reach the scope)
+  closeNamer(); hud.setTarget(null); showOverlay(null);
+  $('replay-bar').hidden = true;
+  $('bench').hidden = false;
+  try {
+    // always the reference airway from the trachea, whatever was chosen for the runs
+    if (!fits) { app.anatomy = { mode: 'reference', used: true }; await rebuildAnatomy([], false); }
+    setAllAids(true);
+    app.uiMode = null; // (the next run sets the aids for its mode again)
+    for (let i = 0; i < names.length && !stopped; i++) {
+      const name = names[i], B = app.bench;
+      Object.assign(B, { i, name, meter: new FrameMeter() });
+      benchSays();
+      applyGraphics(PRESETS[name]);
+      await scopeView.prepare();
+      if (stopped) break;
+      const run = new BenchRun({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring });
+      app.drill = run.drill;
+      beginView(run.drill);
+      await new Promise((done) => { B.end = (stop) => { stopped = stop; B.run = null; app.drill = null; done(); }; B.run = run; });
+      B.end = () => { stopped = true; };
+      times[name] = B.meter.result();
+    }
+  } finally {
+    app.bench = null; app.drill = null; app.mode = 'live';
+    $('bench').hidden = true;
+    if (!fits) { app.anatomy = was.anatomy; app.variants = was.variants; app.builtTable = null; app.meshReady = false; } // (Start builds that airway again)
+    applyGraphics();
+    openStart();
+  }
+  openGraphics();
+  graphics.tested(stopped ? null : times);
+}
+
+/** One tick of it: nothing reaches the scope but the script; Esc or Options stops it. */
+function benchTick() {
+  const B = app.bench, snap = composer.save(), f = composer.tick(STEP);
+  composer.restore(snap); composer.cancelNeutral();
+  if (f.buttons & BTN.pause) { B.end(true); return; }
+  if (!B.run) return;
+  B.run.tick();
+  if (B.run.done) B.end(false);
+}
+
+/** Once a frame: it counts from the fifth second of each run. */
+function benchFrame(now) {
+  const B = app.bench;
+  if (B.run && B.run.counting) B.meter.add(now); else if (B.meter) B.meter.skip();
+  if (B.run) benchSays();
+}
+
+function benchSays() {
+  const B = app.bench, left = B.run ? Math.ceil(BENCH.seconds - B.run.s) : null;
+  const text = `Speed test ${B.i + 1} of ${Object.keys(PRESETS).length}: ${PRESET_NAMES[B.name]}${left === null ? '' : `, ${left} s left, ${B.run.counting ? `${Math.round(fps)} frames a second` : 'settling'}`}`;
+  if ($('bench-text').textContent !== text) $('bench-text').textContent = text;
+}
+
 // ---------------------------------------------------------------- the loop
 let lastT = performance.now(), acc = 0, physMs = 0, fps = 60, fpsAcc = 0, fpsN = 0, dbgAcc = 0;
 
 function tick() {
+  if (app.bench) { benchTick(); return; }
   const d = app.drill;
   const snap = composer.save();
   const f = composer.tick(STEP);
@@ -1328,8 +1391,8 @@ function breathSound() {
 /** The suction, which runs all the time, the fluid it draws and the room, and the monitor's tone as each wave of the pulse trace starts: once a frame. */
 function roomSound(dt) {
   if (app.dialog === 'sound') return; // (its own to try)
-  const d = app.drill, c = d && d.care, running = !!d && d.phase === 'running' && !document.hidden, P = hud.pleth;
-  const on = running || (!!d && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden);
+  const d = app.drill, c = d && d.care, running = !!d && d.phase === 'running' && !document.hidden && !app.bench, P = hud.pleth;
+  const on = running || (!!d && !app.bench && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden);
   sounds.follow(dt, on ? { q: c.q, much: c.flow / c.drawMlS, fold: c.fold, blocked: c.blocked, pushes: c.pushing, doses: c.sprayS < CARE.doseS.value } : null, on);
   const news = P.pulse - (roomSound.pulse ?? P.pulse); roomSound.pulse = P.pulse;
   if (running && news > 0 && news < 4) sounds.beep(d.patient.oxygen.spo2); // (more than that is a new run, or a jump in a replay)
@@ -1403,7 +1466,7 @@ function rumble(d) {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  if (app.testing || !frameDue(now, lastT, gfx.cap)) return;
+  if (app.testing || !frameDue(now, lastT, app.bench ? 0 : gfx.cap)) return;
   const real = Math.max(0, (now - lastT) / 1000), dt = Math.min(0.1, real);
   lastT = now;
   acc += dt * (app.mode === 'replay' ? app.replaySpeed : 1);
@@ -1411,6 +1474,7 @@ function loop(now) {
   const t0 = performance.now();
   while (acc >= STEP && n < 24) { tick(); acc -= STEP; n++; }
   if (n >= 24) acc = 0;
+  if (app.bench) benchFrame(now);
   if (n) physMs = physMs * 0.9 + ((performance.now() - t0) / n) * 0.1;
   breathSound();
   draw(dt);
@@ -1438,6 +1502,7 @@ function showFps() {
 }
 
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden && app.bench) app.bench.end(true); // (a hidden page draws nothing)
   if (document.hidden && app.drill && app.drill.phase === 'running' && app.mode === 'live') togglePause(true);
   if (document.hidden) sounds.follow(0, null, false); // (no more frames come to do it)
   lastT = performance.now(); acc = 0;

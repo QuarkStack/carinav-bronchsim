@@ -1,28 +1,26 @@
-// Graphics menu (feedback 22/12/2026): presets, the settings behind them, a frame limit, and a test that times every
-// preset on this computer and picks one. It stands at the right edge with the picture left clear, so each change
+// Graphics menu (feedback 22/12/2026): presets, the settings behind them, a frame limit, and a test that drives
+// the same run at every preset on this computer (drills/benchmark.js) and picks one. It stands at the right edge with the picture left clear, so each change
 // shows at once. Builds its own DOM inside the given element; main.js opens and closes it.
 
 import { SettingsDialog } from './settings-dialog.js';
 import { el } from './dom.js';
 import { PRESETS, PRESET_NAMES, SHARP_MIN, SHARP_MAX, applyPreset, choosePreset, graphicsDefaults, presetOf } from '../render/graphics.js';
 
-const perSecond = (ms) => { const f = 1000 / ms; return f >= 200 ? '200 or more' : String(Math.round(f)); };
-
 export class GraphicsDialog extends SettingsDialog {
-  /** root: the modal element. hooks: { onChange(), onTest(onStep) -> Promise<{ preset: ms }>, onClose() } */
+  /** root: the modal element. hooks: { onChange(), onTest(): start the speed test, which closes this window and comes back through tested(), onClose() } */
   constructor(root, hooks) {
     super(root);
     this.h = hooks;
     this.g = null;
     this.times = null; // the last test's results, for as long as the page is open
-    this.testing = false;
+    this.stopped = false; // it was stopped before the end
   }
 
   show(g) { this.g = g; this.build(); this.root.hidden = false; this.root.querySelector('.card').scrollTop = 0; }
-  hide() { if (this.testing) return; this.root.hidden = true; this.h.onClose(); }
+  hide() { this.root.hidden = true; this.h.onClose(); }
 
   /** The frames a second now, from the frame loop. */
-  setFps(fps) { if (this.fpsOut && !this.testing) this.fpsOut.textContent = `Now: ${Math.round(fps)} frames a second`; }
+  setFps(fps) { if (this.fpsOut) this.fpsOut.textContent = `Now: ${Math.round(fps)} frames a second`; }
 
   _changed() { this.h.onChange(); this._sync(); }
 
@@ -44,9 +42,9 @@ export class GraphicsDialog extends SettingsDialog {
     card.append(pre);
     this.presetNote = el('p', 'gfx-note', '');
     const test = el('button', 'btn small', 'Test this computer and choose for me');
-    test.addEventListener('click', () => this._test());
+    test.addEventListener('click', () => this.h.onTest());
     this.testBtn = test;
-    this.testOut = el('p', 'gfx-note', '');
+    this.testOut = el('div', 'gfx-note', '');
     card.append(this.presetNote, test, this.testOut);
 
     // the picture
@@ -90,27 +88,29 @@ export class GraphicsDialog extends SettingsDialog {
     this.sharp.value = g.sharp; this.sharp.dispatchEvent(new Event('sync'));
     this.detail.value = g.detail; this.edges.value = g.edges; this.cap.value = g.cap;
     this.glare.checked = g.glare; this.drops.checked = g.drops; this.fpsCheck.checked = g.showFps;
-    if (this.times && !this.testing) {
-      const best = choosePreset(this.times);
-      this.testOut.textContent = `Frames a second here, about: ${Object.keys(PRESETS).map((k) => `${PRESET_NAMES[k]} ${perSecond(this.times[k])}`).join(', ')}. `
-        + (best.fps ? `${PRESET_NAMES[best.preset]} is the best that holds ${best.fps}.` : 'None holds 30, so Low is the one to use, with Sharpness lower still if needed.');
-    }
+    this._results();
   }
 
-  async _test() {
-    if (this.testing) return;
-    this.testing = true;
-    const all = [...this.root.querySelectorAll('button, input, select')];
-    for (const e of all) e.disabled = true;
-    try {
-      this.times = await this.h.onTest((name) => { this.testOut.textContent = `Testing ${PRESET_NAMES[name]}...`; });
-      applyPreset(this.g, choosePreset(this.times).preset);
-    } catch (err) {
-      console.error(err);
-      this.testOut.textContent = 'The test did not finish.';
-    }
-    this.testing = false;
-    for (const e of all) e.disabled = false;
+  /** The speed test is over: its results ({ preset: { avg, low } }), or null if it was stopped. The best that keeps up is taken. */
+  tested(times) {
+    this.stopped = !times;
+    if (times) { this.times = times; applyPreset(this.g, choosePreset(times).preset); }
     this._changed();
+  }
+
+  _results() {
+    const out = this.testOut, r = this.times;
+    out.textContent = '';
+    if (this.stopped) out.append(el('p', null, 'The test was stopped before the end.'));
+    if (!r) {
+      out.append(el('p', null, 'About a minute and a half: the scope drives itself through the same 20 seconds at each preset, with mucus, saline and suction. Plug a laptop in first.'));
+      return;
+    }
+    const table = el('table', 'gfx-times'), row = (cells, tag = 'td') => { const tr = el('tr'); for (const c of cells) tr.append(el(tag, null, c)); table.append(tr); };
+    row(['Frames a second', 'Average', 'Slowest second'], 'th');
+    for (const k of Object.keys(PRESETS)) if (r[k]) row([PRESET_NAMES[k], String(Math.round(r[k].avg)), String(Math.round(r[k].low))]);
+    const best = choosePreset(r);
+    out.append(table, el('p', null, best.fps ? `${PRESET_NAMES[best.preset]} is the best-looking one that holds about ${best.fps}, so it is on now. Pick another above if you prefer it.`
+      : 'None holds 30, so Low is on now. A lower Sharpness helps further.'));
   }
 }

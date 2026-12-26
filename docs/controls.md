@@ -104,8 +104,12 @@ when they finish.
 ## Graphics
 
 If the picture is not smooth, open **Graphics** (start menu, or pause menu above Main menu) and press **Test this
-computer and choose for me**. It draws the present view over and over at each preset for a few seconds, says how many
-frames a second each gives, and picks the best-looking one that holds 60 (or 30). The menu stands at the right edge, so
+computer and choose for me**. The scope then drives itself through the same 20 seconds at each preset, about a minute and a
+half in all (Esc or Stop ends it): from the trachea to the right basal trunk, through mucus and dilute secretions, with saline
+pushed in and sucked out over and over. The frames are counted from the fifth second of each run, once the rate has settled, and
+the menu then lists the average and the slowest second for each preset and picks the best-looking one that holds 60 (or 30): an
+average of at least 92% of that, with no second under 80%. A run under way has to be finished or left first. Until 0.26.0 the
+test drew one still view for a third of a second at each preset, before the graphics card had come up to speed, and read low. The menu stands at the right edge, so
 every change shows in the picture at once. The settings are kept in the browser, so a laptop and a desktop each have
 their own.
 

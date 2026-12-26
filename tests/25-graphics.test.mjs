@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   GRAPHICS_KEY, PRESETS, SHARP_MAX, graphicsDefaults, cleanGraphics, loadGraphics, saveGraphics, presetOf, applyPreset,
-  frameDue, choosePreset, speedTest,
+  frameDue, choosePreset, FrameMeter,
 } from '../src/render/graphics.js';
 import { makeAirwayMaterial, noiseTexture } from '../src/render/airway-material.js';
 
@@ -42,23 +42,26 @@ test('frame limit: 60 and 30 a second on 60 and 120 Hz screens', () => {
   assert.equal(drawn(60, 30), 30); assert.equal(drawn(120, 30), 30);
 });
 
-test('speed test: times each preset without its warm-up, and chooses the best that keeps up', async () => {
-  // a pretend graphics card: the first frame at a preset also compiles for 400 ms, and drawing is only felt on finish()
-  const cost = { low: 3, medium: 7, high: 11, ultra: 21 };
-  let clock = 0, owed = 0, at = null, fresh = false;
-  const steps = [];
-  const ms = await speedTest({
-    apply: (p) => { at = Object.keys(PRESETS).find((k) => PRESETS[k] === p); fresh = true; },
-    draw: () => { owed += cost[at] + (fresh ? 400 : 0); fresh = false; },
-    finish: () => { clock += owed; owed = 0; },
-    now: () => clock, rest: async () => { clock += 30; }, onStep: (n) => steps.push(n),
-  });
-  assert.deepEqual(steps, ['low', 'medium', 'high', 'ultra']);
-  for (const k of steps) assert.ok(Math.abs(ms[k] - cost[k]) < 0.05, `${k}: ${ms[k]} ms`);
-  assert.deepEqual(choosePreset(ms), { preset: 'high', fps: 60 });
-  assert.deepEqual(choosePreset({ low: 9, medium: 14, high: 24, ultra: 50 }), { preset: 'low', fps: 60 });
-  assert.deepEqual(choosePreset({ low: 14, medium: 24, high: 40, ultra: 90 }), { preset: 'medium', fps: 30 });
-  assert.deepEqual(choosePreset({ low: 60, medium: 90, high: 200, ultra: 400 }), { preset: 'low', fps: 0 });
+test('speed test: the average and the slowest second, from what counts only', () => {
+  const m = new FrameMeter();
+  let t = 0;
+  const run = (n, ms, counts = true) => { for (let i = 0; i < n; i++) { t += ms; if (counts) m.add(t); else m.skip(); } };
+  run(30, 200, false); // settling: not counted
+  run(301, 1000 / 60); run(40, 25); run(300, 1000 / 60);
+  const r = m.result();
+  assert.ok(Math.abs(r.avg - (640 * 1000) / (600 * (1000 / 60) + 1000)) < 0.01, `average ${r.avg}`);
+  assert.ok(Math.abs(r.low - 40) < 0.5, `slowest second ${r.low}`);
+  assert.deepEqual(new FrameMeter().result(), { avg: 0, low: 0 });
+});
+
+test('speed test: chooses the best-looking preset that keeps up', () => {
+  const pick = (...v) => choosePreset(Object.fromEntries(Object.keys(PRESETS).map((k, i) => [k, { avg: v[i][0], low: v[i][1] }])));
+  assert.deepEqual(pick([60, 60], [60, 59], [56, 49], [34, 28]), { preset: 'high', fps: 60 });
+  assert.deepEqual(pick([60, 60], [60, 59], [58, 40], [34, 28]), { preset: 'medium', fps: 60 }, 'one slow second too many');
+  assert.deepEqual(pick([144, 140], [144, 140], [143, 120], [90, 70]), { preset: 'ultra', fps: 60 }, 'a fast screen');
+  assert.deepEqual(pick([50, 32], [36, 30], [31, 26], [18, 14]), { preset: 'high', fps: 30 });
+  assert.deepEqual(pick([50, 49], [50, 49], [49, 46], [30, 26]), { preset: 'high', fps: 50 }, 'a screen of 50 a second');
+  assert.deepEqual(pick([20, 15], [14, 10], [9, 6], [4, 3]), { preset: 'low', fps: 0 });
 });
 
 test('graphics and sound: between Controls and Help on the start screen, above Main menu when paused', () => {
