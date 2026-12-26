@@ -80,6 +80,7 @@ export class BedsideCard {
 export const ENDS = {
   team: 'Help came with the cords still shut, and the anaesthetic team took over the airway.',
   hypoxia: 'SpO₂ fell to 70% with the cords still shut, and the medical emergency team took over the airway.',
+  desat: 'SpO₂ fell to 70%: the procedure was stopped, and the anaesthetic team took over the airway.',
   again: 'A second laryngospasm: the procedure was stopped, and the anaesthetic team took over the airway.',
   low: 'The cords opened, but SpO₂ had fallen below 85%: the procedure was stopped, and the patient is watched for 2 to 3 hours.',
 };

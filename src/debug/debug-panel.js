@@ -12,6 +12,7 @@ import { PATIENT, ZONES } from '../scope/patient.js';
 import { heaveAt } from '../anatomy/heave.js';
 import { SPASM } from '../scope/spasm.js';
 import { THROAT } from '../scope/throat.js';
+import { OXYGEN } from '../scope/oxygen.js';
 
 // Physics sliders: [key, label, min, max, step, what it does in plain words and which way to move it]
 const PHYSICS = [
@@ -141,6 +142,7 @@ const PATIENT_LIVE = [
   ['pBouts', 'Bouts set off by touch / lignocaine / saline', 'And how many coughs they made, in brackets.'],
   ['pSqueeze', 'Airways pressed / lungs emptied (%)', 'By the cough under way, and by all of a fit so far: the first narrows the trachea, main and lobar bronchi most, the second those further out. For the picture only.'],
   ['pSpasm', 'Laryngospasm: irritation / shuts at', 'Only the larynx counts, and it settles over about six seconds. Once it is on, how much of its grip is left (it starts near 1): a jaw thrust, the mask and deeper sedation wear it down, quicker with the larynx numbed. Start screen, Laryngospasm.'],
+  ['pO2', 'Lung fluid counting (mL) / dwell / fall (%)', 'Fluid left in the lung that the saturation goes by now, how far a lavage going on has built up, and how far that takes SpO2 down on room air. The button below sets it.'],
   ['pFall', 'Throat fallen back (mm)', 'How far the base of the tongue and the epiglottis have come back from where they are awake. It goes with the breath, stops on the scope, and a jaw thrust lifts it. Start screen, Throat.'],
 ];
 
@@ -361,6 +363,10 @@ export class DebugPanel {
     const ptReset = el('button', 'btn small ghost', 'Back to the starting values');
     ptReset.addEventListener('click', () => { for (const [inp, def] of ptInputs) if (Number(inp.value) !== def) { inp.value = def; inp.dispatchEvent(new Event('input')); } });
     pt.append(ptReset);
+    const o2 = el('button', 'btn small', 'SpO\u2082 and lung fluid\u2026');
+    o2.title = 'How far SpO2 falls with fluid left in the lung (two points), the lavage going on, and whether 70% ends the run. Pauses the run while it is open.';
+    o2.addEventListener('click', () => this.emit('oxygen-open'));
+    pt.append(o2);
 
     // view
     const view = this._section('View');
@@ -451,6 +457,7 @@ export class DebugPanel {
     for (const [k, name] of [['runMmS', 'fluid running straight down, mm/s'], ['distalMlS', 'fluid going on into each small airway, mL/s'], ['wedgedMlS', 'fluid returned with the scope wedged, mL/s'], ['openShare', 'share of that when not wedged'], ['yieldPa', 'thickness of thick mucus (yield stress), Pa'], ['thinsAt', 'share of mucus that halves the speed of fluid'], ['clouds', 'light lost in each mm of fluid, if it were all mucus'], ['swells', 'thick mucus taken up by saline: how many times its volume of cloudy mucus it makes'], ['breathS', 'breathing mixing the small airways with what stands above them, share a second'], ['blendS', 'stirred fluid mixing with its neighbours, share a second'], ['washS', 'thick mucus taken up by rushing saline, share a second'], ['thickMl', 'thick mucus up the channel, share of the speed of saline']]) add(name, FLUID[k]);
     for (const [k, name] of [['breathS', 'one quiet breath, s'], ['tideS', 'the lungs filling, emptying in it, s'], ['narrows', 'how much of what a cough does to the airways a quiet breath out does'], ['coughLifts', 'the lungs emptied by a fit of coughs, share of a breath'], ['vesselsLate', 'the great vessels moving after the heart, s'], ['squirt', 'irritation from a squirt of lignocaine'], ['salineMl', 'from each mL of saline in the larynx, the trachea or at the carina'], ['limit', 'irritation that sets off a cough'], ['settlesS', 'irritation settling, s'], ['shutS', 'cords shut before the burst of a cough, s'], ['burstS', 'the burst, s'], ['fit', 'coughs in a fit: share with one only, the most'], ['againS', 'from one cough of a fit to the next, s'], ['fades', 'share of the view each next cough takes'], ['empties', 'share of the air still to come that each cough of a fit blows out'], ['fillsS', 'the breath in after a fit, s'], ['restS', 'rest after a fit, s'], ['numbs', 'share of the feeling a dose of lignocaine takes away where it lands'], ['onsetS', 'time that takes to build up, s (two thirds of it)']]) add(name, PATIENT[k]);
     for (const [k, name] of [['limit', 'irritation that sets off a laryngospasm'], ['settlesS', 'that irritation settling, s'], ['closesS', 'cords closing, s'], ['ajar', 'share of the air they let past as that begins'], ['quick', 'length of a breath meanwhile, share of a quiet one'], ['grip', 'how hard one has to be worked at'], ['eases', 'how much of that goes each second: left alone, and more with a jaw thrust, the mask, deeper sedation'], ['inTheWay', 'share of it with the scope still in the larynx'], ['numb', 'more of it in a numbed larynx, up to'], ['partS', 'grip left when the cords begin to come apart']]) add(name, SPASM[k]);
+    for (const [k, name] of [['ceiling', 'most fluid in the lung takes off SpO2, %'], ['dwell', 'lavage going on: extra share, builds s, eases s, from mL, full at mL'], ['answers', 'share of the fall from fluid that oxygen can help'], ['suctionShunt', 'blood missing the air while suction is held']]) add(name, OXYGEN[k]);
     for (const [k, name] of [['breath', 'relaxed throat falling further with a breath in, mm'], ['jawBreath', 'the same with a jaw thrust, mm'], ['fallsS', 'falling back, s'], ['liftsS', 'lifting, s'], ['rests', 'the most it presses on the scope, N'], ['yields', 'giving way beyond that, mm/s for each N']]) add(name, THROAT[k]);
     est.append(ul);
   }
@@ -562,6 +569,8 @@ export class DebugPanel {
     L.pSqueeze.textContent = `${Math.round(100 * P.look.bulge)} / ${Math.round(100 * P.look.empty)}`;
     const S = P.spasm;
     L.pSpasm.textContent = !S ? 'off' : S.shut ? `${S.closing > 0 ? 'closing' : S.air > 0 ? 'coming apart' : 'shut'}, grip ${S.left.toFixed(2)}` : `${S.load.toFixed(2)} / ${S.limit.toFixed(2)}`;
+    const O = P.oxygen;
+    L.pO2.textContent = `${O.counts.toFixed(0)} / ${Math.round(100 * O.dwell)}% / ${O.drop.toFixed(1)}`;
     L.pFall.textContent = P.throat ? `${P.upper.fall.toFixed(1)}${P.jaw ? ', jaw thrust' : ''}` : 'awake';
     // a value that has once needed a second line keeps the room for it, or the rows under it would move up and down
     for (const k in L) if (L[k].textContent.length > 22) L[k].classList.add('two');

@@ -153,18 +153,30 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
 - **Giving oxygen**: X, R3 or the Oxygen button steps the prongs through 2, 4 and 6 L/min and then off, at the bedside or with the scope
   in, in any mode (before the first move it also starts the run). What is breathed in goes 0.21 (air), 0.24, 0.32, 0.40; a tight mask at the bedside gives 0.87. The shares for the prongs are
   standard teaching, and vary with how hard the patient breathes. High flow nasal oxygen is not modelled.
-- **Fluid in the lung**: saline or lignocaine that goes past the reach of suction floods part of the lung, and blood passing it comes back as
-  it went. 0.0018 of the blood for each mL down there, 0.45 of it at most, counted about 8 s after it goes down and wearing off over 15
-  minutes ([Pirozynski 1988](https://www.pubmed.gov/2212912/): 100 mL was over in 10 minutes, 200 mL in 10 to 30). Oxygen answers for 0.6 of it,
-  the part still getting some air, and does nothing for the rest, which is why a big lavage falls even on 6 L/min.
-- **What counts is what has gone down into the lung**, out of reach of suction, not what is seen in the airways. A flood in the main bronchi that has run on
-  within seconds does not lower the saturation by itself: the oxygen in the lungs and the blood bridges it. Lavages wedged in one segment leave about
-  half of the fluid behind; saline given in the trachea and not sucked out nearly all goes down.
-- **Against published lavages**: on air 100 mL takes 5% off here and 200 mL 9%, against up to 7% and up to 15% reported (Pirozynski 1988). With
-  150 mL on 2 L/min the monitor falls 5% to a low of 93%; in 100 consecutive lavages done to the American Thoracic Society's 2012 guideline the mean
-  saturation during the lavage was 90.2% on air and 91.7% on 5 L/min by prongs, from a baseline of 96.4%, and the mean time back to the starting
-  figure was 4.9 minutes on air against 2.4 on prongs ([JPMA 2013;63:1363](https://archive.jpma.org.pk/article-details/5156)). On 6 L/min the same
-  200 mL takes 5% off here. The per-mL figure is fitted to those falls, so it is DERIVED, not measured.
+- **Fluid in the lung**: saline, lignocaine or blood that goes past the reach of suction floods part of the lung, and blood passing it comes
+  back as it went. How far that takes the saturation down is set by **two points** (0.27.0): with nothing returned, 100 mL takes 7% off on room
+  air and 200 mL takes 15% ([Pirozynski 1988](https://www.pubmed.gov/2212912/): up to 7% and up to 15%). Between 0 mL and the first point, and
+  between the two, it runs in a straight line, and past the second it carries on at the same slope to a ceiling of 35%; 0 mL is always 0%. The
+  debug panel's **SpO₂ and lung fluid** window moves both points, the ceiling and the lavage numbers below, with a graph of the curve and a live
+  readout; the run is paused while it is open, changes are kept between visits and written into the replay, and Reset puts everything back.
+  It is counted about 8 s after the fluid goes down and wears off over 15 minutes (100 mL was over in 10 minutes, 200 mL in 10 to 30).
+- **How that becomes a shunt**: the blood coming back from the body falls with the arterial saturation, so a fall of d needs Qs/Qt = d / (0.25 + d):
+  22% of the blood for a 7% fall, 38% for 15%. Oxygen answers for 0.6 of it, the part still getting some air, and does nothing for the rest, which
+  is why a big lavage falls even on 6 L/min. Before 0.27.0 the shunt itself was the setting, capped at 0.45, which held the fall under about 11%.
+- **Lavage duration** (0.27.0): the longer saline lies in the airways within reach of suction below the cords (none of it under 1 mL, all of it
+  from 5 mL), the further the saturation falls: the fall from the curve grows by up to 30%, two thirds of the way there in 3 minutes, and eases
+  two thirds of the way back in 2 minutes once the fluid is drawn out or soaks away. It only multiplies a fall, so with nothing in the lung it does
+  nothing. No study measures it: after 100 mL of lavage over 5 to 6 minutes PaO₂ was lowest an hour later and back by three hours, as airway
+  resistance rose ([Klein 1998](https://doi.org/10.1007/s001340050764)), while hypoxic vasoconstriction works the other way over minutes. An ESTIMATE.
+- **What counts is what has gone down into the lung**, out of reach of suction and not come back, not what is seen in the airways. A flood in the main
+  bronchi that has run on within seconds does not lower the saturation by itself: the oxygen in the lungs and the blood bridges it. Lavages wedged in
+  one segment leave about half of the fluid behind, so a 150 mL lavage falls about half as far as the points say; saline given in the trachea and not
+  sucked out nearly all goes down. Fluid drawn back up and run down again counts once (fixed in 0.27.0; before it, it counted each time), what a cough
+  throws out at the top does not count, and secretions lying there at the start are the patient's own and count neither for the fall nor for the dwell.
+- **Against published lavages**: with half of it returned, 150 mL on 2 L/min falls about 4 to 5%; in 100 consecutive lavages done to the American
+  Thoracic Society's 2012 guideline the mean saturation during the lavage was 90.2% on air and 91.7% on 5 L/min by prongs, from a baseline of 96.4%,
+  and the mean time back to the starting figure was 4.9 minutes on air against 2.4 on prongs
+  ([JPMA 2013;63:1363](https://archive.jpma.org.pk/article-details/5156)). The points are fitted to those falls, so they are DERIVED, not measured.
 - **Suction** empties the lung beyond the tip as well, so holding it on takes 1 to 2% off within a few seconds and it comes back as soon as it is
   let go: an estimate, and the reason for the usual bursts of 2 to 3 seconds.
 - **The monitor is late**: 17 s behind the blood, as after holding the breath ([Davies 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7506719)).
@@ -172,6 +184,8 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
 - **When oxygen is called for**: the saturation more than 4% below where it started, or under 90%, for over a minute (British Thoracic Society
   2013, grade D). In practice the bedside card marks the prongs as due and says why, and a line comes up in the airway once per episode. Training
   shows no more than the room would: the number on the monitor, and nothing else. Neither mode puts the prongs on for you.
+- **70% ends the run** (0.27.0): at 70% the anaesthetic team takes over and the run stops, whatever brought it about, not only a laryngospasm. The
+  results say so. The SpO₂ window can switch that off for a run that is only being tuned; with a laryngospasm on it holds whatever the window says.
 - **The results** give the starting saturation, the lowest it reached, where it ended, the highest flow used and how long after the start the
   prongs first went on.
 - Drawn at the bedside as prongs across the nose with their tubing (`pictures/prongs.webp`, cut from the two pictures supplied for it). None of

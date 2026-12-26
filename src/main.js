@@ -36,6 +36,8 @@ import { GraphicsDialog } from './ui/graphics-dialog.js';
 import { loadGraphics, saveGraphics, frameDue, FrameMeter, PRESETS, PRESET_NAMES } from './render/graphics.js';
 import { BenchRun, BENCH } from './drills/benchmark.js';
 import { SoundDialog } from './ui/sound-dialog.js';
+import { OxygenWindow } from './ui/oxygen-window.js';
+import { OXYGEN_TUNING, oxygenTuning } from './scope/oxygen.js';
 import { Relief, Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
 import { BedsideCard, cardOf } from './ui/bedside-card.js';
@@ -200,6 +202,30 @@ function openGraphics() { openAside('graphics'); graphics.show(gfx); }
 applyGraphics();
 const sound = new SoundDialog($('sound'), sounds, { onChange: soundChanged, onClose: closeAside });
 function openSound() { openAside('sound'); sounds.wake(); sound.show(); }
+// The SpO2 window (debug panel): the run is paused while it is open, and goes on when it closes
+const o2win = new OxygenWindow($('o2win'), { onChange: oxygenChanged, onClose: closeOxygen });
+function openOxygen() {
+  if (app.bench || o2win.shown || app.dialog) return;
+  const d = app.drill, live = !!(d && app.mode === 'live' && d.phase !== 'finished');
+  app.o2paused = false;
+  if (d && (d.phase === 'running' || d.phase === 'ready') && !app.overlay) { closeNamer(); d.pause(); app.o2paused = true; }
+  app.dialog = 'oxygen';
+  o2win.show(live ? d.patient.oxygen.set : { ...OXYGEN_TUNING, ...(app.overrides.oxygen || {}) }, d ? d.patient.oxygen : null, live);
+}
+function closeOxygen() {
+  app.dialog = null;
+  if (app.o2paused && app.drill && app.drill.phase === 'paused') app.drill.resume();
+  app.o2paused = false;
+}
+/** Kept for the next runs (only what differs from the starting values) and handed to this one, which writes it into its replay. */
+function oxygenChanged(o) {
+  const saved = { ...(app.overrides.oxygen || {}), ...o };
+  for (const k of Object.keys(saved)) if (saved[k] === OXYGEN_TUNING[k]) delete saved[k];
+  app.overrides = { ...app.overrides, oxygen: saved };
+  if (!Object.keys(saved).length) delete app.overrides.oxygen;
+  savePhysics();
+  if (app.drill && app.mode === 'live' && app.drill.phase !== 'finished') app.drill.tuneOxygen(o);
+}
 function soundChanged() { saveSound(sounds.set); sounds.wake(); sounds.apply(); }
 for (const act of ['keydown', 'pointerdown']) window.addEventListener(act, () => sounds.wake(), true); // a page may only be heard after one
 // Escape closes the Controls, Graphics or Sound dialog (the x button in its corner does the same); while a key is being
@@ -209,6 +235,7 @@ window.addEventListener('keydown', (e) => {
   if (app.dialog === 'controls' && !kbm.capture) { controls.hide(); e.preventDefault(); }
   if (app.dialog === 'graphics') { graphics.hide(); e.preventDefault(); }
   if (app.dialog === 'sound') { sound.hide(); e.preventDefault(); }
+  if (app.dialog === 'oxygen') { o2win.hide(); e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 kbm.attach(window, canvas);
 kbm.onToggle = (name) => { if (name === 'debug') debug.toggle(); };
@@ -699,6 +726,7 @@ function startReplay(buffer) {
   else if (mouth && (h.versions || {}).upper !== app.data.upper.version) toast(`Replay made with upper airway ${(h.versions || {}).upper || '0.1.0'}; this build has ${app.data.upper.version}, so it may differ`);
   else if (mouth && before020(h.sim)) toast(`Replay made with version ${h.sim}: fluid in the throat and a laryngospasm go differently since 0.20.0, so it may differ`);
   else if (h.moves && !(h.overrides && h.overrides.motion)) toast(`Replay made with version ${h.sim}: breathing and the heartbeat move the airways differently since 0.23.1, so it may differ`);
+  else if (!(h.overrides && h.overrides.oxygen)) toast(`Replay made with version ${h.sim}: SpO\u2082 with fluid in the lung goes differently since 0.27.0, so it may differ`);
   if (same) go(); else rebuildAnatomy(h.variants || [], mouth).then(go);
 }
 
@@ -923,8 +951,8 @@ function setAid(name, on, quiet = false) {
 
 function savePhysics() {
   try {
-    const { physics, fluid, motion } = app.overrides;
-    if (physics || fluid || motion) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid, pace: PACE } : {}), ...(motion ? { motion } : {}) }));
+    const { physics, fluid, motion, oxygen } = app.overrides;
+    if (physics || fluid || motion || oxygen) localStorage.setItem(TUNING_KEY, JSON.stringify({ ...(physics ? { physics } : {}), ...(fluid ? { fluid, pace: PACE } : {}), ...(motion ? { motion } : {}), ...(oxygen ? { oxygen } : {}) }));
     else localStorage.removeItem(TUNING_KEY);
   } catch { /* private mode */ }
 }
@@ -936,6 +964,7 @@ function wireDebug() {
       ...(app.overrides.physics ? { physics: app.overrides.physics } : {}),
       ...(app.overrides.fluid ? { fluid: app.overrides.fluid } : {}),
       ...(app.overrides.motion ? { motion: app.overrides.motion } : {}),
+      ...(app.overrides.oxygen ? { oxygen: app.overrides.oxygen } : {}),
     };
     app.approach = o.approach;
     newRun();
@@ -996,6 +1025,7 @@ function wireDebug() {
     savePhysics();
     if (app.drill && app.mode === 'live') app.drill.tuneMotion({ [key]: value });
   });
+  debug.on('oxygen-open', openOxygen);
   debug.on('lever-hold', (on) => { settings.sticks.leverHold = !!on; saveSettings(settings); applySettings(); });
   debug.on('rumble', (on) => { settings.rumble.enabled = on; saveSettings(settings); applySettings(); if (!on) ds.rumble(0, performance.now()); });
   debug.on('capture', () => {
@@ -1581,6 +1611,11 @@ async function main() {
       const motion = {};
       for (const k of Object.keys(MOTION)) if (Number.isFinite(t.motion[k])) motion[k] = Math.max(0, Math.min(2, t.motion[k]));
       if (Object.keys(motion).length) app.overrides.motion = motion;
+    }
+    if (t && t.oxygen && typeof t.oxygen === 'object') { // put right, and only what differs from the starting values
+      const ox = oxygenTuning(Object.fromEntries(Object.keys(OXYGEN_TUNING).filter((k) => k in t.oxygen).map((k) => [k, t.oxygen[k]]))), oxygen = {};
+      for (const k of Object.keys(OXYGEN_TUNING)) if (k in t.oxygen && ox[k] !== OXYGEN_TUNING[k]) oxygen[k] = ox[k];
+      if (Object.keys(oxygen).length) app.overrides.oxygen = oxygen;
     }
   } catch { /* none */ }
   composer.fineFactor = v(scopes.handling.fine_mode_factor) ?? 0.25;

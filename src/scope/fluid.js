@@ -875,12 +875,19 @@ export class AirwayFluid {
     return { clot: c / 1000, airways: a / 1000, distal: b / 1000 };
   }
 
-  /** mL in the airways drawn, above them in the mouth, throat and larynx, and further down but still within reach of suction; and of thick mucus stuck where it lies. */
+  /**
+   * mL in the airways drawn, above them in the mouth, throat and larynx, and further down but still within reach of suction; of
+   * thick mucus stuck where it lies; lost to the lung, and of that coughed out at the top (a trachea start). saline: of the
+   * airways and further down, what is saline (for how long a lavage has gone on, oxygen.js).
+   */
   total() {
-    let a = 0, t = 0, b = 0, g = 0;
-    if (this.wet) { this.v.forEach((x, i) => { if (this.above(i)) t += x; else a += x; }); for (const s of this.stores) b += s.v; }
+    let a = 0, t = 0, b = 0, g = 0, w = 0;
+    if (this.wet) {
+      this.v.forEach((x, i) => { if (this.above(i)) t += x; else { a += x; w += this.mix[i * NK]; } });
+      for (const s of this.stores) { b += s.v; w += s.mix[0]; }
+    }
     if (this.gelled) for (const x of this.gel) g += x;
-    return { airways: a / 1000, throat: t / 1000, distal: b / 1000, gone: this.gone / 1000, thick: g / 1000 };
+    return { airways: a / 1000, throat: t / 1000, distal: b / 1000, gone: this.gone / 1000, coughed: this.coughed / 1000, thick: g / 1000, saline: w / 1000 };
   }
 }
 

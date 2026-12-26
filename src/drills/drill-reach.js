@@ -15,6 +15,7 @@ import { ScopeRod } from '../scope/rod.js';
 import { LensCare, seedNumber, STRENGTHS, doseMg } from '../scope/lens-care.js';
 import { Patient, MOTION } from '../scope/patient.js';
 import { Rescue } from '../scope/rescue.js';
+import { oxygenTuning } from '../scope/oxygen.js';
 import { SECRETIONS } from '../scope/secretions.js';
 import { ReachScorer, structuredProgress, standardOrder } from './scoring.js';
 import { ReplayRecorder, readReplay, replayFrames, quantFrame } from '../debug/replay.js';
@@ -26,7 +27,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.26.0-m4';
+export const SIM_VERSION = '0.27.0-m4';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -80,9 +81,10 @@ export class ReachDrill {
    * @param o.airway, o.sdf     built anatomy (tree.js, sdf.js)
    * @param o.scopes, o.scoring parsed data/scopes.json and data/scoring.json
    * @param o.presetId          'standard' | 'therapeutic' | 'ultrathin'
-   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value }, fluid: { key: value }, motion: { breath, heart } } from the debug
+   * @param o.overrides         { rigidTipMm, bendingMm, physics: { key: value }, fluid: { key: value }, motion: { breath, heart }, oxygen } from the debug
    *                            panel; physics values are merged over the preset's physics (presetPhysics)
-   * @param o.fluidChanges   fluid numbers changed during a run, [[tick, { key: value }], ...] (replays); o.motionChanges: the same for overrides.motion
+   * @param o.fluidChanges   fluid numbers changed during a run, [[tick, { key: value }], ...] (replays); o.motionChanges and
+   *                         o.oxygenChanges: the same for overrides.motion and overrides.oxygen
    * @param o.approach          'head' | 'front'
    * @param o.variants, o.seed, o.versions  recorded in the replay header
    * @param o.anatomyPreset  { preset, version, fingerprint } of a private airway file, recorded in the header
@@ -118,6 +120,8 @@ export class ReachDrill {
     if (this.overrides.fluid) this.overrides.fluid = { ...this.overrides.fluid };
     // how strongly breathing and the heartbeat move the airways: always written down, so that a replay keeps its own if the starting values change
     if (o.moves && o.moves !== 'none') this.overrides.motion = { ...MOTION, ...(this.overrides.motion || {}) }; else delete this.overrides.motion;
+    // the fall in SpO2 with fluid in the lung, and when a run ends for it (oxygen.js): always written down, for the same reason
+    this.overrides.oxygen = oxygenTuning(this.overrides.oxygen || {});
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
     this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
@@ -125,7 +129,7 @@ export class ReachDrill {
     const mouth = this.start === 'mouth';
     this.spasm = mouth && !!o.spasm;
     this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, oxygen: this.overrides.oxygen, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -156,6 +160,7 @@ export class ReachDrill {
     this._scheduled = [...(o.namings || []), ...(o.acts || [])].sort((a, b) => a.tick - b.tick);
     this._fluidDue = Array.isArray(o.fluidChanges) ? o.fluidChanges.slice() : [];
     this._motionDue = Array.isArray(o.motionChanges) ? o.motionChanges.slice() : [];
+    this._oxygenDue = Array.isArray(o.oxygenChanges) ? o.oxygenChanges.slice() : [];
     this.phase = 'ready';
     this._started = false;
     this.ticks = 0;
@@ -369,6 +374,7 @@ export class ReachDrill {
     }
     while (this._fluidDue.length && this._fluidDue[0][0] <= this.ticks) this.tuneFluid(this._fluidDue.shift()[1]);
     while (this._motionDue.length && this._motionDue[0][0] <= this.ticks) this.tuneMotion(this._motionDue.shift()[1]);
+    while (this._oxygenDue.length && this._oxygenDue[0][0] <= this.ticks) this.tuneOxygen(this._oxygenDue.shift()[1]);
     if (this.rescue.out) frame = { ...frame, advance: 0, suction: 0, buttons: frame.buttons & BTN.jaw }; // the scope is in the hand, not in the patient
     const q = this.recorder.push(frame);
     this.patient.update(this.dt, this, this.jawMatters && (q.buttons & BTN.jaw) !== 0);
@@ -460,6 +466,16 @@ export class ReachDrill {
     else { Object.assign(this.overrides.motion, o); Object.assign(this.patient._motion, o); }
   }
 
+  /**
+   * Change the fall in SpO2 with fluid, or whether 70% ends the run, now (the debug panel's SpO2 window): any of OXYGEN_TUNING.
+   * Kept for the replay like the fluid's.
+   */
+  tuneOxygen(o) {
+    this.patient.oxygen.tune(o);
+    if (this.started) (this.recorder.header.oxygenChanges ||= []).push([this.ticks, { ...o }]);
+    else this.overrides.oxygen = oxygenTuning({ ...this.overrides.oxygen, ...o });
+  }
+
   /** Whether a jaw thrust does anything in this run. */
   get jawMatters() { return this.spasm || this.throat === 'relaxed'; }
 
@@ -514,7 +530,7 @@ export class ReachDrill {
     const { count, coughs, spasm } = this.patient, { doses } = this.care.count, r1 = (x) => Math.round(x * 10) / 10;
     const O = this.patient.oxygen;
     return { reflex: coughs, coughs: count.coughs, bouts: count.bouts, by: { ...count.by }, doses, strength: this.lignocaine, lignocaineMg: doses * doseMg(this.lignocaine),
-      oxygen: { start: O.start, low: O.low, end: O.spo2, lpm: this.rescue.prongs, most: this.rescue.mostLpm, at: this.rescue.prongsS },
+      oxygen: { start: O.start, low: O.low, end: O.spo2, lpm: this.rescue.prongs, most: this.rescue.mostLpm, at: this.rescue.prongsS, ...(!spasm && this.rescue.ends ? { ends: this.rescue.ends } : {}) },
       ...(spasm ? { spasm: { times: spasm.count.times, s: r1(spasm.count.s), by: { ...spasm.count.by }, shut: spasm.shut, ...this.rescue.summary() } } : {}),
       ...(this.throat !== 'awake' ? { throat: this.throat } : {}),
       ...(this.jawMatters ? { jaw: { times: count.jaw, s: r1(count.jawS) } } : {}) };
@@ -548,7 +564,7 @@ export class ReachDrill {
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
   autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, lostStart: h.lostStart,
-  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, motionChanges: h.motionChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
+  start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, motionChanges: h.motionChanges, oxygenChanges: h.oxygenChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 
 /**

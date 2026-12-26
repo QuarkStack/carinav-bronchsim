@@ -53,7 +53,7 @@ test('replay round trip with an anatomy variant and tuning overrides', () => {
   assert.equal(drill.preset.bending_section_mm.basis, 'tuning');
   const again = rerunReplay(drill.replay, ctx);
   assert.deepEqual(again.header.variants, variants);
-  assert.deepEqual(again.header.overrides, { rigidTipMm: 8, bendingMm: 30 });
+  assert.deepEqual({ ...again.header.overrides, oxygen: undefined }, { rigidTipMm: 8, bendingMm: 30, oxygen: undefined }); // (the oxygen numbers are always written down: 44-oxygen)
   assert.equal(again.drill.rod.bendLen, 30);
   assert.equal(again.drill.rod.stateHash(), drill.rod.stateHash());
 });

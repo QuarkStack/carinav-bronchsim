@@ -85,7 +85,7 @@ export class Patient {
    * o.sdf: the airway (with o.sdf.upper the cords move); o.seed: a number from the run's seed; o.coughs: one of COUGHS;
    * o.breathes: a mouth start, in which the cords move; o.spasm: laryngospasm can happen; o.relaxed: the throat falls back
    * (both only with o.breathes); o.moves: one of MOVES;
-   * o.motion: how strong those are, { breath, heart } (see MOTION)
+   * o.motion: how strong those are, { breath, heart } (see MOTION); o.oxygen: any of OXYGEN_TUNING that differ (oxygen.js)
    */
   constructor(o) {
     this.sdf = o.sdf; this.upper = o.breathes ? o.sdf.upper : null;
@@ -119,7 +119,7 @@ export class Patient {
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
     this.clear = false;     // the tip is above the larynx
     this.spasm = this.upper && o.spasm ? new Laryngospasm(o.seed) : null;
-    this.oxygen = new Oxygen(); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
+    this.oxygen = new Oxygen(o.oxygen); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
     this.moves = MOVES.includes(o.moves) ? o.moves : 'none';
     this.heave = this.moves === 'none' ? null : still(); // where the lungs are in their breath and beat, for the scope (rod.js) and the picture
@@ -277,12 +277,16 @@ export class Patient {
     }
   }
 
-  /** The oxygen in the lungs and the blood (oxygen.js): what the cords let through, what is given, and the fluid down in the lung. */
+  /**
+   * The oxygen in the lungs and the blood (oxygen.js): what the cords let through, what is given, the fluid down in the lung
+   * (what a cough has thrown out at the top of the trachea is not; up to 0.26.0 it counted), and the saline still lying in the
+   * airways, for how long a lavage has gone on.
+   */
   _oxygen(dt, care, rescue) {
     const down = care.fluid && care.fluid.total ? care.fluid.total() : null;
     this.oxygen.step(dt, this.spasm ? this.spasm.air : 1, {
       prongs: rescue ? rescue.prongs : 0, mask: !!rescue && rescue.mask,
-      lungMl: down ? down.distal + down.gone : 0, suction: Math.min(1, care.q || 0),
+      lungMl: down ? down.distal + down.gone - (down.coughed || 0) : 0, suction: Math.min(1, care.q || 0), lying: down ? down.saline || 0 : 0,
     });
   }
 

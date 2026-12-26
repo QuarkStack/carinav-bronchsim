@@ -3,7 +3,7 @@
 // Larson's manoeuvre, which has a button of its own (patient.js). Help, the jaw thrust and deeper sedation can be had with the
 // scope still in; the mask cannot, as it would not seal round it. Drugs and doses are left to the anaesthetic team: this is not
 // a simulator of anaesthesia. It also keeps when each step was taken, and says when the team has to take over, which ends the
-// run. What is chosen is kept with its tick (drill-reach.js, act), so a replay does the same at the same moments.
+// run; so does a fall to 70% in any run (26/12/2026). What is chosen is kept with its tick (drill-reach.js, act), so a replay does the same at the same moments.
 // Oxygen by nasal prongs is the one thing here that can be asked for at any time, scope in or out: each press steps the flow
 // 2, 4, 6 L/min and off again (oxygen.js).
 
@@ -18,7 +18,7 @@ export const RESCUE = {
   deepS: { value: [8, 30], basis: 'estimate', note: 'between these, deeper sedation comes on; it then lasts for the rest of the run' },
   calms: { value: 0.5, basis: 'estimate', note: 'and takes away this share of what the airway still feels' },
   worksS: { value: 30, basis: 'estimate', note: 'a team that was there already leaves the cords this long before it takes over' },
-  tooLow: { value: 70, basis: 'estimate', note: 'at this SpO2 (%) the emergency team takes over whether anyone has called it or not' },
+  tooLow: { value: 70, basis: 'estimate', note: 'at this SpO2 (%) the emergency team takes over whether anyone has called it or not: with a laryngospasm always, and in every other run too unless the debug panel\'s SpO2 window says otherwise (since 0.27.0)' },
   stopsAt: { value: 85, basis: 'estimate', note: 'and after a fall below this the procedure stops once the cords are open: only a brief spasm with a quick return to normal allows another try' },
   againS: { value: 4, basis: 'technique', note: 'a second spasm ends the procedure; it is on view for this long first' },
 };
@@ -43,7 +43,7 @@ export class Rescue {
     this.helpS = null; this.deepS = null; // s since each was asked for
     this.spasms = [];       // each: { at: s into the run, by, where, clear, help, mask, jaw, sedate: s after it began, over, low: lowest SpO2 }
     this.now = null;        // the one that is on
-    this.ends = null;       // why the run has to end: 'again', 'hypoxia', 'team' or 'low'
+    this.ends = null;       // why the run has to end: 'again', 'hypoxia' (70% with the cords shut), 'desat' (70% otherwise), 'team' or 'low'
   }
 
   /** On its way back into the mouth. */
@@ -96,6 +96,9 @@ export class Rescue {
     if (this.helpS !== null) this.helpS += dt;
     if (this.deepS !== null) this.deepS += dt;
     if (this.patient.spasm) this._spasm();
+    // a fall to 70%, whatever brought it about (fluid in the lung, a flood of blood): the anaesthetic team takes over
+    const P = this.patient, O = P.oxygen;
+    if (O.spo2 <= v('tooLow') && (P.spasm || O.set.ends70)) this.ends = P.spasm && P.spasm.shut ? 'hypoxia' : 'desat';
   }
 
   _spasm() {
@@ -111,7 +114,6 @@ export class Rescue {
       else if (this.spasms.length > 1 && s >= v('againS')) this.ends = 'again';
       else if (this.there && S.air === 0 && s >= v('worksS')) this.ends = 'team';
     } else if (one.low < v('stopsAt') && spo2 >= 92) this.ends = 'low';
-    if (spo2 <= v('tooLow')) this.ends = 'hypoxia';
   }
 
   /** For the results. */

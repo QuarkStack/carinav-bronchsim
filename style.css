@@ -340,6 +340,32 @@ body.aside-open .modal:not(.aside), body.aside-open .help { visibility: hidden; 
 .gfx-row output { text-align: right; font-variant-numeric: tabular-nums; }
 .fps { position: fixed; z-index: 6; top: 8px; right: calc(var(--hudw) + 10px); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
 .dbg-row output.tuned { color: #6fd3c9; }
+/* the SpO2 window (debug panel): beside the panel, low down, clear of the monitor at the top of the right-hand panel */
+.o2win { position: fixed; z-index: 16; left: 362px; bottom: calc(var(--bar) + 10px); width: 344px; max-height: calc(100% - var(--bar) - 20px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; box-shadow: 0 0 24px rgba(0, 0, 0, 0.6); font-size: 13px; }
+@media (max-width: 760px) { .o2win { left: 8px; width: calc(100% - 16px); } }
+.o2-head { display: flex; justify-content: space-between; align-items: center; }
+.o2-head h2 { margin: 0; font-size: 15px; }
+.o2-note { color: var(--muted); margin: 4px 0 6px; font-size: 12px; }
+.o2-point { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.o2-point input { width: 64px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; text-align: right; }
+.o2-lab { width: 52px; color: var(--muted); }
+.o2-lab.wide { width: 170px; }
+.o2-graph { display: block; width: 100%; height: auto; margin: 6px 0 2px; background: #0d1217; border-radius: 4px; }
+.o2-grid { stroke: #1f2833; stroke-width: 1; }
+.o2-ceil { stroke: var(--red); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+.o2-tick { fill: var(--muted); font-size: 9px; }
+.o2-curve { fill: none; stroke: var(--teal); stroke-width: 2; }
+.o2-dwell { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.o2-pt { fill: var(--amber); stroke: #0b0d10; stroke-width: 1; }
+.o2-now { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 2; }
+.o2-nowpt { fill: var(--text); }
+.o2-sec { border-top: 1px solid #1c242e; margin-top: 6px; padding-top: 4px; }
+.o2-check { display: block; margin: 4px 0; font-size: 12px; }
+.o2-live { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 6px 0; border-top: 1px solid #1c242e; padding-top: 6px; }
+.o2-live dt { color: var(--muted); }
+.o2-live dd { margin: 0; font-family: ui-monospace, Consolas, monospace; text-align: right; }
+.o2-foot { display: flex; justify-content: space-between; gap: 8px; }
 
 /* M3: training aids, training mode and the results */
 .hud-mode { font-size: 12px; color: var(--amber); margin-top: 4px; }

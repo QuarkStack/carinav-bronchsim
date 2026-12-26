@@ -156,9 +156,23 @@ controller (gyro on or off, lever hold, rumble, and a 1 s capture of raw DualSen
 (mouse wheel smoothing, view smoothing, gyro gain and dead zone; saved with the controls), Physics (shaft and
 bending-section stiffness, torsion, wall stiffness and its firm stage, friction and stick distance, mucus drag,
 damping, hard limits and the push at which the hand slips: live, kept between visits, recorded in the replay
-header, and marked when changed part-way through a run), view options (wireframe, what sticks to the lens on or off, and
-buttons that put each kind there), anatomy variants, and replays: download
-the last run, watch a replay file, or re-run one headlessly and compare the result.
+header, and marked when changed part-way through a run), Fluid (how fast it runs, how much a lavage returns, suction,
+mucus and bleeding), Patient (breathing and heartbeat strengths, and the **SpO₂ and lung fluid** window below), view
+options (wireframe, what sticks to the lens on or off, and buttons that put each kind there), anatomy variants, and
+replays: download the last run, watch a replay file, or re-run one headlessly and compare the result.
+
+### SpO₂ and lung fluid (button under Patient)
+
+A small window beside the panel, clear of the monitor, for tuning how far the saturation falls with fluid left in the
+lung (0.27.0). Two points, each a volume in mL and the fall in % on room air, start at 100 mL → 7% and 200 mL → 15%;
+0 mL is always no fall, the curve runs straight between the points and on past the second at the same slope, up to the
+ceiling. A graph shows the curve, both points, the ceiling and where the run stands on it, with a dashed line for what
+the lavage going on adds. Under it are the extra fall at full dwell, how long that takes to build and to ease, and a
+tick for whether 70% ends the run. The readout gives the fluid counting now, the dwell, the fall with and without it,
+and the monitor. The run is paused while the window is open, so the picture holds still; the monitor catches up about
+25 s after it closes (8 s for the fluid to tell, 17 s for the probe). Changes are kept between visits and written into
+the replay with the moment they were made; Reset puts every value back. Esc or the × closes it. What the numbers mean
+is in [patient.md](patient.md).
 
 **Hover any label or slider** for what it is in plain words and which way to move it for what you are feeling
 (for example, a release that snaps faster than you can follow: raise the spring-back damping). Each physics tooltip ends with

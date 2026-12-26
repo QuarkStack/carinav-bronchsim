@@ -3,10 +3,13 @@
 // oxygen is called for while training leaves it to the monitor.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anatomy, scopes, scoring } from './helpers.mjs';
-import { Oxygen, OXYGEN, FLOWS, breathes, saturation } from '../src/scope/oxygen.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { anatomy, scopes, scoring, SIM } from './helpers.mjs';
+import { Oxygen, OXYGEN, OXYGEN_TUNING, FLOWS, breathes, saturation, dropFor, oxygenTuning } from '../src/scope/oxygen.js';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { cardOf } from '../src/ui/bedside-card.js';
+import { BTN } from '../src/input/control-frame.js';
 
 const DT = 1 / 120, still = { advance: 0, roll: 0, lever: 0, suction: 0, buttons: 0 };
 const { airway, sdf } = anatomy([], { upper: true });
@@ -26,16 +29,82 @@ function lavage(ml, { prongs = 0, fromS = 10, overS = 30, afterS = 300, suction 
   return { start: o.start, low, end: o.spo2 };
 }
 
-test('fluid that goes down into the lung takes the saturation with it, by about as much as the published lavages, and it comes back over the minutes after', () => {
+test('fluid left in the lung takes the saturation down by as much as the two points say, worst case as published, and it comes back over the minutes after', () => {
   assert.deepEqual(lavage(0), { start: 98, low: 98, end: 98 });
-  const b = lavage(150, { prongs: 2 }); // Agarwal 2013, Singh 2014: about 146 mL on 2 L/min, a fall of 4.6 to 4.9% to a mean low of 91.9%
-  assert.ok(b.start - b.low >= 4 && b.start - b.low <= 6, JSON.stringify(b));
-  const air100 = lavage(100), air200 = lavage(200); // Pirozynski 1988: 100 mL took up to 7% off, 200 mL up to 15%
-  assert.ok(air100.start - air100.low >= 3 && air100.start - air100.low <= 7, JSON.stringify(air100));
-  assert.ok(air200.start - air200.low > air100.start - air100.low && air200.start - air200.low <= 15, JSON.stringify(air200));
+  const air100 = lavage(100), air200 = lavage(200); // Pirozynski 1988: 100 mL took up to 7% off, 200 mL up to 15%: here with nothing returned
+  assert.ok(air100.start - air100.low >= 6 && air100.start - air100.low <= 7, JSON.stringify(air100));
+  assert.ok(air200.start - air200.low >= 13 && air200.start - air200.low <= 15, JSON.stringify(air200));
+  const b = lavage(73, { prongs: 2 }); // Agarwal 2013, Singh 2014: about 146 mL on 2 L/min, a fall of 4.6 to 4.9%: here half of it left in the lung
+  assert.ok(b.start - b.low >= 3 && b.start - b.low <= 6, JSON.stringify(b));
   assert.ok(air200.end > air200.low && air200.end < air200.start, `on the way back after five minutes, not all the way: ${JSON.stringify(air200)}`);
   const held = lavage(0, { suction: 1, overS: 20 });
   assert.ok(held.low <= held.start - 1 && held.end === held.start, `suction alone takes a little off, and it comes straight back: ${JSON.stringify(held)}`);
+});
+
+test('the two points: 0 mL is no fall, straight lines through both, the same slope beyond, never below 0 or above the ceiling, and nonsense put right', () => {
+  const t = oxygenTuning();
+  assert.deepEqual([t.p1Ml, t.p1Drop, t.p2Ml, t.p2Drop], [100, 7, 200, 15]);
+  assert.deepEqual([0, -5, NaN, 50, 100, 150, 200, 300].map((ml) => dropFor(ml, t)), [0, 0, 0, 3.5, 7, 11, 15, 23]);
+  assert.equal(dropFor(2000, t), t.ceiling, 'the ceiling');
+  const flat = oxygenTuning({ p1Ml: 100, p1Drop: 10, p2Ml: 200, p2Drop: 10 });
+  assert.deepEqual([50, 100, 400].map((ml) => dropFor(ml, flat)), [5, 10, 10]);
+  const odd = oxygenTuning({ p1Ml: 150, p2Ml: 90, p1Drop: 12, p2Drop: 4, ceiling: 5, dwellExtra: -1, ends70: 'yes' });
+  assert.ok(odd.p2Ml > odd.p1Ml && odd.p2Drop >= odd.p1Drop && odd.ceiling >= odd.p2Drop && odd.dwellExtra === 0 && odd.ends70 === true, JSON.stringify(odd));
+  const high = oxygenTuning({ p2Drop: 40, ceiling: 20 });
+  assert.equal(high.ceiling, 40, 'the ceiling never keeps a point from being reached');
+  assert.deepEqual(oxygenTuning({}), OXYGEN_TUNING);
+});
+
+/** The monitor once fluid has stood in the lung for a minute, with no lavage under way. */
+function settled(ml, tuning = {}, prongs = 0) {
+  const o = new Oxygen(tuning);
+  for (let k = 0; k < 60 / DT; k++) o.step(DT, 1, { prongs, lungMl: k ? ml : 0 });
+  return o;
+}
+
+test('what is entered is what the monitor shows on room air, however big, past the old limit on the blood that misses the air', () => {
+  for (const [ml, want] of [[100, 7], [200, 15]]) { // (a minute on, a little of it has cleared)
+    const o = settled(ml);
+    assert.ok(Math.abs(o.start - o.spo2 - o.drop) <= 0.8 && o.drop <= want && o.drop > 0.92 * want, `${ml} mL: ${o.start} to ${o.spo2}, ${o.drop}`);
+  }
+  const big = settled(200, { p2Drop: 30 }); // needs 0.55 of the blood past the air; no more than 0.45 could up to 0.26.0, 11% at most
+  assert.ok(Math.abs(big.start - big.spo2 - big.drop) <= 0.8 && big.drop > 26, `${big.start} to ${big.spo2}, ${big.drop}`);
+  assert.ok(Math.abs(big.drop - dropFor(big.counts, big.set)) < 1e-9, 'no lavage under way: the curve alone');
+  const o = settled(150);
+  o.tune({ p1Drop: 3, p2Drop: 5 });
+  for (let k = 0; k < 60 / DT; k++) o.step(DT, 1, { lungMl: 150 });
+  assert.ok(o.start - o.spo2 <= 4, `changed during the run, it follows: ${o.spo2}`);
+  const on6 = settled(200, {}, 6), on0 = settled(200);
+  assert.ok(on6.spo2 - on0.spo2 >= 3, `6 L/min holds it higher: ${on6.spo2} against ${on0.spo2}`);
+});
+
+test('fluid drawn back from beyond the tip and run down again counts once; secretions there from the start and fluid coughed out at the top do not count', () => {
+  const o = new Oxygen();
+  for (const [ml, s] of [[0, 1], [50, 5], [30, 5], [50, 5], [30, 5], [50, 5]]) for (let k = 0; k < s / DT; k++) o.step(DT, 1, { lungMl: ml });
+  assert.ok(o.wet > 47.5 && o.wet <= 50, `50 mL down (less what has cleared in 26 s), not 90: ${o.wet}`);
+  const own = new Oxygen();
+  for (let k = 0; k < 60 / DT; k++) own.step(DT, 1, { lungMl: 12, lying: 20 });
+  assert.equal(own.wet, 0); assert.equal(own.dwell, 0); assert.equal(own.spo2, own.start);
+  const d = go(drill({ mode: 'training', start: 'trachea' }), 0.5, { advance: 0.5 });
+  d.care.fluid.gone = 150e3; d.care.fluid.coughed = 150e3; // all of it thrown out at the top of the trachea
+  go(d, 40);
+  assert.equal(d.patient.oxygen.wet, 0);
+});
+
+test('the longer a lavage goes on, the further it falls; once the saline is drawn out it eases, and with no fluid in the lung it takes nothing off', () => {
+  const D = OXYGEN.dwell.value, o = new Oxygen(), run = (s, f) => { for (let k = 0; k < s / DT; k++) o.step(DT, 1, f); };
+  run(1, {});
+  run(D.buildS, { lungMl: 100, lying: 20 });
+  assert.ok(Math.abs(o.dwell - 0.632) < 0.01, `two thirds in its time: ${o.dwell}`);
+  assert.ok(Math.abs(o.drop - dropFor(o.counts, o.set) * (1 + D.extra * o.dwell)) < 1e-9 && o.drop > 1.15 * dropFor(o.counts, o.set), `${o.drop}`);
+  const was = o.dwell;
+  run(D.easeS, { lungMl: 100, lying: 0 });
+  assert.ok(Math.abs(o.dwell - was * 0.368) < 0.01, `two thirds of the way back in its time: ${o.dwell}`);
+  const dry = new Oxygen(); for (let k = 0; k < 400 / DT; k++) dry.step(DT, 1, { lying: k ? 30 : 0 });
+  assert.ok(dry.dwell > 0.85 && dry.drop === 0 && dry.spo2 === dry.start, 'saline lying in the airways alone, none down: nothing');
+  const half = new Oxygen(); for (let k = 0; k < 400 / DT; k++) half.step(DT, 1, { lungMl: k ? 100 : 0, lying: k ? 3 : 0 });
+  assert.ok(Math.abs(half.dwell - 0.5 * (1 - Math.exp(-400 / D.buildS))) < 0.03, `3 mL lying: half of it, ${half.dwell}`);
+  assert.equal(OXYGEN.dwell.basis, 'estimate');
 });
 
 test('oxygen helps: more of it at the prongs, the less the fall, and the lungs are fuller for it than on air alone', () => {
@@ -46,7 +115,36 @@ test('oxygen helps: more of it at the prongs, the less the fall, and the lungs a
   for (const [lpm, mask, want] of [[0, false, 0.21], [2, false, 0.24], [6, false, 0.40], [0, true, 0.87], [6, true, 0.87]]) assert.equal(breathes(lpm, mask), want);
   const quiet = new Oxygen(); for (let k = 0; k < 120 * 120; k++) quiet.step(DT, 1, { prongs: 6 });
   assert.ok(100 * saturation(quiet.p)[0] > 99 && quiet.spo2 <= 100, 'on 6 L/min a well patient sits just under 100%');
-  assert.ok(OXYGEN.shuntPerMl.basis === 'derived' && OXYGEN.breathes.basis === 'literature');
+  assert.ok(OXYGEN.curve.basis === 'derived' && OXYGEN.breathes.basis === 'literature');
+});
+
+test('a fall to 70% ends every run, laryngospasm or not: the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
+  const flood = (o = {}, tune = null) => {
+    const d = go(drill({ mode: 'training', ...o }), 0.5, { advance: 0.5 });
+    if (tune) d.tuneOxygen(tune);
+    d.care.fluid.gone = 600e3;
+    for (let k = 0; k < 200 / DT && !d.rescue.ends; k++) d.tick(still);
+    return d;
+  };
+  const a = flood();
+  assert.equal(a.rescue.ends, 'desat'); assert.equal(a.patient.oxygen.spo2, 70);
+  const s = a.finish().patient.oxygen;
+  assert.equal(s.ends, 'desat'); assert.equal(s.low, 70);
+  assert.ok(a.replay && a.recorder.header.overrides.oxygen.ends70 === true);
+  const b = flood({}, { ends70: false });
+  assert.equal(b.rescue.ends, null, 'switched off'); assert.ok(b.patient.oxygen.spo2 < 70);
+  assert.deepEqual(b.recorder.header.oxygenChanges, [[60, { ends70: false }]]);
+  // saline pushed in the trachea and left there, with the curve changed half way: the replay does the same
+  const r = go(drill({ mode: 'training', start: 'trachea' }), 0.5, { advance: 0.5 });
+  for (let k = 0; k < 24; k++) { go(r, 1.05, { buttons: BTN.flush }); go(r, 0.1); } // 5 mL a press
+  r.tuneOxygen({ p2Drop: 25 }); go(r, 50);
+  r.finish();
+  assert.ok(r.summary.patient.oxygen.low < r.summary.patient.oxygen.start - 3, JSON.stringify(r.summary.patient.oxygen));
+  const again = rerunReplay(r.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring });
+  assert.equal(again.drill.patient.oxygen.set.p2Drop, 25);
+  assert.deepEqual(again.drill.summary.patient.oxygen, r.summary.patient.oxygen);
+  const c = flood({ overrides: { oxygen: { p1Drop: 1, p2Drop: 2, ceiling: 10 } } });
+  assert.equal(c.rescue.ends, null, 'a gentler curve, set before the run'); assert.ok(c.patient.oxygen.spo2 >= 87);
 });
 
 test('it is called for once the monitor has been more than 4% down, or under 90%, for over a minute (British Thoracic Society)', () => {
@@ -101,4 +199,78 @@ test('practice says when oxygen is called for; training says nothing, and neithe
   const same = cardOf(t).lines.find((l) => l.id === 'prongs');
   assert.ok(!same.due && !same.why, 'training shows no more than the room would');
   assert.equal(t.readout().spo2 > 0, true, 'the monitor is there in both');
+});
+
+/** Just enough of a document for the SpO2 window: elements with children, classes, text and listeners. */
+function fakeDom() {
+  const make = (tag) => {
+    const e = {
+      tagName: tag, type: '', value: '', checked: false, hidden: false, children: [], dataset: {}, attrs: {}, listeners: {}, _text: '',
+      className: '', title: '', style: {},
+      append: (...kids) => { for (const k of kids) { k.parent = e; e.children.push(k); } },
+      appendChild: (k) => { k.parent = e; e.children.push(k); },
+      setAttribute: (k, val) => { e.attrs[k] = String(val); },
+      addEventListener: (name, fn) => { (e.listeners[name] ||= []).push(fn); },
+      fire: (name) => { for (const fn of e.listeners[name] || []) fn({ currentTarget: e }); },
+      focus: () => {},
+      querySelector: () => null,
+      get textContent() { return e._text; },
+      set textContent(t) { e._text = String(t); if (t === '') e.children = []; },
+    };
+    return e;
+  };
+  global.document = { createElement: make, createElementNS: (_ns, tag) => make(tag), createTextNode: (t) => { const e = make('#text'); e._text = t; return e; } };
+  return make('section');
+}
+/** Every element under one, depth first. */
+const all = (e, out = []) => { for (const k of e.children) { out.push(k); all(k, out); } return out; };
+
+test('the SpO2 window: the boxes hold what the model takes, nonsense is put right as you leave a box, Reset goes back, and the graph and the readout follow the run', async () => {
+  const root = fakeDom();
+  const { OxygenWindow } = await import('../src/ui/oxygen-window.js');
+  const changes = [];
+  const w = new OxygenWindow(root, { onChange: (o) => changes.push(o), onClose: () => changes.push('closed') });
+  const o = new Oxygen();
+  for (let k = 0; k < 90 / DT; k++) o.step(DT, 1, { lungMl: k ? 120 : 0, lying: k ? 20 : 0 });
+  w.show({}, o, true);
+  assert.equal(root.hidden, false);
+  const boxes = w.boxes;
+  assert.deepEqual([boxes.p1Ml.value, boxes.p1Drop.value, boxes.p2Ml.value, boxes.p2Drop.value, boxes.ceiling.value], ['100', '7', '200', '15', '35']);
+  assert.deepEqual([boxes.dwellExtra.value, boxes.dwellBuildS.value, boxes.dwellEaseS.value], ['30', '3', '2'], 'the dwell in per cent and minutes');
+  assert.equal(boxes.ends70.checked, true);
+  // the readout: the fluid counting now, the dwell, the fall from the points and with dwell, and the monitor
+  assert.equal(w.out.ml.textContent, `${(Math.round(o.counts * 10) / 10)} mL`);
+  assert.equal(w.out.spo2.textContent, `${o.spo2}% / ${o.start}%`);
+  assert.ok(Number(w.out.dwell.textContent.replace('%', '')) > 10, w.out.dwell.textContent);
+  const r1 = (x) => Math.round(x * 10) / 10;
+  assert.equal(w.out.curve.textContent, `${r1(dropFor(o.counts, w.t))}% / ${r1(o.drop)}%`);
+  const curve = all(root).find((e) => e.tagName === 'polyline');
+  assert.ok(curve && curve.attrs.points.split(' ').length > 50, 'the curve is drawn');
+  // a second point below the first, and a ceiling below it: put right when the box is left, and handed on
+  boxes.p2Ml.value = '50'; boxes.p2Drop.value = '40'; boxes.ceiling.value = '5';
+  boxes.p2Ml.fire('change');
+  assert.ok(Number(boxes.p2Ml.value) > Number(boxes.p1Ml.value) && Number(boxes.ceiling.value) >= 40, `${boxes.p2Ml.value}, ${boxes.ceiling.value}`);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].p2Drop, 40);
+  // Reset: everything back to what the simulator ships with
+  all(root).find((e) => e.tagName === 'button' && e._text.startsWith('Reset')).fire('click');
+  assert.deepEqual(w.t, oxygenTuning());
+  assert.deepEqual(changes[changes.length - 1], OXYGEN_TUNING);
+  assert.equal(boxes.p2Drop.value, '15');
+  w.hide();
+  assert.equal(root.hidden, true);
+  assert.equal(changes[changes.length - 1], 'closed');
+  delete global.document;
+});
+
+test('the page has the window, out of the monitor\u2019s way, and the debug panel opens it', () => {
+  const html = fs.readFileSync(path.join(SIM, 'index.html'), 'utf8'), css = fs.readFileSync(path.join(SIM, 'style.css'), 'utf8');
+  assert.match(html, /id="o2win"[^>]*hidden/);
+  const rule = css.match(/\.o2win \{[^}]*\}/);
+  assert.ok(rule && /left: 362px/.test(rule[0]) && /bottom:/.test(rule[0]) && /overflow-y: auto/.test(rule[0]), 'beside the debug panel, low down and scrolling');
+  const panel = fs.readFileSync(path.join(SIM, 'src/debug/debug-panel.js'), 'utf8');
+  assert.match(panel, /emit\('oxygen-open'\)/);
+  const main = fs.readFileSync(path.join(SIM, 'src/main.js'), 'utf8');
+  assert.match(main, /debug\.on\('oxygen-open', openOxygen\)/);
+  assert.match(main, /app\.o2paused[\s\S]{0,200}d\.pause\(\)/, 'the run is paused while it is open');
 });

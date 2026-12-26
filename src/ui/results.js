@@ -43,8 +43,8 @@ export function fillResults(s, o) {
     ['Deepest airway reached (generation, main bronchi = 1)', s.deepestBranch ? `${s.deepestBranch} (${s.deepestGeneration})` : '-'],
     ['Anatomy', o.anatomy],
   ];
-  const spasm = (s.patient && s.patient.spasm) || {};
-  $('sum-spasm').replaceChildren(...(spasm.ends ? [el('p', 'sum-ends', ENDS[spasm.ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : [])); // (an emergency: before the rest)
+  const spasm = (s.patient && s.patient.spasm) || {}, ends = spasm.ends || (s.patient && s.patient.oxygen && s.patient.oxygen.ends);
+  $('sum-spasm').replaceChildren(...(ends && ENDS[ends] ? [el('p', 'sum-ends', ENDS[ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : [])); // (an emergency: before the rest)
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
