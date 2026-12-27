@@ -95,8 +95,9 @@ export function breathes(prongs, mask) {
 }
 
 export class Oxygen {
-  /** tuning: any of OXYGEN_TUNING that differ. */
-  constructor(tuning = {}) {
+  /** tuning: any of OXYGEN_TUNING that differ; ill: % SpO2 that lung disease takes off on room air before anything is done. */
+  constructor(tuning = {}, ill = 0) {
+    this.ill = ill;
     this.set = oxygenTuning(tuning);
     this.p = DRY * (breathes(0, false) - v('wasted') - v('usesMlS') / v('airMlS')); // breathing quietly, as much comes in as is used
     this.wet = 0;          // mL of fluid down in the lung that still counts
@@ -104,7 +105,7 @@ export class Oxygen {
     this.dwell = 0;        // how long a lavage has gone on, 0..1 (OXYGEN.dwell)
     this.drop = 0;         // how far the fluid takes the saturation down on room air now, %
     this._suck = 0;        // how much the suction still counts for, 0..1
-    const s = saturation(this.p)[0];
+    const s = saturation(this.p)[0] - ill / 100;
     this._late = [s, s];
     this.start = Math.round(100 * s); // what the monitor read before anything was done
     this.low = this.start;  // and the lowest it has read since
@@ -148,7 +149,7 @@ export class Oxygen {
     // blood that misses the air, as much as takes the saturation down by the fall above on room air: oxygen answers for the part
     // of that lung still getting some air, not for what is flooded. Suction on top of it, as it was before 0.27.0
     const B = v('breathes'), helped = 1 - v('answers') * Math.min(1, Math.max(0, (share - B.air) / (B.mask - B.air)));
-    const q = this.drop / 100, miss = (q / (v('veinLess') + q)) * helped;
+    const q = (this.drop + this.ill) / 100, miss = (q / (v('veinLess') + q)) * helped;
     const got = Math.max(0, saturation(this.p)[0] - (v('veinLess') * miss) / (1 - miss) - v('veinLess') * v('suctionShunt') * this._suck * helped);
     const step = dt / (v('probeS') / 2), L = this._late;
     L[0] += (got - L[0]) * step; L[1] += (L[0] - L[1]) * step;

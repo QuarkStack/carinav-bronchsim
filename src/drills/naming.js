@@ -69,7 +69,7 @@ const SIDE_BRANCH_DEG = 35;
 /** The handle counts as neutral at the main carina within this many degrees of its centre. */
 export const NEUTRAL_DEG = 30;
 
-export const DRILLS = ['segment-reach', 'name-as-you-go', 'target'];
+export const DRILLS = ['segment-reach', 'name-as-you-go', 'target', 'lavage'];
 
 const SHORT_NAMES = {
   RMB: 'Right main bronchus', LMB: 'Left main bronchus', RUL: 'Right upper lobe', BI: 'Bronchus intermedius',

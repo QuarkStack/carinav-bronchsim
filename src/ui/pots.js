@@ -3,7 +3,7 @@
 // they hold has changed enough to see, and cost the graphics card nothing.
 
 import { el } from './dom.js';
-import { LAVAGE } from '../scope/lavage.js';
+import { LAVAGE, fluidAccount } from '../scope/lavage.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; };
@@ -78,31 +78,6 @@ export class Pots {
       a.box.classList.toggle('open', !p.sealed);
     });
   }
-}
-
-const LEFT = 0.1; // more than this share of the lavage left behind by what was given before it, and its own return cannot be told
-
-/**
- * The fluid of the whole run (summary().run) as rows of [what, mL instilled, mL suctioned back], which add up to the last one, and
- * what can be said of the return: of the run, and of the lavage by itself. Saline from flushes before the first aliquot that was not
- * sucked out again comes up with the lavage, and nobody could tell the one from the other, so then no figure is given for it.
- */
-export function fluidAccount(R) {
-  const f = (x) => x.toFixed(1), sum = (t) => [['aliquots', 'aliquots'], ['flushes', 'flushes'], ['lignocaine', 'lignocaine']].filter(([k]) => t[k] >= 0.05).map(([k, n]) => `${n} ${f(t[k])}`).join(', ');
-  const some = (t) => t.inMl >= 0.05 || t.outMl >= 0.05, note = (t) => (sum(t) ? ` (${sum(t)})` : '');
-  const rows = [
-    ...(some(R.early) ? [[`Before the first aliquot${note(R.early)}`, R.early.inMl, R.early.outMl]] : []),
-    [`From the first aliquot, in the pots${some(R.over) ? '' : note(R.since)}`, R.pots.inMl, R.pots.outMl],
-    ...(some(R.over) ? [['After the last pot was sealed', R.over.inMl, R.over.outMl]] : []),
-    ['Whole run', R.inMl, R.outMl],
-  ];
-  const pct = (out, inn) => (inn > 0 ? Math.round((100 * out) / inn) : 0), left = Math.max(0, R.early.inMl - R.early.outMl), own = pct(R.pots.outMl, R.pots.inMl);
-  const clear = left <= LEFT * R.pots.inMl && own <= 100;
-  return {
-    rows, percent: pct(R.outMl, R.inMl), clear, own, leftMl: left,
-    balance: R.outMl > R.inMl ? `${f(R.outMl - R.inMl)} mL more came back than went in: secretions or blood came up with it` : `${f(R.inMl - R.outMl)} mL not suctioned back`,
-    lavage: clear ? `${own}%` : left > LEFT * R.pots.inMl ? `Cannot be told: ${f(left)} mL given before it had not been suctioned back, and may have come up with it` : 'Cannot be told: secretions or blood came up with it',
-  };
 }
 
 /** The lavage in the results: the pots, what came back, how it was drawn, and what had come up the channel before it. */

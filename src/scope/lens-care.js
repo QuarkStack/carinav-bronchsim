@@ -21,6 +21,7 @@ import { Bubbles } from './bubbles.js';
 import { DrawUp } from './draw-up.js';
 import { SECRETIONS, BLOODY, SHARE, placeSecretions, clearedOf } from './secretions.js';
 import { LAVAGE, Trap } from './lavage.js';
+import { fillsLung } from './alveoli.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -126,6 +127,7 @@ export class LensCare {
    * @param o.cold      start with a lens as cold as the room, which fogs in the warm mouth
    * @param o.tuning    fluid numbers changed in the debug panel (tune, below)
    * @param o.secretions what lies in the airways at the start: 'none' (default), 'dilute', 'thin', 'thick' or 'mixed' (secretions.js)
+   * @param o.lung      for a lavage case instead of secretions: what lies in the airways and the alveoli (alveoli.js)
    * @param o.fluid     what is in the airways already (AirwayFluid); dry without it
    */
   constructor(o) {
@@ -156,6 +158,7 @@ export class LensCare {
     this.dosed = false;   // a squirt of lignocaine began in this tick; sprayS: s since the last began
     this.sprayS = 9; this._sprayed = CARE.doseMl.value; this._sprayHeld = false; this._runs = false;
     this.trap = new Trap(); // what suction brings up, kept for a lavage (lavage.js)
+    this.wedged = 0;      // 0..1, how well the tip closes the airway it is in
     this._aliquot = 0;    // mL of the aliquot going in, 0 for a flush
     this.gaveMl = 0;      // mL of saline that went in in this tick
     this.tug = 0;         // 0..1, thick mucus being drawn into the channel
@@ -197,7 +200,9 @@ export class LensCare {
     const some = makeRng((n ^ 0x51ed270b) >>> 0);
     this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.places = []; this.site = null; // (the segment that bleeds, if one does: bleeding.js)
-    if (this.secretions !== 'none') ({ places: this.places, site: this.site } = placeSecretions(this.fluid, this.secretions, some));
+    this.alveoli = null;            // what a lavage washes out of the lung of its case (alveoli.js)
+    if (o.lung) this.alveoli = fillsLung(this.fluid, o.lung, some);
+    else if (this.secretions !== 'none') ({ places: this.places, site: this.site } = placeSecretions(this.fluid, this.secretions, some));
 
     this.count = { blocks: 0, mucusMl: 0, bloodMl: 0, salineMl: 0, lignocaineMl: 0, flushes: 0, aliquots: 0, suckedMl: 0, doses: 0, suctionS: 0, wallS: 0, longestWallS: 0, marks: 0, wipe: 0, flush: 0, gauze: 0, dirtyS: 0 };
     this._events = [];
@@ -281,6 +286,8 @@ export class LensCare {
   }
   /** mL of the last push of saline that have gone in. */
   get pushedMl() { return this._pushed; }
+  /** mL of the aliquot going in, 0 for a flush or nothing. */
+  get aliquot() { return this._aliquot; }
   _push(aliquot) {
     this.pushing = true; this._pushed = 0; this.jetS = 0; this.jet = 1; this._aliquot = aliquot;
     this.tone = this.under > 0.4 ? 1.6 : 1;
@@ -438,11 +445,13 @@ export class LensCare {
     const F = this.fluid, want = this.drawMlS * this._open() * (1 - clamp(this.fold, 0, 1)) * dt;
     let got = 0, inAirway = false;
     if (this.site) this.site.step(dt, this.slice, this.tipR);
+    if (this.alveoli) this.alveoli.step(dt);
     F.step(dt);
     const port = lens && this.slice >= 0 ? move(lens.pos, cross(lens.fwd, lens.up), PORT * this.tipR) : null;
     const inMucus = port && F.gelled ? F.gelOver(this.slice, port) : -99;
     this._dipped = !!port && (F.over(this.slice, port) > 0 || inMucus > -0.3 || this.tug > 0.05);
     const cell = this.slice >= 0 ? F.grid.cells[this.slice] : null, wedged = cell ? smoothstep(0.62, 0.9, this.tipR / cell.r) : 0;
+    this.wedged = wedged;
     const eased = this.trap.eases(dt, wedged, this.q, want > 0); // (suction that is too strong shuts the small airways)
     if (this.trap.shut > 0.5 && !this._toldShut) { this._toldShut = true; this._tell('shut'); }
     if (want > 0 && port && F.wet) {

@@ -119,7 +119,7 @@ export class Patient {
     if (this.upper) { const { cords, falseCords } = this.upper.folds; cords.half = [cords.rest, cords.rest]; falseCords.half = [falseCords.rest, falseCords.rest]; }
     this.clear = false;     // the tip is above the larynx
     this.spasm = this.upper && o.spasm ? new Laryngospasm(o.seed) : null;
-    this.oxygen = new Oxygen(o.oxygen); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
+    this.oxygen = new Oxygen(o.oxygen, o.ill || 0); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
     this.moves = MOVES.includes(o.moves) ? o.moves : 'none';
     this.heave = this.moves === 'none' ? null : still(); // where the lungs are in their breath and beat, for the scope (rod.js) and the picture

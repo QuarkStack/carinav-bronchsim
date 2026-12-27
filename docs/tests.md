@@ -56,6 +56,8 @@ The full run takes about ten minutes, nearly all of it the containment test; the
 46. The loading screen: its comments fit two lines and none comes back until all have been shown; those about the mouth come only on the way in from the mouth; the logo is real text, in fonts that come with the page.
 47. The speed test's run: the same to the last bit each time, whatever the tuning; while the frames are counted it has mucus, saline over the lens and suction in it, and the scope moves and then waits in the basal trunk without pressing on a wall.
 48. The lavage tools: an aliquot goes in to the end or until it is stopped, and a flush is as it was; the usual return under 100 mmHg and little well over it; five pots at the most, sealed one by one; what came up before the first aliquot counted by airway, and what is drawn without a wedge counted in the pot; a pot looks clear, hazy, frothy or darker by what it holds; a replay makes the same pots; the keys and buttons.
+49. The lavage drill: three cases with sources; each pot of an alveolar haemorrhage bloodier than the last and every step passed when it is done well; hard suction, one short lavage and secretions sucked up on the way fail their steps; the immunocompromised case is cloudy from the worst segment and not from another; the practice notes follow the lavage; a replay scores the same.
+50. The controller's readings in the debug panel: every row has text, an axis whose direction is turned round is counted, and the log keeps the last rows in order.
 
 Test 8 also checks every file against a private list of words and phrases that must never be published. The list
 holds only salted hashes and lives outside this folder, in `../private/privacy-hashes.json`; without it that check

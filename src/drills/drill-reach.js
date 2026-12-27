@@ -25,9 +25,11 @@ import { dsin, dcos } from '../dmath.js';
 import { BTN } from '../input/control-frame.js';
 import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedLast, landmarkCandidates, scoreLandmarks, shortName } from './naming.js';
 import { landmarksOf } from '../anatomy/landmarks.js';
+import { drawCase } from './bal-cases.js';
+import { BalSteps } from './bal.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.29.1-m5';
+export const SIM_VERSION = '0.30.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -95,6 +97,7 @@ export class ReachDrill {
    * @param o.namings        answers to apply at their ticks (replays of a name-as-you-go run)
    * @param o.acts           the same for what was chosen at the bedside; null: a run from before there was one (v0.18.0)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
+   * @param o.balCase        the lavage drill's case: 'ild' (default), 'dah' or 'host' (bal-cases.js). It brings its own secretions
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
@@ -123,13 +126,16 @@ export class ReachDrill {
     // the fall in SpO2 with fluid in the lung, and when a run ends for it (oxygen.js): always written down, for the same reason
     this.overrides.oxygen = oxygenTuning(this.overrides.oxygen || {});
     this.start = o.start === 'mouth' && o.sdf.upper ? 'mouth' : 'trachea';
-    this.secretions = SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
+    this.drill = DRILLS.includes(o.drill) ? o.drill : 'segment-reach';
+    const the = this.drill === 'lavage' ? drawCase(o.balCase, o.airway, seedNumber(o.seed)) : null;
+    this.bal = the ? new BalSteps(the, o.airway) : null;
+    this.secretions = !the && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
     // the patient first: it brings the cords, which the scope and the lens are measured against, back to rest
     const mouth = this.start === 'mouth';
     this.spasm = mouth && !!o.spasm;
     this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, oxygen: this.overrides.oxygen, spasm: this.spasm, relaxed: this.throat === 'relaxed' });
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, oxygen: this.overrides.oxygen, spasm: this.spasm, relaxed: this.throat === 'relaxed', ill: the ? the.drop : 0 });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -142,7 +148,6 @@ export class ReachDrill {
     this.stepHz = P.step_hz ?? 120;
     this.dt = 1 / this.stepHz;
     this.mode = MODES.includes(o.mode) ? o.mode : 'practice';
-    this.drill = DRILLS.includes(o.drill) ? o.drill : 'segment-reach';
     this.sideFirst = o.sideFirst === 'L' ? 'L' : 'R';
     this.autoFinish = o.autoFinish ?? (this.drill === 'target' || (this.mode !== 'training' && this.drill === 'segment-reach'));
     // target drill (milestone 3 part 2b): reach each segment in turn; a target counts when the tip has been 1 mm
@@ -172,6 +177,7 @@ export class ReachDrill {
       variants: o.variants || [], seed: o.seed || '', stepHz: this.stepHz, advanceMaxMmS: this.advMax, versions: o.versions || {},
       // a private airway file: which one (fingerprint), never its contents
       ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
+      ...(the ? { balCase: the.id } : {}),
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),
@@ -196,7 +202,7 @@ export class ReachDrill {
     // the channel and the lens: saline, suction and what they clear (lens-care.js; nothing here depends on it)
     this.care = new LensCare({
       sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
-      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid, secretions: this.secretions,
+      gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid, secretions: this.secretions, lung: the ? the.lung : null,
     });
     this.rescue = new Rescue(this.patient, this.care, o.acts === null);
   }
@@ -394,6 +400,7 @@ export class ReachDrill {
       lens: this.lens, gap: this.lensMm, wet: this.upperSteps && this.upperSteps.region ? 1 : 0.3, out: this.rescue.out,
     });
     this.rescue.update(this.dt, this.rod.insertion, q.advance < 0);
+    if (this.bal) this.bal.update(this.dt, { care: this.care, tip: this.scorer.live.branch, lensMm: this.lensMm, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask });
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -508,6 +515,10 @@ export class ReachDrill {
       this.summary.checklist = scoreChecklist(this.airway, this.namings.filter((e) => this.airway.byId[e.branch]), this.scorer.visited, this.sideFirst);
       if (this.landmarks.length) this.summary.landmarks = scoreLandmarks(this.landmarks, this.namings);
     }
+    if (this.bal) {
+      const O = this.summary.patient.oxygen;
+      this.summary.bal = this.bal.summary(this.summary.lensCare.lavage || null, { start: O.start, low: O.low, ends: O.ends || (this.summary.patient.spasm || {}).ends || null, oxygenS: O.at });
+    }
     if (this.lost) this.summary.lostStart = { ...this.lost };
     if (this.upperSteps) {
       this.summary.start = 'mouth';
@@ -568,7 +579,7 @@ export class ReachDrill {
 /** The options that make a run again from its replay's header. */
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
-  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, lostStart: h.lostStart,
+  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, balCase: h.balCase, lostStart: h.lostStart,
   start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, motionChanges: h.motionChanges, oxygenChanges: h.oxygenChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 

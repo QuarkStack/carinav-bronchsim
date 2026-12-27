@@ -60,3 +60,6 @@
 - Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
   waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
   stiffness ratio is taken (conservatively) from a colonoscope measurement.
+- The lavage drill has one step order and three cases. The lungs of the cases, the limits for contamination and for time without oxygen, and
+  the look of the pots are estimates. The patient does not worsen by themselves, the pots are not sent anywhere, and consent, the coagulation
+  screen and the care afterwards are not played.

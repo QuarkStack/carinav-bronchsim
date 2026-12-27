@@ -54,6 +54,8 @@ export class GyroRoll {
     this.initialised = false;
     this._upright = !!opts.upright;
     this._switched = false;
+    this.t = 0;              // s of reports so far; how often a known sign was turned round, and the last time ({ axis, t }), for the debug panel
+    this.flips = 0; this.lastFlip = null;
   }
 
   /** Upright grip: the angle comes from the gyro alone (see the header). Switching skips one report, so no jump. */
@@ -66,6 +68,10 @@ export class GyroRoll {
   /** Zero-rate offset of the roll gyro (deg/s). */
   get bias() { return this.biasVec[2]; }
   get known() { return this.signs.every((s) => s !== 0); }
+
+  /** For the debug panel: the evidence for each axis's sign (rad of turn), and how long the controller has lain still (s). */
+  get evidence() { return this._corr; }
+  get stillS() { return this._still; }
 
   /** Forget the learnt gyro signs (for example after changing controller). */
   relearn() { this.signs = [0, 0, 0]; this._corr = [0, 0, 0]; this._norm = [0, 0, 0]; }
@@ -80,7 +86,7 @@ export class GyroRoll {
     }
     this._lastTs = ts;
     if (!(dt > 0) || dt > 0.05) dt = 1 / 250;
-    this.dt = dt;
+    this.dt = dt; this.t += dt;
     const g = Math.hypot(acc[0], acc[1], acc[2]);
     const a = g > 0.2 ? [acc[0] / g, acc[1] / g, acc[2] / g] : null;
     this.resumed = false;
@@ -118,6 +124,7 @@ export class GyroRoll {
         if (Math.abs(this._corr[i]) > 0.07 && Math.abs(this._corr[i]) > 0.3 * this._norm[i]) {
           const s = Math.sign(this._corr[i]);
           if (s !== this.signs[i]) {
+            if (this.signs[i]) { this.flips++; this.lastFlip = { axis: i, t: this.t }; }
             this.signs[i] = s;
             if (this.known && this.onLearn) this.onLearn(this.signs.slice());
           }

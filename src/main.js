@@ -23,6 +23,10 @@ import { ReachDrill, LOST_STARTS, LOST_SKIP, ReplaySource, rerunReplay, optionsO
 import { readReplay, saveRun, loadReplay } from './debug/replay.js';
 import { saveTargetRun } from './drills/segment-stats.js';
 import { learningFor, upperLearning } from './ui/learning.js';
+import { caseLine } from './ui/bal-results.js';
+import { balNotes } from './drills/bal.js';
+import { BAL_IDS } from './drills/bal-cases.js';
+import { ControllerLog } from './debug/gyro-readings.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE, STRENGTHS } from './scope/lens-care.js';
 import { FLUID_TUNING } from './scope/fluid.js';
@@ -70,7 +74,8 @@ const app = {
   runMode: 'practice', uiMode: null,
   // drill: 'segment-reach' or 'name-as-you-go' (aim at an opening and name it; scored on checklist steps 4 to 10);
   // sideFirst: the lung the trainee plans to do first; namer: the open choices card { branch, options, sel }
-  drillType: 'segment-reach', sideFirst: 'R', namer: null,
+  // or 'target', or 'lavage' (one of three cases, balCase: drills/bal-cases.js)
+  drillType: 'segment-reach', balCase: BAL_IDS[0], sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
   bench: null, // the speed test while it is on: { i, name, run (null while the next preset is made ready), meter, end(stopped) }
@@ -117,6 +122,8 @@ const pad = composer.add(new GamepadInput());
 const ds = composer.add(new DualSenseHID({
   gyro: { gyroSigns: settings.gyro.signs, onLearn: (signs) => { settings.gyro.signs = signs; saveSettings(settings); } },
 }));
+const padLog = new ControllerLog();
+ds.onReport = (d) => padLog.note(d);
 function applySettings() {
   for (const dev of [kbm, touch, pad, ds]) dev.applySettings(settings, composer.lever);
   if (!settings.gyro.signs && ds.gyro.known) ds.gyro.relearn();
@@ -434,13 +441,14 @@ function presetTag() {
 function newRun() {
   if (!app.sdf) return; // nothing built yet: Start does it
   // secretions lie somewhere else in every run (random anatomy draws a new seed by itself)
-  if (app.secretions !== 'none' && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
+  if ((app.secretions !== 'none' || app.drillType === 'lavage') && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
   const { scopes, scoring } = app.data;
   const make = (lostStart) => new ReachDrill({
     airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: app.presetId, overrides: app.overrides,
     approach: app.approach, variants: app.variants, seed: app.seed, versions: versions(), anatomyPreset: presetTag(),
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
+    ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
@@ -458,7 +466,7 @@ function newRun() {
     }
   } else app.drill = make(null);
   app.shownTarget = undefined;
-  hud.setTarget(null);
+  hud.setTarget(app.drill.bal ? caseLine(app.drill.bal.case, app.runMode === 'training') : null);
   app.mode = 'live';
   closeNamer(); saline.reset(); pushes.flush = false; app.wallMmHg = LAVAGE.fullMmHg.value;
   rumbleGate.reset();
@@ -496,6 +504,13 @@ function drawTargets(choice) {
   const rng = makeRng(freshSeed()), pool = avail.slice(), out = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   return out;
+}
+
+/** The lavage drill's notes: what to do now, in the learning points' place. */
+function lavageNotes(d, live) {
+  if (!d.bal) return null;
+  const b = live && app.airway.byId[live.branch];
+  return balNotes(d.bal, d.care, (b && b.slot) || null);
 }
 
 /** The target line on the view and a note when a target is reached (target drill). */
@@ -759,7 +774,7 @@ function startReplay(buffer) {
   const go = () => {
     app.drill = new ReachDrill({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring, ...optionsOf(h) });
     app.shownTarget = undefined;
-    hud.setTarget(null);
+    hud.setTarget(app.drill.bal ? caseLine(app.drill.bal.case, false) : null);
     closeNamer(); saline.reset();
     beginView(app.drill);
     app.mode = 'replay';
@@ -841,7 +856,7 @@ async function startFromMenu() {
     if (mode === 'private' && !app.privatePreset) { toast('Load the airway file first (Anatomy: Load file)'); return; }
     let changed = Object.keys(set).some((k) => set[k] !== app[k]) || startWhere === 'lost' || app.mode !== 'live' || !app.drill || app.drill.phase !== 'ready';
     Object.assign(app, set);
-    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, moves: set.moves, lignocaine: set.lignocaine, spasm: set.spasm, throat: set.throat, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
+    try { localStorage.setItem('bronchsim.prefs', JSON.stringify({ presetId: set.presetId, approach: set.approach, mode: set.runMode, drill: set.drillType, sideFirst: set.sideFirst, balCase: set.balCase, targets: set.targetChoice, startWhere, secretions: set.secretions, coughs: set.coughs, moves: set.moves, lignocaine: set.lignocaine, spasm: set.spasm, throat: set.throat, anatomy: ['random', 'private'].includes(mode) ? mode : 'reference' })); } catch { /* private mode */ }
     let variants = app.variants;
     if (mode === 'reference' || mode === 'private') variants = [];
     else if (mode === 'random' && (app.anatomy.mode !== 'random' || app.anatomy.used)) {
@@ -1042,6 +1057,10 @@ function wireDebug() {
     if (o.deadZoneDeg != null) settings.gyro.deadZoneDeg = o.deadZoneDeg;
     saveSettings(settings); applySettings();
     refreshDevices();
+  });
+  debug.on('controller-log', () => {
+    if (!padLog.size) { toast('Nothing in the log yet: connect a DualSense by USB.'); return; }
+    download(`dualsense-log-${stamp()}.csv`, padLog.csv(), 'text/csv');
   });
   debug.on('markers', (o) => {
     if (o === 'reset') settings.markers = { ...MARKER_DEFAULTS };
@@ -1389,7 +1408,7 @@ function draw(dt) {
   document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
   document.body.classList.toggle('bedside', care.shown && care.now.out); // (and the touch controls, which would do nothing, make way for it)
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
-  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
+  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || lavageNotes(d, ro.live) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   hud.update(ro, d, {
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
@@ -1598,7 +1617,7 @@ function loop(now) {
   dbgAcc += dt;
   if (dbgAcc > 0.125 && app.drill) {
     dbgAcc = 0;
-    debug.updateLive({ drill: app.drill, fps, physMs, red: scopeView.red, exposure: scopeView.exposure, seed: app.seed, gyro: ds.connected ? ds.gyro : null, rumble: app.rumbleParts });
+    debug.updateLive({ drill: app.drill, fps, physMs, red: scopeView.red, exposure: scopeView.exposure, seed: app.seed, gyro: ds.connected ? ds.gyro : null, pad: ds.connected ? ds : null, rumble: app.rumbleParts });
   }
 }
 
@@ -1659,13 +1678,15 @@ async function main() {
   app.approach = params.get('approach') || prefs.approach || 'head';
   app.runMode = (params.get('mode') || prefs.mode) === 'training' ? 'training' : 'practice';
   const drillPref = params.get('drill') || prefs.drill;
-  app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : drillPref === 'target' ? 'target' : 'segment-reach';
+  app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : ['target', 'lavage'].includes(drillPref) ? drillPref : drillPref === 'bal' ? 'lavage' : 'segment-reach';
+  const casePref = params.get('case') || prefs.balCase;
+  app.balCase = BAL_IDS.includes(casePref) ? casePref : BAL_IDS[0];
   // '+' in a query string reads as a space (LB1+2, LB7+8); Bubblesheet's CT atlas calls LB7+8 'LB8'
   const tq = params.get('targets');
   app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';
   app.from = params.get('from') === 'bubblesheet' ? 'bubblesheet' : null;
   const swPref = params.get('start') || prefs.startWhere;
-  app.startWhere = swPref === 'lost' || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
+  app.startWhere = (swPref === 'lost' && app.drillType !== 'lavage') || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
   const secPref = params.get('secretions') || prefs.secretions;
   app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
   const coughPref = params.get('coughs') || prefs.coughs;

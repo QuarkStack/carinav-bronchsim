@@ -11,6 +11,7 @@ import { AIDS, fmtTime } from '../render/hud.js';
 import { STEPS } from '../scope/rescue.js';
 import { LINES, ENDS } from './bedside-card.js';
 import { lavageSection } from './pots.js';
+import { balSection, balLearning } from './bal-results.js';
 import { $, el, lowerFirst } from './dom.js';
 
 /**
@@ -22,13 +23,13 @@ export function fillResults(s, o) {
   box.textContent = '';
   showWhere(s, o);
   const lost = s.lostStart, lostName = (id) => LOST_NAMES[id] || id || 'unknown';
-  const rows = [
+  const bal = s.bal, rows = [
     ...(lost ? [['Start', `Lost scope: in the ${lostName(lost.at)}${lost.at !== lost.branch ? ` (aimed for the ${lostName(lost.branch)})` : ''}`]] : []),
-    ['Segments entered (completeness, Cold 2020)', `${s.completeness} / ${s.available ?? 18}`],
+    ...(bal ? [] : [['Segments entered (completeness, Cold 2020)', `${s.completeness} / ${s.available ?? 18}`],
     ['Structured progress (Cold 2020)', `${s.structuredProgress} / ${s.available ?? 18}`],
-    ['Mean time between segments (Cold 2020)', s.intersegmentalS == null ? '-' : `${s.intersegmentalS.toFixed(1)} s`],
+    ['Mean time between segments (Cold 2020)', s.intersegmentalS == null ? '-' : `${s.intersegmentalS.toFixed(1)} s`]]),
     ['Procedure time (Ost 2001)', fmtTime(s.procedureS)],
-    ['Segments seen (Ost 2001)', `${s.seen} / ${s.available ?? 18}`],
+    ...(bal ? [] : [['Segments seen (Ost 2001)', `${s.seen} / ${s.available ?? 18}`]]),
     ['Red-out time (Ost 2001)', `${s.redOutS.toFixed(1)} s`],
     ['Tip wall contacts (Ost 2001)', String(s.tipContacts)],
     ['Carina contacts', String(s.carinaContacts)],
@@ -45,23 +46,25 @@ export function fillResults(s, o) {
     ['Anatomy', o.anatomy],
   ];
   const spasm = (s.patient && s.patient.spasm) || {}, ends = spasm.ends || (s.patient && s.patient.oxygen && s.patient.oxygen.ends);
-  $('sum-spasm').replaceChildren(...(ends && ENDS[ends] ? [el('p', 'sum-ends', ENDS[ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : [])); // (an emergency: before the rest)
+  const lavage = () => lavageSection(s.lensCare.lavage, (id) => (o.airway && o.airway.byId[id] ? lowerFirst(lostName(id)) : 'the throat'));
+  $('sum-spasm').replaceChildren(...(ends && ENDS[ends] ? [el('p', 'sum-ends', ENDS[ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : []),
+    ...(bal ? [balSection(bal), ...(s.lensCare.lavage ? [lavage()] : []), balLearning(bal)] : [])); // (an emergency: before the rest)
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
-  if (s.lensCare && s.lensCare.lavage) box.append(lavageSection(s.lensCare.lavage, (id) => (o.airway && o.airway.byId[id] ? lowerFirst(lostName(id)) : 'the throat')));
+  if (!bal && s.lensCare && s.lensCare.lavage) box.append(lavage());
   const t = el('table', 'sum-table');
   for (const [k, val] of rows) { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); }
   box.append(t);
-  box.append(el('p', 'sum-order', s.order.length ? `Order: ${s.order.join(' → ')}` : 'No segment entered.'));
-  if (s.standardOrder && s.standardOrder.standard !== null) {
+  if (!bal) box.append(el('p', 'sum-order', s.order.length ? `Order: ${s.order.join(' → ')}` : 'No segment entered.'));
+  if (!bal && s.standardOrder && s.standardOrder.standard !== null) {
     const so = s.standardOrder, first = so.firstSide === 'R' ? 'right' : 'left';
     box.append(el('p', `sum-order ${so.standard ? 'order-ok' : 'order-off'}`, so.standard
       ? `Standard order: yes. One lung at a time (${first} first), and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments.`
       : `Standard order: no. ${so.issues.slice(0, 4).join('; ')}${so.issues.length > 4 ? `; and ${so.issues.length - 4} more` : ''}. The usual sequence is one lung at a time, and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments (checklist steps 7 and 8).`));
   }
   const missing = SLOTS.filter((x) => !s.entered.includes(x) && !(s.missing || []).includes(x));
-  if (missing.length && missing.length < (s.available ?? 18)) box.append(el('p', 'sum-order', `Not entered: ${missing.join(', ')}`));
+  if (!bal && missing.length && missing.length < (s.available ?? 18)) box.append(el('p', 'sum-order', `Not entered: ${missing.join(', ')}`));
   box.append(el('p', 'sum-note', 'Raw measures only: no combined score and no pass mark. Contact and force thresholds are estimates until they are checked against real procedures.'));
   if (o.replay && o.original) {
     const was = o.original;
@@ -69,7 +72,7 @@ export function fillResults(s, o) {
       && (!was.checklist || (s.checklist && was.checklist.stepsPassed === s.checklist.stepsPassed && was.checklist.rightFirstTime === s.checklist.rightFirstTime));
     box.append(el('p', same ? 'sum-ok' : 'sum-warn', same ? 'Replay matches the recorded run.' : 'Replay differs from the recorded run (made with different data or code).'));
   }
-  $('summary-title').textContent = o.replay ? 'Replay finished' : s.drill === 'name-as-you-go' ? 'Name-as-you-go run finished' : s.mode === 'training' ? 'Training run finished' : 'Run finished';
+  $('summary-title').textContent = o.replay ? 'Replay finished' : s.drill === 'name-as-you-go' ? 'Name-as-you-go run finished' : bal ? 'Lavage finished' : s.mode === 'training' ? 'Training run finished' : 'Run finished';
   $('sum-download').hidden = !!o.replay;
   $('sum-watch').hidden = !!o.replay || !o.last;
 }
@@ -95,8 +98,9 @@ function showWhere(s, o) {
     tiles.append(col);
   }
   const training = s.mode === 'training';
-  $('sum-results-title').textContent = training ? 'Results' : 'Where you went';
-  $('sum-complete').textContent = s.completeS != null
+  tiles.hidden = $('sum-legend').hidden = !!s.bal;
+  $('sum-results-title').textContent = training && !s.bal ? 'Results' : 'Where you went';
+  $('sum-complete').textContent = s.bal ? `The lavage belonged in ${s.bal.segments.join(', ')}. ${s.bal.aliquots.length ? `Saline went into ${[...new Set(s.bal.aliquots.map((a) => a.slot || 'no segment'))].join(', ')}.` : 'None was given.'}` : s.completeS != null
     ? `All ${s.available ?? 18} segments entered and back in the trachea at ${fmtTime(s.completeS)}.`
     : `${s.completeness} of ${s.available ?? 18} segments entered${training ? '; the run was finished before all of them were entered and the tip was back in the trachea' : ''}.`;
   const aidBox = $('sum-aids');

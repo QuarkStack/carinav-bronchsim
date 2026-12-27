@@ -67,6 +67,7 @@ export class DualSenseHID {
     this.rumbleEnabled = false;
     this.rumbleMode = 'auto';
     this.onChange = null;
+    this.onReport = null;      // called after each report, for the debug panel's log
     this.onAutoConnect = null; // called after a plug-in opened the controller by itself
     this.lastReportAt = 0;     // performance.now() of the last input report (or of opening)
     this.stale = false;
@@ -232,7 +233,11 @@ export class DualSenseHID {
     if (m.leverNeutral) this._neutral = true;
     this._last = s;
     this.state = s;
+    if (this.onReport) this.onReport(this);
   }
+
+  /** The roll the controller has asked for, after gain and clutch (rad). */
+  get asked() { return this._target; }
 
   /** True while any button is pressed or a stick or trigger is pushed (not the gyro): the controller is in use. */
   active() {

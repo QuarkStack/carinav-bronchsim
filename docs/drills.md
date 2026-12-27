@@ -118,6 +118,38 @@ adds a note on the start screen. Every finished target drill also adds to a per-
 (localStorage `carinav.segments`: tries, reached, best and last time, last wrong turns and peak force, per segment
 code; nothing else), which Bubblesheet, on the same site, shows as a "sim" line in its CT segment tiles.
 
+## Lavage (BAL) (0.30.0, 27/12/2026)
+
+One bronchoalveolar lavage in one of three made-up cases, chosen on the start screen: diffuse interstitial lung disease (middle lobe or
+lingula, 100 to 200 mL), diffuse alveolar haemorrhage (the same place and volume, at least three pots to compare), and infiltrates in an
+immunocompromised host (the segment that is worst on CT, drawn afresh for each run among the lateral and posterior basal ones, 60 to
+100 mL). The start screen tells the story. During the run the panel gives the plan in practice, and only what the CT shows in training; in
+practice the notes beside the view also say what comes next. The run ends with Esc, then Finish. `?drill=lavage&case=ild`, `dah` or
+`host` in the address opens a case.
+
+Seven steps are scored (`src/drills/bal.js`, where each limit has its basis). A step needs every item, and there is no overall score:
+
+1. **The right segment, wedged**: nine tenths of the saline goes into the planned segment, with the scope wedged.
+2. **A clean channel on the way**: no more than 0.3 mL of secretions drawn up from anywhere else before the first aliquot (an estimate:
+   guidance says to avoid it, not how much), and no more than a tenth of the lavage's volume left behind by earlier flushes.
+3. **The wedge held, with the lumen in view**: no more than 1 mL drawn up with the wedge lost, and 2 mm or more free ahead of the lens for
+   70% of the time that saline goes in or suction is on (estimates).
+4. **Aliquots and volume**: each 20 mL or more, the total in the range for the case, and three pots for alveolar haemorrhage.
+5. **Gentle suction**: 50 to 80 mmHg on average with the scope wedged, and never over 100.
+6. **Enough back**: 30% or more. Where earlier saline, blood or secretions came up with it the return cannot be told, and it is not scored.
+   Going on after less than 5% of an aliquot came back counts against it (not after the first, most of which may stay on the walls). The
+   immunocompromised case also needs about 20 mL to share between its tests.
+7. **Watching the patient**: oxygen on within 30 s of the saturation going under 90%, and the run not ended for it.
+
+Then come the pots, what they should look like in such a case, learning points with their sources, and where the scope went.
+
+**What the lungs hold** (`src/scope/alveoli.js`, `src/drills/bal-cases.js`; all estimates set by eye). Thin pools and thick patches lie in the
+trachea and the main bronchi, there to be left alone. Saline that reaches the small airways takes up what lies there: in interstitial
+disease a little mucus at first, so the first pot is hazy and the next ones clear and froth; in alveolar haemorrhage more blood with each
+aliquot, about 3% of the first pot and 15 to 20% of the third or fourth; in the immunocompromised case cloudy exudate from the worst segment, and next to none from
+the others. These lungs start 1 to 4% lower on the oxygen monitor. How much of a lavage comes back differs from one patient to the next in
+the sim, as published; in this drill it is never under the average, so that technique decides and not luck.
+
 ## Lost-scope start
 
 Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random

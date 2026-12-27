@@ -7,6 +7,8 @@ import { STRENGTHS } from '../scope/lens-care.js';
 import { DualSenseHID } from '../input/dualsense-hid.js';
 import { loadRunSummaries } from '../debug/replay.js';
 import { fmtTime } from '../render/hud.js';
+import { BAL_IDS, BAL_CASES } from '../drills/bal-cases.js';
+import { caseIntro } from './bal-results.js';
 import { $, el } from './dom.js';
 
 /**
@@ -23,12 +25,14 @@ export function buildStart(app, o) {
   }
   sel.value = app.presetId;
   $('start-approach').value = app.approach;
-  const modeSel = $('start-mode'), drillSel = $('start-drill'), sideSel = $('start-side'), tgtSel = $('start-targets');
+  const modeSel = $('start-mode'), drillSel = $('start-drill'), sideSel = $('start-side'), tgtSel = $('start-targets'), caseSel = $('start-case');
   modeSel.value = app.runMode;
   drillSel.value = app.drillType;
   sideSel.value = app.sideFirst;
   if (tgtSel.options.length === 4) for (const s of SLOTS) tgtSel.append(new Option(`${s} only`, s));
   tgtSel.value = app.targetChoice;
+  if (!caseSel.options.length) for (const id of BAL_IDS) caseSel.append(new Option(BAL_CASES[id].name, id));
+  caseSel.value = app.balCase || BAL_IDS[0];
   const mouthOpt = $('start-where').querySelector('option[value="mouth"]');
   if (mouthOpt) mouthOpt.disabled = !app.data.upper;
   const whereSel = $('start-where');
@@ -50,9 +54,20 @@ export function buildStart(app, o) {
   } else if (fromNote) fromNote.hidden = true;
   if (!tgtSel.value) tgtSel.value = 'random3';
   const modeNote = () => {
-    const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target';
+    const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target', lavage = drillSel.value === 'lavage';
     $('start-side-row').hidden = !naming;
     $('start-targets-row').hidden = !target;
+    $('start-case-row').hidden = !lavage;
+    $('start-secretions-row').hidden = lavage; // (the case brings its own)
+    whereSel.querySelector('option[value="lost"]').disabled = lavage;
+    if (lavage && whereSel.value === 'lost') whereSel.value = 'trachea';
+    if (lavage) {
+      $('start-intro').textContent = caseIntro(caseSel.value);
+      $('start-mode-note').textContent = modeSel.value === 'training'
+        ? 'Training: you are told what the CT shows, the choice of segment is yours, and every aid starts hidden. Press Esc, then Finish, when you are done.'
+        : 'Practice: every aid on, with the plan in the panel and the next step in the notes beside the view. Press Esc, then Finish, when you are done.';
+      return;
+    }
     if (target) {
       $('start-intro').textContent = 'Reach each segment named at the top of the view, one after another. A target counts when the tip is 1 mm past its mouth for 0.3 s; any other segment entered on the way counts as a wrong turn. The results give the time, the wrong turns and the peak tip force for each target.';
       $('start-mode-note').textContent = modeSel.value === 'training'
@@ -72,7 +87,7 @@ export function buildStart(app, o) {
         : 'Practice: every aid on. The run ends by itself when all 18 segments are entered and the tip is back in the trachea.';
   };
   modeSel.onchange = modeNote;
-  drillSel.onchange = modeNote;
+  drillSel.onchange = caseSel.onchange = modeNote;
   modeNote();
   const ana = $('start-anatomy');
   for (const x of [...ana.options]) if (x.value === 'custom') x.remove();
@@ -112,9 +127,9 @@ export function buildStart(app, o) {
     const dstr = `${String(when.getDate()).padStart(2, '0')}/${String(when.getMonth() + 1).padStart(2, '0')}/${when.getFullYear()} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
     const s = r.summary || {};
     const chk = s.checklist ? `name as you go · steps ${s.checklist.stepsPassed}/${s.checklist.stepsAvailable} · `
-      : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : '';
+      : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : s.bal ? `lavage, ${(BAL_CASES[s.bal.case] || BAL_CASES.ild).name.toLowerCase()} · steps ${s.bal.passed}/${s.bal.of} · ` : '';
     const lostTag = s.lostStart ? 'lost start · ' : s.upper ? `from the mouth · steps 1-3 ${s.upper.steps.filter((st) => st.pass).length}/3 · ` : '';
-    li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · ${fmtTime(s.procedureS || 0)}`));
+    li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.bal ? '' : `${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · `}${fmtTime(s.procedureS || 0)}`));
     const w = el('button', 'btn small ghost', 'Watch');
     w.addEventListener('click', () => o.watch(r.id));
     li.append(w);
@@ -128,9 +143,9 @@ export function readStart(hasUpper) {
   return {
     presetId: $('start-scope').value, approach: $('start-approach').value,
     runMode: $('start-mode').value === 'training' ? 'training' : 'practice',
-    drillType: drill === 'name-as-you-go' || drill === 'target' ? drill : 'segment-reach',
-    sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3',
-    startWhere: where === 'lost' || (where === 'mouth' && hasUpper) ? where : 'trachea',
+    drillType: ['name-as-you-go', 'target', 'lavage'].includes(drill) ? drill : 'segment-reach',
+    sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3', balCase: BAL_IDS.includes($('start-case').value) ? $('start-case').value : BAL_IDS[0],
+    startWhere: (where === 'lost' && drill !== 'lavage') || (where === 'mouth' && hasUpper) ? where : 'trachea',
     secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual', moves: MOVES.includes(moves) ? moves : 'usual',
     lignocaine: STRENGTHS.includes(strength) ? strength : STRENGTHS[0],
     spasm: $('start-spasm').value === 'on', throat: $('start-throat').value === 'relaxed' ? 'relaxed' : 'awake',

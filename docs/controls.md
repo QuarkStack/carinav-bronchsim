@@ -164,6 +164,12 @@ heartbeat strengths), view
 options (wireframe, what sticks to the lens on or off, and buttons that put each kind there), anatomy variants, and
 replays: download the last run, watch a replay file, or re-run one headlessly and compare the result.
 
+**Controller readings (DualSense)** (0.30.0) lists everything the sim gets from the controller's motion sensors and makes of it, ten
+times a second while the section is open: the raw and scaled values of the gyroscope and the accelerometer on each axis, how the controller is held (pitch, tilt, which way
+gravity points), the drift taken off each axis, the direction learnt for each axis, how sure it is, and how often one has been turned
+round, whether the roll is being held, and the roll that comes out. **Save the last 12 minutes (.csv)** keeps ten rows a second for a
+fault that comes and goes: press it as soon as the roll misbehaves. Nothing is sent anywhere.
+
 With several sections open the panel is longer than the window, so (0.28.0) it scrolls past the bottom bar to its last
 line, each section's heading sticks under the panel's own head while you scroll through it, so it can be folded from
 anywhere, **Fold all** in the head closes the lot, and starting a new run leaves the sections you had open open and the

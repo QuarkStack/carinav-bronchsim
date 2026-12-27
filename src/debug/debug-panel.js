@@ -5,6 +5,7 @@
 // and how it runs and returns), the variants picker,
 // wireframe, DualSense fixture capture, and replay export, load and verification. It only raises events;
 // main.js acts on them.
+import { READINGS, readingText } from './gyro-readings.js';
 import { MARKER_RANGES } from '../input/settings.js';
 import { CARE } from '../scope/lens-care.js';
 import { FLUID } from '../scope/fluid.js';
@@ -272,6 +273,15 @@ export class DebugPanel {
     cap.addEventListener('click', () => this.emit('capture'));
     ctl.append(cap);
 
+    // everything the controller says about how it moves and lies
+    const say = this._section('Controller readings (DualSense)');
+    this.noPad = el('p', 'dbg-note', 'No DualSense connected by USB, or no report from it yet.');
+    this.padRows = this._liveList(READINGS);
+    const log = el('button', 'btn small', 'Save the last 12 minutes (.csv)');
+    log.title = 'A log of these readings, about 10 a second, kept while the controller is connected. Press this as soon as it has misbehaved.';
+    log.addEventListener('click', () => this.emit('controller-log'));
+    say.append(this.noPad, this.padRows, log, el('p', 'dbg-note', 'To look for the fault: lay the controller flat on the desk for some minutes with this section open, then pick it up and roll it. Directions changed should stay at 0, and the tracked up should stay near gravity.'));
+
     // feel (saved with the control settings)
     const feel = this._section('Feel (saved)');
     const ws = this._slider(feel, 'Mouse wheel smoothing (s)', 0.02, 0.5, 0.01, cfg.feel.wheelS, true,
@@ -521,6 +531,17 @@ export class DebugPanel {
     return sel;
   }
 
+  /** The controller's own readings (ds, or null): only while that section is open. */
+  _controller(ds) {
+    if (!this.padRows.closest('details').open) { this._rate = null; return; }
+    // reports a second, over the last second or so
+    const now = performance.now(), n = ds ? ds.reports : 0, was = this._rate;
+    if (!was || n < was.n) this._rate = { n, at: now, hz: 0 }; else if (now - was.at > 1000) this._rate = { n, at: now, hz: (1000 * (n - was.n)) / (now - was.at) };
+    const text = ds ? readingText(ds, this._rate.hz) : null;
+    this.noPad.hidden = !!text; this.padRows.hidden = !text;
+    if (text) for (const [k] of READINGS) this.live[k].textContent = text[k];
+  }
+
   /** Refresh live values (called about 8 times a second while visible). */
   updateLive(d) {
     if (!this.visible) return;
@@ -548,6 +569,7 @@ export class DebugPanel {
     L.centring.textContent = sc.live.centring.toFixed(2);
     L.gyro.textContent = d.gyro ? `${d.gyro.accWeight.toFixed(2)}, ${(d.gyro.pitch / DEG).toFixed(0)}°` : 'no controller';
     L.seed.textContent = d.seed;
+    this._controller(d.pad);
     const care = d.drill.care, f = care.fluid.total(), share = care.fluid.shareBeyond(care.slice);
     L.fIn.textContent = `${(care.count.salineMl + care.count.lignocaineMl).toFixed(1)} / ${care.count.suckedMl.toFixed(1)}`;
     L.fAir.textContent = f.airways.toFixed(1);

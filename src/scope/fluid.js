@@ -259,6 +259,7 @@ export class AirwayFluid {
     this.lv = new Float64Array(n); this.floor = new Float64Array(n); // the surface, and what lies still under it: the wall, or mucus on it
     for (let i = 0; i < n; i++) this.lv[i] = this.floor[i] = g.cells[i].level[0];
     const m = FLUID.returnShare.value, run = m.sd * bell(rand); // this run's departure from the average
+    this.luck = run;
     this.stores = g.stores.map((s) => ({ v: 0, up: 0, lent: 0, mix: new Float64Array(NK), off: run + 0.05 * bell(rand) + (s.good ? 0.5 : -0.5) * FLUID.siteShare.value }));
     this.took = new Float64Array(g.segs.length);  // mm3 that has run into the small airways of each segment so far
     this.comes = 0;                               // mm3/s on its way up to the tip

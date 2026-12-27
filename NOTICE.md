@@ -112,6 +112,15 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Vonk PE, Uniken Venema JAM, Hoekema A, et al. Jaw thrust versus the use of a boil-and-bite mandibular advancement device as a screening tool during drug-induced sleep endoscopy. J Clin Sleep Med. 2020;16(7):1021-1027. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7954074>
 - Australian and New Zealand College of Anaesthetists. PG09(G) Guideline on procedural sedation. 2023 (capnography, loss of tone in the throat).
 
+## Published sources for the lavage drill
+- Meyer KC, Raghu G, Baughman RP, et al. An official American Thoracic Society clinical practice guideline: the clinical utility of bronchoalveolar lavage cellular analysis in interstitial lung disease. Am J Respir Crit Care Med. 2012;185(9):1004-1014 (site, volumes, suction, return, and what the cells point to). <https://doi.org/10.1164/rccm.201202-0320ST>
+- British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults (oxygen, lavage volumes).
+- MSD Manual, Professional edition. Diffuse alveolar haemorrhage and pulmonary-renal syndrome (samples that get bloodier, and the tests for the cause). <https://www.msdmanuals.com/en-pt/professional/pulmonary-disorders/diffuse-alveolar-hemorrhage-and-pulmonary-renal-syndrome/diffuse-alveolar-hemorrhage>
+- Review of diffuse alveolar haemorrhage, 2019 (haemosiderin-laden macrophages). <https://pmc.ncbi.nlm.nih.gov/articles/PMC7247111>
+- EORTC/MSGERC consensus definitions of invasive fungal disease, 2020 (galactomannan). <https://pmc.ncbi.nlm.nih.gov/articles/PMC7486838>
+- Quantitative Pneumocystis PCR in lavage fluid, 2020. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7451042>
+- Cytomegalovirus definitions for trials in transplant recipients, 2024 update (viral load in lavage fluid). <https://pmc.ncbi.nlm.nih.gov/articles/PMC11426271>
+
 ## Published sources for lignocaine and cough
 
 - Du Rand IA, Blaikley J, Booton R, et al. British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults. Thorax. 2013;68 Suppl 1:i1-i44, and its appendix 8 (doses, onset, symptoms of toxicity). <https://thorax.bmj.com/content/68/Suppl_1/i1.long>
