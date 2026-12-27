@@ -143,6 +143,9 @@ export class Sounds {
   /** The monitor's tone for one beat. */
   beep(spo2) { if (this.set.on && this.machines && this.ctx.state === 'running') this.machines.beep(spo2); }
 
+  /** The monitor's alarm that is to be heard ('medium', 'high' or null), once a frame. */
+  alarm(level) { if (this.machines) this.machines.alarm(this.set.on && this.ctx.state === 'running' ? level : null); }
+
   /** The suction, the fluid and the room, once a frame (machines.js, follow). */
   follow(dt, now, on) { if (this.machines) this.machines.follow(dt, this.set.on ? now : null, this.set.on && on); }
 

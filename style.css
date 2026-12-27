@@ -51,6 +51,14 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .hud-spo2:not([data-o2=""])[data-o2]::after { content: attr(data-o2); display: block; font-size: 12px; margin-top: 3px; }
 .hud-spo2[data-low="1"] { color: var(--amber); }
 .hud-spo2[data-low="2"] { color: #ff6b5e; }
+/* the monitor's alarm, above the SpO2 reading */
+.hud-alarm { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 6px; }
+.alarm-banner { flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 10px; border: 0; border-radius: 3px; background: #b88600; color: #fff; font: 700 14px/24px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.02em; white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.55); cursor: pointer; }
+.alarm-banner[data-level="high"] { background: #d11f1f; }
+.alarm-silence { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border: 1px solid #4a5563; border-radius: 3px; background: #d9ee5f; color: #2c3300; font: 600 12px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; cursor: pointer; }
+.alarm-silence svg { width: 25px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.alarm-silence.on { background: #2a3440; color: #d9ee5f; border-color: #d9ee5f; }
+.alarm-silence:disabled { opacity: 0.35; cursor: default; }
 .hud-pleth { flex: 1 1 120px; min-width: 0; height: 30px; align-self: center; }
 .hud-status[data-phase="running"] { color: var(--green); }
 .hud-status[data-phase="paused"] { color: var(--amber); }

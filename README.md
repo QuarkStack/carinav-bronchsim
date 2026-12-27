@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.30.0-m5) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.31.0-m5) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -67,7 +67,7 @@ One file per subject, in `docs/`:
   `ScopeRod.prototype`; `rod-units.js` has the force unit). `lens-care.js` is the lens, the flush and the suction, `lavage.js` the aliquots' limits and the specimen pots, `fluid.js`
   the fluid in the airways, `alveoli.js` what a lavage washes out of the lung, `secretions.js` and `bleeding.js` what else is in it, `draw-up.js` and `bubbles.js` what
   suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm, `oxygen.js`
-  the oxygen level, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat
+  the oxygen level, `alarm.js` the monitor's alarms, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat
 - `src/audio`, `audio`: the sounds of a run: the recordings of the patient, and the monitor, suction and room, which are made as they go
 - `pictures`: the patient's face from outside, with its depth, and the gauze, hands and mask laid over it (`src/render/bedside.js`); the drawing and the logo's mark on the loading screen (`src/ui/loading.js`)
 - `serve.py`, `start-windows.bat`: the local server and the double-click launcher

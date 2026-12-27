@@ -11,7 +11,7 @@ export class SoundDialog extends SettingsDialog {
   constructor(root, sounds, hooks) { super(root); this.sounds = sounds; this.h = hooks; }
 
   show() { this.build(); this.root.hidden = false; }
-  hide() { this._turn = null; this.sounds.hush(); this.sounds.follow(0, null, false); this.root.hidden = true; this.h.onClose(); }
+  hide() { this._turn = null; this.sounds.hush(); this.sounds.follow(0, null, false); this.sounds.alarm(null); this.root.hidden = true; this.h.onClose(); }
   _changed() { this.h.onChange(); this.sync(); }
 
   build() {
@@ -22,7 +22,7 @@ export class SoundDialog extends SettingsDialog {
     for (const [k, label] of [['patient', 'Patient'], ['suction', 'Suction and fluid'], ['monitor', 'Monitor'], ['room', 'Room']]) this.parts[k] = this._range(card, label, 0, 1, 0.05, (v) => `${Math.round(100 * v)}%`, null, (v) => { set[k] = v; });
     this.froth = this._select(card, 'Fluid in the suction', Object.entries(FROTHS).map(([k, f]) => [k, f.name]), null, (k) => { set.froth = k; });
     const try_ = el('div', 'actions'), button = (text, play) => { const b = el('button', 'btn small', text); b.addEventListener('click', () => { this.sounds.wake(); play(); }); try_.append(b); };
-    button('Hear a coughing fit', () => this._cough()); button('Hear a laryngospasm', () => this._spasm()); button('Hear the suction', () => this._suction()); button('Hear the monitor', () => this._monitor());
+    button('Hear a coughing fit', () => this._cough()); button('Hear a laryngospasm', () => this._spasm()); button('Hear the suction', () => this._suction()); button('Hear the monitor', () => this._monitor()); button('Hear the alarms', () => this._alarms());
     this.said = el('p', 'muted gfx-help', '');
     const done = el('button', 'btn primary', 'Done'), foot = el('div', 'actions');
     done.addEventListener('click', () => this.hide());
@@ -38,7 +38,7 @@ export class SoundDialog extends SettingsDialog {
     this.volume.value = set.volume; this.volume.dispatchEvent(new Event('sync'));
     for (const k in this.parts) { this.parts[k].value = set[k]; this.parts[k].dispatchEvent(new Event('sync')); }
     this.froth.value = set.froth;
-    this.said.textContent = clips.length ? 'The first cough of a fit and the ones after it are different recordings, chosen by chance. A laryngospasm crows with each breath in as the cords close (stridor), is silent while they are shut, and crows again as they come apart; the two breaths after it are laboured. The monitor sounds with each beat, lower as the oxygen falls. The suction hisses all the time, and less the further its button is pressed, as the air is then drawn in at the tip of the scope; fluid froths in it.' : 'This copy of the simulator has no recordings of the patient.';
+    this.said.textContent = clips.length ? 'The first cough of a fit and the ones after it are different recordings, chosen by chance. A laryngospasm crows with each breath in as the cords close (stridor), is silent while they are shut, and crows again as they come apart; the two breaths after it are laboured. The monitor sounds with each beat, lower as the oxygen falls; its alarms chime every 2 s below 90% (yellow) and every second, an octave higher, below 80% (red), and go with the Monitor slider. The suction hisses all the time, and less the further its button is pressed, as the air is then drawn in at the tip of the scope; fluid froths in it.' : 'This copy of the simulator has no recordings of the patient.';
   }
 
   _cough() { this._over(() => false); [0, 0.75, 1.3].forEach((s, i) => setTimeout(() => this.sounds.cough({ first: i === 0, k: 1 - 0.08 * i }), 100 + 1000 * s)); }
@@ -82,9 +82,12 @@ export class SoundDialog extends SettingsDialog {
     });
   }
 
+  /** The yellow alarm three times, a moment of quiet, then the red one five times. */
+  _alarms() { this._over((s) => { this.sounds.alarm(s < 5.6 ? 'medium' : s > 6.6 && s < 11.5 ? 'high' : null); return s < 11.5; }); }
+
   /** each(s) once a frame, s since it began, until it returns false, another begins or the window closes. */
   _over(each) {
-    this.sounds.hush(); this.sounds.follow(0, null, false);
+    this.sounds.hush(); this.sounds.follow(0, null, false); this.sounds.alarm(null);
     const turn = this._turn = {}, began = performance.now();
     const go = () => { if (this._turn === turn && !this.root.hidden && each((performance.now() - began) / 1000)) requestAnimationFrame(go); };
     go();

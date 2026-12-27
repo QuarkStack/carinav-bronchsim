@@ -1,4 +1,4 @@
-// The sounds of the room (25/12/2026): the monitor, the suction, the froth it draws up, saline and lignocaine going in, and
+// The sounds of the room (25/12/2026; the monitor's alarms 27/12/2026): the monitor, the suction, the froth it draws up, saline and lignocaine going in, and
 // the air conditioning. No recordings: the browser makes them, from noise and short tones, out of what is happening in the run.
 // Nothing in a run depends on any of it, and its chance is its own (not in the replay).
 
@@ -59,6 +59,37 @@ export function froth(kind, n, sr, rand) {
   return x;
 }
 
+/**
+ * The chimes of the monitor's two alarms, rebuilt from measurements of a bedside monitor's (the pulse beeps heard with them left
+ * out): hz, the note; everyS, from the start of one to the next; partials, how loud each multiple of the note is; shape, how loud
+ * the whole is at s from its start, joined by straight lines, each a mean of three chimes. Each strikes and dies away like a bell.
+ */
+export const CHIMES = {
+  medium: { hz: 480.17, everyS: 2.04, partials: { 1: 1, 2: 0.244, 3: 0.858, 4: 0.034, 5: 0.197, 6: 0.016, 7: 0.015, 9: 0.015, 10: 0.006 },
+    shape: [[0, 0], [0.01, 0.8], [0.027, 1], [0.045, 0.95], [0.065, 0.65], [0.097, 0.609], [0.193, 0.568], [0.29, 0.499], [0.387, 0.387], [0.483, 0.31], [0.579, 0.241], [0.676, 0.193], [0.773, 0.139], [0.869, 0.092], [0.966, 0.06], [1.063, 0.031], [1.25, 0]] },
+  high: { hz: 960.22, everyS: 1.02, partials: { 1: 1, 2: 0.03, 3: 0.276, 4: 0.014, 5: 0.053 },
+    shape: [[0, 0], [0.005, 0.5], [0.0127, 1], [0.03, 0.85], [0.058, 0.768], [0.117, 0.776], [0.175, 0.633], [0.233, 0.574], [0.292, 0.562], [0.35, 0.5], [0.408, 0.424], [0.467, 0.375], [0.525, 0.303], [0.583, 0.245], [0.642, 0.19], [0.75, 0.11], [0.85, 0.07], [1, 0]] },
+};
+/** How loud a chime is at its peak, against the monitor's 0.16 for a beep (estimate; on the monitor measured the beeps were fainter still). */
+const CHIME = 0.55;
+
+/** One chime of that alarm, sr samples a second, 1 at its loudest. */
+export function chime(level, sr) {
+  const { hz, partials, shape } = CHIMES[level], n = Math.ceil(shape.at(-1)[0] * sr), x = new Float32Array(n), all = Object.entries(partials);
+  let most = 0;
+  for (let i = 0, j = 0; i < n; i++) {
+    const t = i / sr;
+    while (j < shape.length - 2 && t > shape[j + 1][0]) j++;
+    const [a, p] = shape[j], [b, q] = shape[j + 1];
+    let s = 0;
+    for (const [m, k] of all) s += k * Math.sin(2 * Math.PI * hz * m * t);
+    x[i] = s * (p + ((q - p) * (t - a)) / (b - a));
+    most = Math.max(most, Math.abs(x[i]));
+  }
+  for (let i = 0; i < n; i++) x[i] /= most;
+  return x;
+}
+
 export class Machines {
   /** ctx: the browser's audio. to: { suction, monitor, room }, where each goes. */
   constructor(ctx, to, rand = Math.random, kind = 'frothy') {
@@ -76,6 +107,7 @@ export class Machines {
     this.air = this._wind('lowpass', 210, 0.4, to.room);       // the air conditioning
     this.draught = this._wind('bandpass', 700, 0.4, to.room);
     this._flutter = 0; this.beeps = 0;
+    this._chimes = {}; this._alarm = null; this._rung = null; this._next = 0; // each alarm's chime once made; the alarm that is on, its last chime, and when the next is due
   }
 
   /** Noise without end through a filter, silent until it is turned up. */
@@ -125,6 +157,26 @@ export class Machines {
     this._ring('sine', hz, v('toneS'), 0.16);
     this._ring('triangle', 2 * hz, 0.7 * v('toneS'), 0.02); // (a small loudspeaker)
     this.beeps++;
+  }
+
+  /** Once a frame: the alarm that is to be heard, 'medium' or 'high', or null. A change is heard at once. */
+  alarm(level) {
+    const C = this.ctx, now = C.currentTime;
+    if (level !== this._alarm) {
+      if (this._rung) this._rung.gain.setTargetAtTime(0, now, 0.03);
+      this._alarm = level; this._rung = null; this._next = 0;
+    }
+    if (!level || now < this._next - 0.05) return; // (asked for a little ahead, so that the beat is even whatever the frame rate)
+    if (!this._chimes[level]) {
+      const x = chime(level, C.sampleRate), b = C.createBuffer(1, x.length, C.sampleRate);
+      b.getChannelData(0).set(x);
+      this._chimes[level] = b;
+    }
+    const src = C.createBufferSource(), g = C.createGain(), t = Math.max(now + 0.005, this._next);
+    src.buffer = this._chimes[level]; g.gain.value = CHIME;
+    src.connect(g).connect(this.to.monitor);
+    src.start(t);
+    this._rung = g; this._next = t + CHIMES[level].everyS;
   }
 
   /** One short tone of hz that lasts s. */

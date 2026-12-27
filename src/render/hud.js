@@ -17,6 +17,15 @@ import { LAVAGE, mmHgOf } from '../scope/lavage.js';
 import { Pots } from '../ui/pots.js';
 import { heaveAt } from '../anatomy/heave.js';
 
+/** The silence button's sign, as on a monitor: an alarm sounding, and a tick for "seen". */
+function silenceIcon() {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 38 24'); svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', 'M9 3 L2 17 H16 Z M13 2.5 Q18 5 18.5 11 M20 15 L24 21 L35 3');
+  svg.append(path);
+  return svg;
+}
+
 /** DualSense face buttons drawn as their symbols (the colours follow the controller's). */
 import { padIcon } from '../ui/pad-icons.js';
 const PAD_GLYPHS = { Cross: { text: '✕', cls: 'pad-x', icon: 'Cross' }, Circle: { text: '○', cls: 'pad-o', icon: 'Circle' }, Square: { text: '□', cls: 'pad-sq', icon: 'Square' }, Triangle: { text: '△', cls: 'pad-tri', icon: 'Triangle' } };
@@ -184,7 +193,14 @@ export class Hud {
     this.pleth = new Pleth(this.plethEl);
     const time = el('div', 'hud-time');
     time.append(this.timer, this.spo2El, this.status, this.plethEl);
-    run.append(time, this.whereEl, this.modeEl, this.nameBtn);
+    // the monitor's alarm (scope/alarm.js): its banner, which stays until it is tapped, and the silence button beside it
+    this.alarmEl = el('div', 'hud-alarm');
+    this.alarmBtn = el('button', 'alarm-banner');
+    this.alarmBtn.title = 'Tap to clear this banner';
+    this.silenceBtn = el('button', 'alarm-silence');
+    this.silenceBtn.append(silenceIcon(), this.silenceLeft = el('span', null, ''));
+    this.alarmEl.append(this.alarmBtn, this.silenceBtn);
+    run.append(this.alarmEl, time, this.whereEl, this.modeEl, this.nameBtn);
     // the folds: a line with the title and the main figure, and what opens under it
     this.foldEls = {};
     for (const [id, title] of FOLDS) {
@@ -369,6 +385,21 @@ export class Hud {
     for (const t of lp.points) this.learnList.append(el('li', null, t));
   }
 
+  /** The monitor's alarm: "DESAT 86 < 90" on yellow, "*** DESAT 77 < 80" on red. */
+  _alarm(A) {
+    const b = A && A.banner, silent = !!A && A.silentS > 0;
+    this.alarmBtn.hidden = !b;
+    this.silenceBtn.hidden = !(b || silent || (A && A.on));
+    if (b) { put(this.alarmBtn, `${b.level === 'high' ? '*** ' : ''}DESAT ${b.low} < ${b.below}`); this.alarmBtn.dataset.level = b.level; }
+    if (this.silenceBtn.hidden) return;
+    const left = silent ? Math.ceil(A.silentS) : 0;
+    this.silenceBtn.disabled = !silent && !A.on;
+    this.silenceBtn.classList.toggle('on', silent);
+    put(this.silenceLeft, silent ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '');
+    const says = silent ? 'Alarm silenced: press to hear it again' : 'Silence the alarm for 2 minutes';
+    if (this.silenceBtn.title !== says) { this.silenceBtn.title = says; this.silenceBtn.setAttribute('aria-label', says); this.silenceBtn.setAttribute('aria-pressed', String(silent)); }
+  }
+
   /** Per-frame update from drill.readout() plus UI state. */
   update(ro, drill, ui) {
     this.timer.textContent = fmtTime(ro.t);
@@ -385,6 +416,7 @@ export class Hud {
       put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.o2 = ro.prongs ? `O₂ ${ro.prongs} L/min` : ''; this.spo2El.dataset.low = low || '';
       this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, beats: drill.patient.beats, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
     }
+    this._alarm(ui.alarm);
     this.status.dataset.phase = ro.phase;
     put(this.foldEls.segments.info, `${ro.entered} / ${ro.available ?? 18} entered`);
     this.progressEl.textContent = String(ro.progress);

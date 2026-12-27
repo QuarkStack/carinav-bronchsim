@@ -44,6 +44,7 @@ import { OxygenWindow } from './ui/oxygen-window.js';
 import { OXYGEN_TUNING, oxygenTuning } from './scope/oxygen.js';
 import { Relief, Sounds, loadSound, saveSound } from './audio/sounds.js';
 import { fillResults } from './ui/results.js';
+import { MonitorAlarm } from './scope/alarm.js';
 import { BedsideCard, cardOf } from './ui/bedside-card.js';
 import { buildStart, readStart } from './ui/start-screen.js';
 import { loading } from './ui/loading.js';
@@ -288,6 +289,8 @@ for (const [name] of AIDS) {
 hud.nameBtn.addEventListener('click', (e) => { e.currentTarget.blur(); openNamer(); });
 hud.potBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sealPot(); });
 hud.wallBtn.addEventListener('click', (e) => { e.currentTarget.blur(); turnWall(); });
+hud.alarmBtn.addEventListener('click', (e) => { e.currentTarget.blur(); if (app.drill && app.drill.alarm) app.drill.alarm.clear(); });
+hud.silenceBtn.addEventListener('click', (e) => { e.currentTarget.blur(); if (app.drill && app.drill.alarm) app.drill.alarm.silence(); });
 
 hud.connectBtn.addEventListener('click', async () => {
   try {
@@ -1409,7 +1412,9 @@ function draw(dt) {
   document.body.classList.toggle('bedside', care.shown && care.now.out); // (and the touch controls, which would do nothing, make way for it)
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
   if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || lavageNotes(d, ro.live) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
+  if (!app.bench) (d.alarm ||= new MonitorAlarm()).step(ro.t, ro.spo2);
   hud.update(ro, d, {
+    alarm: app.bench ? null : d.alarm,
     replay: app.mode === 'replay', replaySpeed: app.replaySpeed, leverCmd: app.mode === 'replay' ? null : composer.lever,
     leverHold: (ds.connected && ds.lever.hold) || (pad.connected && !pad.suppressed && pad.lever.hold), clutch: !!(composer.last.buttons & BTN.clutch),
     wallMmHg: app.wallMmHg, wallKey: app.inputKind === 'keys' ? controlsFor('vacuum').keys[0] : '', potKey: potKey(),
@@ -1521,13 +1526,14 @@ function breathSound() {
   if (half) sounds.labour(half);
 }
 
-/** The suction, which runs all the time, the fluid it draws and the room, and the monitor's tone as each wave of the pulse trace starts: once a frame. */
+/** The suction, which runs all the time, the fluid it draws and the room, and the monitor's alarm, and its tone as each wave of the pulse trace starts: once a frame. */
 function roomSound(dt) {
   if (app.dialog === 'sound') return; // (its own to try)
   const d = app.drill, c = d && d.care, running = !!d && d.phase === 'running' && !document.hidden && !app.bench, P = hud.pleth;
   const on = running || (!!d && !app.bench && d.phase === 'ready' && app.overlay !== 'start' && !document.hidden);
   sounds.follow(dt, on ? { q: c.q, much: c.flow / c.drawMlS, fold: c.fold, blocked: c.blocked, pushes: c.pushing, doses: c.sprayS < CARE.doseS.value } : null, on);
   const news = P.pulse - (roomSound.pulse ?? P.pulse); roomSound.pulse = P.pulse;
+  sounds.alarm(running && d.alarm ? d.alarm.heard : null);
   if (running && news > 0 && news < 4) sounds.beep(d.patient.oxygen.spo2); // (more than that is a new run, or a jump in a replay)
 }
 
@@ -1637,7 +1643,7 @@ function showFps() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && app.bench) app.bench.end(true); // (a hidden page draws nothing)
   if (document.hidden && app.drill && app.drill.phase === 'running' && app.mode === 'live') togglePause(true);
-  if (document.hidden) sounds.follow(0, null, false); // (no more frames come to do it)
+  if (document.hidden) { sounds.follow(0, null, false); sounds.alarm(null); } // (no more frames come to do it)
   lastT = performance.now(); acc = 0;
 });
 

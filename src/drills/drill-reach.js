@@ -29,7 +29,7 @@ import { drawCase } from './bal-cases.js';
 import { BalSteps } from './bal.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.30.0-m5';
+export const SIM_VERSION = '0.31.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];

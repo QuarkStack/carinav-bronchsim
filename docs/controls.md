@@ -139,7 +139,9 @@ again as they come apart. While they are shut there is nothing to hear, and the 
 The room is made by the program as it goes, with no recordings (0.24.0, suction reworked in 0.24.1, `src/audio/machines.js`):
 
 - **Monitor:** a tone with each wave of the pulse trace, 880 Hz at 100% and lower by the same step for each 1% less (about 660 Hz at 90%, 490 at 80%). Pulse oximeters on sale
-  start at 479 to 921 Hz, and half of them use equal steps to the ear like this ([Loeb 2016](https://experts.arizona.edu/en/publications/the-sounds-of-desaturation-a-survey-of-commercial-pulse-oximeter-/)). It follows the number on the monitor, so it is as late as that is. There are no alarms.
+  start at 479 to 921 Hz, and half of them use equal steps to the ear like this ([Loeb 2016](https://experts.arizona.edu/en/publications/the-sounds-of-desaturation-a-survey-of-commercial-pulse-oximeter-/)). It follows the number on the monitor, so it is as late as that is.
+- **Alarms** (0.31.0, below): the yellow one is a bell of 480 Hz every 2 s, the red one a bell an octave higher every second. Both are built from measurements of a
+  bedside monitor's chimes: pitch, overtones, beat and the way each dies away. How loud they are against the beeps is an estimate. They go with the Monitor slider.
 - **Suction:** a hiss that never stops, as the suction runs all the time. It is loudest with the button up, when the air goes in at the valve, and drops the further
   the button is pressed, as more is drawn up from the tip instead: to about a third in air, a fifth in fluid, and least when the wall or a clot shuts the channel. Fluid
   comes up as froth, thousands of tiny bubbles bursting over a rush of fluid, with a choice of three (**Fluid in the suction**, in the Sound window: frothy, fine foam,
@@ -149,6 +151,22 @@ The room is made by the program as it goes, with no recordings (0.24.0, suction 
 **Sound** (start menu, or pause menu) has a switch, the volume, a slider for each
 part (patient, suction and fluid, monitor, room) and a button to try each; M turns it on and off during a run. The setting is kept in the browser. A browser keeps a page silent until
 the first click or key press on it, so a page opened straight into a run is silent until then. Sound changes nothing in a run or a replay.
+
+## SpO₂ alarms (0.31.0)
+
+| | Yellow, medium priority | Red, high priority |
+| --- | --- | --- |
+| Starts | SpO₂ under 90% for 10 s without a break | under 80% for 5 s without a break |
+| Stops | at 90% or more for 3 s | at 80% or more for 3 s, back to yellow if still under 90% |
+| Banner, above the SpO₂ | `DESAT 86 < 90` | `*** DESAT 77 < 80`, in place of the yellow one |
+
+The banner gives the lowest reading of this fall and the limit it went under, and stays, also after the alarm has stopped, until you click or tap it. That
+clears the banner only: an alarm that is still on goes on sounding. The button beside it (a bell and a tick) silences the chimes for 2 minutes, with the time left on it,
+or until the red alarm starts; press it again to hear them sooner. All of it goes by the number on the monitor and the clock of the run, in both
+modes and in replays, and changes nothing in the run (`src/scope/alarm.js`).
+
+A run ends at 75% SpO₂, or 85% where fluid in the lung is the cause, so the red alarm has little time: with the cords left shut the reading goes from under 80% to 75% in about 9 s. That is why its delay is 5 s and not the 10 s of
+the yellow one. Where fluid is the cause the run ends before red is reached. Both delays and limits are single values at the top of `src/scope/alarm.js`.
 
 ## Debug panel (backtick)
 
