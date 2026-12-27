@@ -249,4 +249,4 @@ where it lies differs from run to run and a replay repeats it.
 - Suction held on the wall until it bleeds now also leaves a trace of blood in the airway, at most 0.1 mL.
 
 **How fast the segment bleeds, how soon it stops, how long wedging takes to stop it, and how clot washes and comes up are estimates**, and there
-is no cold saline, adrenaline or blocker yet. This is a way to practise clearing blood and finding where it comes from, not a haemoptysis protocol. The debug panel has sliders for how fast it bleeds and when it clots.
+is no cold saline or adrenaline for it: those are in the bleeding drill (`drills.md`), which bleeds eight times as fast. This is a way to practise clearing blood and finding where it comes from, not a haemoptysis protocol. The debug panel has sliders for how fast it bleeds and when it clots.

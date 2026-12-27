@@ -451,6 +451,9 @@ body.input-pad .namer-legend .legend-keys, body.input-keys .namer-legend .legend
 .chk { font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); }
 .chk.ok { background: var(--green-bg); border-color: #2f7a55; }
 .chk.no { background: #3d1f1c; border-color: #7a3a33; }
+ul.bleed-remarks { list-style: none; padding: 0; margin: 8px 0; flex-direction: column; align-items: flex-start; }
+.bleed-remarks .chk { font-size: 13px; padding: 3px 8px; }
+.sum-table .sum-points { margin: 0; padding: 0; list-style: none; }
 .sum-points { margin: 4px 0 8px; padding-left: 20px; }
 .sum-points li { margin: 4px 0; }
 

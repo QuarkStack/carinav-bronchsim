@@ -1,0 +1,75 @@
+// The bleeding drill (0.32.0): brisk bleeding after a biopsy, the wedge, what is given down the channel, blood that counts against the saturation, and the same run again from its replay.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { anatomy, scopes, scoring } from './helpers.mjs';
+import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
+import { Autopilot } from '../src/drills/autopilot.js';
+import { BLEED_CASE, BLEED_REFS, drawBleed } from '../src/drills/bleed-case.js';
+import { bleedNotes, bleedRemarks, clock } from '../src/drills/bleed.js';
+import { BRISK, TREATMENTS, TREATS } from '../src/scope/brisk-bleed.js';
+import { Oxygen } from '../src/scope/oxygen.js';
+
+const { airway, sdf } = anatomy();
+/** A run whose biopsies have just been taken: run(s, frame) goes on from there, with the scope held still unless frame says otherwise. */
+function biopsied(seed = 'a') {
+  const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed, drill: 'bleed', mode: 'practice', secretions: 'thick', coughs: 'none' });
+  const p = new Autopilot(airway, d.bleed.case.slot); let f;
+  for (let n = 0; n < 9000 && !d.bleed.site; n++) d.tick(f = p.frame(d.rod, sdf.locate(d.rod.tipPos())));
+  assert.ok(d.bleed.site, 'biopsies taken');
+  return [d, (s, o = {}) => { for (let k = 0; k < s * 120 && !d.rescue.ends; k++) d.tick({ advance: 0, roll: f.roll, lever: f.lever, suction: 0, buttons: 0, ...o }); }];
+}
+const inside = (d) => d.scorer.slots[d.bleed.case.slot].inside, note = (d) => bleedNotes(d.bleed, inside(d), d.care).title;
+
+test('the case: one of the basal segments by seed, a story and points with sources, doses that are published', () => {
+  const all = [0, 1, 2, 3, 4].map((n) => drawBleed(airway, n)); assert.equal(new Set(all.map((c) => c.slot)).size, 5);
+  for (const c of all) assert.ok(c.words && !/[{}]/.test(c.story) && !c.story.includes(c.slot) && c.much >= 0.8 && c.much <= 1.2);
+  assert.ok(BLEED_CASE.points.length >= 6 && BLEED_CASE.refs.every((r) => BLEED_REFS[r]));
+  assert.deepEqual(TREATS, ['cold', 'txa', 'adr']); assert.equal(TREATMENTS.adr.most, 3);
+  for (const x of [...Object.values(BRISK), ...Object.values(TREATMENTS)]) assert.ok(x.basis && x.note);
+  assert.equal(clock(65.4), '1:05'); assert.equal(clock(59.7), '1:00');
+});
+
+test('nothing bleeds before the biopsies; left alone it fills the lung, and the run ends for the saturation in 3 to 5 minutes', () => {
+  const e = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed: 'a', drill: 'bleed', coughs: 'none' });
+  assert.ok(!e.act('cold')); e.tick({ advance: 0.5, roll: 0, lever: 0, suction: 0, buttons: 0 }); assert.ok(!e.act('cold'), 'nothing to treat yet'); assert.match(note(e), /go to R|go to L/);
+  assert.equal(e.secretions, 'none'); e.finish(); assert.equal(e.summary.bleed.biopsyS, null); assert.match(bleedRemarks(e.summary.bleed)[0].text, /no biopsies/);
+  const [d, run] = biopsied(); assert.deepEqual(d.bleed.take(), ['biopsy']);
+  run(20, { advance: -1 }); assert.match(note(d), /wedge the scope/); run(320, { lever: 0 });
+  assert.equal(d.rescue.ends, 'desat'); d.finish();
+  const b = d.summary.bleed; assert.ok(b.forS > 180 && b.forS < 300, `${b.forS}`); assert.ok(b.lostMl > 100 && !b.stopped && b.ends === 'desat');
+});
+
+test('the wedge alone stops it in three minutes; letting go too soon loosens the clot', () => {
+  const [d, run] = biopsied(); run(1); assert.ok(d.care.wedged > 0.9); assert.match(note(d), /Hold the wedge/);
+  // (the bleeding by itself from here on: the scope, which takes most of the time, does not move)
+  const S = d.bleed.site, C = d.care, tick = (s, slice) => { for (let k = 0; k < s * 20 && !S.stopped; k++) S.step(0.05, slice, C.tipR); };
+  tick(100, C.slice); const seal = S.seal; assert.ok(seal > 0.5 && !S.stopped); tick(15, -1); assert.ok(S.seal < seal - 0.5, `${S.seal}`);
+  const before = S.t; tick(400, C.slice); assert.ok(S.stopped && S.t - before > 120 && S.t - before < 185, `${S.t - before}`);
+  const [e, on] = biopsied(); e.bleed.site.seal = 0.98; on(5); assert.ok(e.bleed.site.stopped); assert.match(note(e), /has stopped/); e.finish();
+  const b = e.summary.bleed; assert.ok(b.lostMl < 5 && b.wedge.lost === 0 && b.low >= 95); assert.ok(bleedRemarks(b).every((r) => r.ok)); assert.equal(e.summary.lensCare.bleeding.stopped, true);
+});
+
+test('cold saline, tranexamic acid and adrenaline into the wedge shorten it; the heart races; three doses at the most; suction on the clot starts it again', () => {
+  const [d, run] = biopsied('b'); assert.ok(d.act('cold')); assert.ok(!d.act('txa'), 'one at a time'); run(20); d.act('txa'); run(15); d.act('adr'); run(90);
+  const S = d.bleed.site; assert.ok(S.stopped && S.stoppedS < 145, `${S.stoppedS}`); assert.ok(d.patient.races > 15);
+  assert.ok(d.act('adr')); run(1); assert.ok(d.act('adr')); run(1); assert.ok(!d.act('adr'), 'no fourth');
+  run(5, { suction: 1 }); assert.ok(!S.stopped && S.again === 1); assert.ok(d.bleed.take().includes('again')); d.finish();
+  const b = d.summary.bleed; assert.equal(b.treats.length, 5); assert.ok(b.treats.slice(0, 3).every((t) => t.reached === 1 && t.kept > 0.9)); assert.ok(b.treats[4].kept < 0.9, 'sucked up again');
+  assert.equal(d.summary.lensCare.treatments, 5); assert.ok(bleedRemarks(b).some((r) => !r.ok && /fresh clot/.test(r.text)));
+  // the same again from the replay
+  const again = rerunReplay(d.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring }).drill;
+  assert.deepEqual(again.summary.bleed, b); assert.equal(again.rod.stateHash(), d.rod.stateHash());
+});
+
+test('a dose given from the bronchus intermedius hardly gets there', () => {
+  const [d, run] = biopsied('b'); run(5, { advance: -0.5 }); d.act('adr'); run(2); d.finish();
+  const b = d.summary.bleed; assert.ok(b.treats[0].reached < 0.3); assert.ok(bleedRemarks(b).some((r) => !r.ok && /little or nothing/.test(r.text)));
+});
+
+test('blood counts against the saturation wherever it lies, and sucking it back lessens the fall; a lavage is as it was', () => {
+  const O = new Oxygen(), go = (s, o) => { for (let k = 0; k < s * 20; k++) O.step(0.05, 1, o); };
+  go(240, { bloodMl: 100 }); const low = O.spo2, drop = O.drop; assert.ok(drop > 6.5 && drop < 7.2, `${drop}`); go(120, { bloodMl: 30 }); assert.ok(O.drop < 2.5 && O.spo2 > low, `${O.drop} ${O.spo2}`);
+  const lavage = (after) => { const L = new Oxygen(); for (let k = 0; k < 3600; k++) L.step(0.05, 1, { lungMl: k < 2400 ? 100 : after }); return L.drop; };
+  assert.equal(lavage(30), lavage(100));
+  const plain = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed: 'a' }); assert.equal(plain.bleed, null); assert.ok(!plain.act('cold')); assert.equal(plain.care.fluid.set.clotS, 300);
+});

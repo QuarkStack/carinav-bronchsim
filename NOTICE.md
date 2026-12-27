@@ -121,6 +121,13 @@ While the cords are locked shut, or a relaxed throat has fallen back (`spasm` an
 - Quantitative Pneumocystis PCR in lavage fluid, 2020. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7451042>
 - Cytomegalovirus definitions for trials in transplant recipients, 2024 update (viral load in lavage fluid). <https://pmc.ncbi.nlm.nih.gov/articles/PMC11426271>
 
+## Published sources for the bleeding drill
+- Tranexamic acid versus adrenaline for controlling iatrogenic bleeding during flexible bronchoscopy, a multicentre randomised double-blind trial. Chest. 2023 (PMID 36273651: cold saline first, then 100 mg or 0.2 mg, up to three doses; alike in how often it stopped).
+- British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults, 2013, appendix 6 (bleeding: cold saline, adrenaline, wedging, a balloon). <https://www.brit-thoracic.org.uk/document-library/guidelines/bronchoscopy/appendix-6-management-approach-to-bleeding-at-bronchoscopy>
+- Iatrogenic bleeding during flexible bronchoscopy: risk factors, prophylactic measures and management. ERJ Open Res. 2017;3(2):00084-2016 (wedging without suction, the arrhythmias adrenaline can cause). <https://pmc.ncbi.nlm.nih.gov/articles/PMC5478796>
+- Folch EE, et al. Standardized definitions of bleeding after transbronchial lung biopsy: a Delphi consensus statement from the Nashville Working Group. Chest. 2020. <https://pmc.ncbi.nlm.nih.gov/articles/PMC7403751>
+- Ventricular fibrillation after adrenaline given down the bronchoscope, 2024. <https://pmc.ncbi.nlm.nih.gov/articles/PMC11390090>
+
 ## Published sources for lignocaine and cough
 
 - Du Rand IA, Blaikley J, Booton R, et al. British Thoracic Society guideline for diagnostic flexible bronchoscopy in adults. Thorax. 2013;68 Suppl 1:i1-i44, and its appendix 8 (doses, onset, symptoms of toxicity). <https://thorax.bmj.com/content/68/Suppl_1/i1.long>

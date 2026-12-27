@@ -150,6 +150,28 @@ aliquot, about 3% of the first pot and 15 to 20% of the third or fourth; in the 
 the others. These lungs start 1 to 4% lower on the oxygen monitor. How much of a lavage comes back differs from one patient to the next in
 the sim, as published; in this drill it is never under the average, so that technique decides and not luck.
 
+## Bleeding after a biopsy (0.32.0, 27/12/2026)
+
+One case, `src/drills/bleed-case.js`: biopsies are planned from a basal segment (RB8, RB9, RB10, LB9 or LB10, another one in each run), which the
+panel names. Once the tip has stayed in it for 3 s the biopsies are taken and it bleeds briskly. The run ends with Esc, then Finish, or when the
+saturation ends it. `?drill=bleed` opens it. In practice the notes beside the view say what comes next and when it has stopped; training says
+only what the team would, that the biopsies were taken.
+
+- **Stay in and wedge.** Once the first 5 mL has filled the segment, a wedged scope holds back 85% of it, and in 3 minutes the clot seals the place. Let go
+  before that, with no drug working, and the clot is gone again within half a minute. Suction held on in the segment halves the speed of the sealing.
+- **Down the channel** (the saline menu, F or R2, has other lines in this drill): cold saline 10 mL, as often as needed; tranexamic acid 100 mg in 2 mL and
+  adrenaline 0.2 mg in 2 mL, three doses of each at the most. Cold saline slows it at once, for about a minute; adrenaline within half a minute, for some six
+  minutes, and the heart goes faster; tranexamic acid mainly helps the clot. All of a dose gets there with the scope wedged in that segment, 60% with it loose
+  in it, little from further up and none from anywhere else. Suction within half a minute draws it off again.
+- **Once it has stopped**, the clot has to be left alone: 3 s of suction in that segment pulls it off and it bleeds again at about half the rate. What has run into the other
+  airways is there to be cleared.
+- **The saturation**: in this drill all the fluid below the cords counts, wherever it lies, so blood sucked back lessens the fall. Nothing done at all ends the run after about 4 minutes.
+
+With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
+and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones
+(`NOTICE.md`). How fast it bleeds (about 40 mL a minute, a fifth more or less from run to run), how long it takes to seal and how much each drug helps are
+estimates (`src/scope/brisk-bleed.js`, each with its basis). The patient stays on their back; position, a balloon and calling for help in this drill are still to come.
+
 ## Lost-scope start
 
 Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random

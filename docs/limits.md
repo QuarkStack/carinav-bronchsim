@@ -60,6 +60,9 @@
 - Rigid tip, bending-section length, every stiffness, and the contact and excess-force thresholds are estimates
   waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
   stiffness ratio is taken (conservatively) from a colonoscope measurement.
+- The bleeding drill has one case, always from a basal segment, and nothing in it is scored yet. Its rate, the time to seal and the effect of each
+  drug are estimates. The patient cannot be turned onto the bleeding side, there is no balloon or blocker, the drugs have no side effects but a faster
+  heart, and there is no blood pressure. The 6 mm therapeutic scope may not reach LB9.
 - The lavage drill has one step order and three cases. The lungs of the cases, the limits for contamination and for time without oxygen, and
   the look of the pots are estimates. The patient does not worsen by themselves, the pots are not sent anywhere, and consent, the coagulation
   screen and the care afterwards are not played.

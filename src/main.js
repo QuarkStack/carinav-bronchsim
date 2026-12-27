@@ -24,6 +24,9 @@ import { readReplay, saveRun, loadReplay } from './debug/replay.js';
 import { saveTargetRun } from './drills/segment-stats.js';
 import { learningFor, upperLearning } from './ui/learning.js';
 import { caseLine } from './ui/bal-results.js';
+import { bleedLine } from './ui/bleed-results.js';
+import { bleedNotes } from './drills/bleed.js';
+import { TREATMENTS } from './scope/brisk-bleed.js';
 import { balNotes } from './drills/bal.js';
 import { BAL_IDS } from './drills/bal-cases.js';
 import { ControllerLog } from './debug/gyro-readings.js';
@@ -50,7 +53,7 @@ import { buildStart, readStart } from './ui/start-screen.js';
 import { loading } from './ui/loading.js';
 import { $, el, lowerFirst } from './ui/dom.js';
 import { PadMenu } from './ui/pad-menu.js';
-import { SalineMenu, CHOICES } from './ui/saline-menu.js';
+import { SalineMenu, CHOICES, BLEED_CHOICES } from './ui/saline-menu.js';
 import { LAVAGE } from './scope/lavage.js';
 import { Legend } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
@@ -444,7 +447,7 @@ function presetTag() {
 function newRun() {
   if (!app.sdf) return; // nothing built yet: Start does it
   // secretions lie somewhere else in every run (random anatomy draws a new seed by itself)
-  if ((app.secretions !== 'none' || app.drillType === 'lavage') && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
+  if ((app.secretions !== 'none' || ['lavage', 'bleed'].includes(app.drillType)) && app.anatomy.mode !== 'random' && !app.seedAsked) app.seed = freshSeed();
   const { scopes, scoring } = app.data;
   const make = (lostStart) => new ReachDrill({
     airway: app.airway, sdf: app.sdf, scopes, scoring, presetId: app.presetId, overrides: app.overrides,
@@ -469,9 +472,9 @@ function newRun() {
     }
   } else app.drill = make(null);
   app.shownTarget = undefined;
-  hud.setTarget(app.drill.bal ? caseLine(app.drill.bal.case, app.runMode === 'training') : null);
+  hud.setTarget(planLine(app.drill, app.runMode === 'training'));
   app.mode = 'live';
-  closeNamer(); saline.reset(); pushes.flush = false; app.wallMmHg = LAVAGE.fullMmHg.value;
+  closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); pushes.flush = false; app.wallMmHg = LAVAGE.fullMmHg.value;
   rumbleGate.reset();
   bumps.reset(); pushBumps.reset();
   // training and the naming drill start every run with all aids hidden; practice reach turns them back on after
@@ -509,8 +512,12 @@ function drawTargets(choice) {
   return out;
 }
 
-/** The lavage drill's notes: what to do now, in the learning points' place. */
-function lavageNotes(d, live) {
+/** The plan of a case, for the panel, or null. */
+function planLine(d, training) { return d.bal ? caseLine(d.bal.case, training) : d.bleed ? bleedLine(d.bleed.case) : null; }
+
+/** A case's notes: what to do now, in the learning points' place. */
+function caseNotes(d, live) {
+  if (d.bleed) return bleedNotes(d.bleed, d.scorer.slots[d.bleed.case.slot].inside, d.care);
   if (!d.bal) return null;
   const b = live && app.airway.byId[live.branch];
   return balNotes(d.bal, d.care, (b && b.slot) || null);
@@ -702,8 +709,14 @@ const pushes = { was: false, flush: false, first: false, finger: false }; // the
 window.addEventListener('pointerup', () => { pushes.finger = false; });
 window.addEventListener('pointercancel', () => { pushes.finger = false; });
 
-/** A line of the menu was chosen: an aliquot goes in to the end, and the flush for as long as the control stays down (2 to 5 mL). */
+/** A line of the menu was chosen: an aliquot or a treatment goes in to the end, and the flush for as long as the control stays down (2 to 5 mL). */
 function pushSaline(ml, finger) {
+  if (TREATMENTS[ml]) {
+    const d = app.drill, T = TREATMENTS[ml], n = d.care.treated[ml];
+    if (d.act(ml)) toast(`${T.name}, ${T.dose}${T.most < 5 ? `: dose ${n + 1} of ${T.most}` : ''}.`, 2500);
+    else toast(!d.care.site ? 'Nothing is bleeding yet.' : n >= T.most ? `${T.name}: ${T.most} doses are the most. Hold the wedge, or repeat the cold saline.` : 'Wait until the last one is in.', 4000);
+    return;
+  }
   if (ml) { app.drill.act(`saline:${ml}`); showLegend(); return; }
   pushes.flush = pushes.first = true; pushes.finger = finger;
 }
@@ -719,7 +732,7 @@ function salinePressed(d) {
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
   const { keys, pads } = controlsFor('flush'), k = (app.inputKind === 'pad' ? pads : keys)[0];
-  saline.show(app.inputKind === 'touch' ? '' : app.inputKind === 'pad' ? `↑ ↓ to choose, ${k || 'Cross'} to give it, Circle to close` : `↑ ↓ or 1 to ${CHOICES.length} to choose, ${k || 'Enter'} to give it, Esc to close`);
+  saline.show(app.inputKind === 'touch' ? '' : app.inputKind === 'pad' ? `↑ ↓ to choose, ${k || 'Cross'} to give it, Circle to close` : `↑ ↓ or 1 to ${saline.choices.length} to choose, ${k || 'Enter'} to give it, Esc to close`);
 }
 
 /** Whether the flush is still going in this tick (held: the control is down). */
@@ -777,8 +790,8 @@ function startReplay(buffer) {
   const go = () => {
     app.drill = new ReachDrill({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring, ...optionsOf(h) });
     app.shownTarget = undefined;
-    hud.setTarget(app.drill.bal ? caseLine(app.drill.bal.case, false) : null);
-    closeNamer(); saline.reset();
+    hud.setTarget(planLine(app.drill, false));
+    closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES);
     beginView(app.drill);
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
@@ -1323,6 +1336,7 @@ function advanceRun(d, frame) {
   gateTick(d, frame);
   targetTick(d);
   lensNotes(d);
+  bleedNews(d);
   patientNotes(d);
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
   if (d.phase === 'finished') onFinished();
@@ -1411,7 +1425,7 @@ function draw(dt) {
   document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
   document.body.classList.toggle('bedside', care.shown && care.now.out); // (and the touch controls, which would do nothing, make way for it)
   if (!gfx.drops && ['drops', 'mucus', 'blood', 'fog'].includes(ro.lens)) ro.lens = 'clear'; // not drawn (Graphics)
-  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || lavageNotes(d, ro.live) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
+  if (app.ui.learn && app.learning) hud.setLearn(upperLearning(app.learning, ro.live && ro.live.region, ro) || caseNotes(d, ro.live) || learningFor(app.learning, app.airway && app.airway.byId, ro.live && ro.live.branch));
   if (!app.bench) (d.alarm ||= new MonitorAlarm()).step(ro.t, ro.spo2);
   hud.update(ro, d, {
     alarm: app.bench ? null : d.alarm,
@@ -1502,6 +1516,15 @@ function lensNotes(d) {
     if (aboutLens && !gfx.drops) continue; // nothing on the lens is drawn (Graphics)
     const done = e === 'gauze' || e === 'unblocked';
     if (done || e === 'blocked' || d.mode !== 'training') toast(LENS_NOTES[e], done ? 2500 : 6000);
+  }
+}
+
+/** The biopsies, which the team announces; that it has stopped, or begun again, only in practice. */
+function bleedNews(d) {
+  if (!d.bleed) return;
+  for (const e of d.bleed.take()) {
+    if (e === 'biopsy') toast(`Biopsies taken from ${d.bleed.case.slot}. It is bleeding.`, 5000);
+    else if (d.mode !== 'training') toast(e === 'stopped' ? 'The bleeding has stopped. Leave the clot where it is.' : 'It is bleeding again: the suction pulled the clot off.', 6000);
   }
 }
 
@@ -1684,7 +1707,7 @@ async function main() {
   app.approach = params.get('approach') || prefs.approach || 'head';
   app.runMode = (params.get('mode') || prefs.mode) === 'training' ? 'training' : 'practice';
   const drillPref = params.get('drill') || prefs.drill;
-  app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : ['target', 'lavage'].includes(drillPref) ? drillPref : drillPref === 'bal' ? 'lavage' : 'segment-reach';
+  app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : ['target', 'lavage', 'bleed'].includes(drillPref) ? drillPref : drillPref === 'bleeding' ? 'bleed' : drillPref === 'bal' ? 'lavage' : 'segment-reach';
   const casePref = params.get('case') || prefs.balCase;
   app.balCase = BAL_IDS.includes(casePref) ? casePref : BAL_IDS[0];
   // '+' in a query string reads as a space (LB1+2, LB7+8); Bubblesheet's CT atlas calls LB7+8 'LB8'
@@ -1692,7 +1715,7 @@ async function main() {
   app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';
   app.from = params.get('from') === 'bubblesheet' ? 'bubblesheet' : null;
   const swPref = params.get('start') || prefs.startWhere;
-  app.startWhere = (swPref === 'lost' && app.drillType !== 'lavage') || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
+  app.startWhere = (swPref === 'lost' && !['lavage', 'bleed'].includes(app.drillType)) || (swPref === 'mouth' && app.data.upper) ? swPref : 'trachea';
   const secPref = params.get('secretions') || prefs.secretions;
   app.secretions = SECRETIONS.includes(secPref) ? secPref : 'none';
   const coughPref = params.get('coughs') || prefs.coughs;

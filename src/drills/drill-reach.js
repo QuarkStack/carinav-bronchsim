@@ -27,9 +27,12 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { drawCase } from './bal-cases.js';
 import { BalSteps } from './bal.js';
+import { drawBleed } from './bleed-case.js';
+import { BleedRun } from './bleed.js';
+import { BRISK, TREATS } from '../scope/brisk-bleed.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.31.1-m5';
+export const SIM_VERSION = '0.32.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -129,7 +132,8 @@ export class ReachDrill {
     this.drill = DRILLS.includes(o.drill) ? o.drill : 'segment-reach';
     const the = this.drill === 'lavage' ? drawCase(o.balCase, o.airway, seedNumber(o.seed)) : null;
     this.bal = the ? new BalSteps(the, o.airway) : null;
-    this.secretions = !the && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
+    this.bleed = this.drill === 'bleed' ? new BleedRun(drawBleed(o.airway, seedNumber(o.seed)), o.airway) : null;
+    this.secretions = !the && !this.bleed && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
     // the patient first: it brings the cords, which the scope and the lens are measured against, back to rest
     const mouth = this.start === 'mouth';
@@ -204,6 +208,7 @@ export class ReachDrill {
       sdf: o.sdf, presetId: this.presetId, tipR: v(this.preset.distal_od_mm) / 2, nearMm: (v(this.preset.depth_of_field_mm) || [3])[0],
       gap: this.lensMm, seed: o.seed, cold: this.start === 'mouth', tuning: this.overrides.fluid, secretions: this.secretions, lung: the ? the.lung : null,
     });
+    if (this.bleed && !(this.overrides.fluid && this.overrides.fluid.clotS)) this.care.fluid.set.clotS = BRISK.clotS.value;
     this.rescue = new Rescue(this.patient, this.care, o.acts === null);
   }
 
@@ -356,13 +361,13 @@ export class ReachDrill {
 
   /**
    * Do one of ACTS (rescue.js) for the patient, or a step of a lavage: 'saline:20' (30, 60) pushes an aliquot, 'saline:0' stops
-   * it, 'pot' seals the specimen pot (lavage.js). Returns whether it could be done now.
+   * it, 'pot' seals the specimen pot (lavage.js); or one of TREATS for a segment that bleeds (brisk-bleed.js). Returns whether it could be done now.
    */
   act(id) {
     const saline = /^saline:(\d+)$/.exec(id);
     if (this.phase === 'ready' && (id === 'prongs' || saline)) this._begin(); // oxygen may well go on before the scope moves: the run starts with it
     if (this.phase !== 'running') return false;
-    if (saline || id === 'pot' ? this.rescue.out || !(saline ? this.care.instil(Number(saline[1])) : this.care.trap.seal()) : !this.rescue.act(id)) return false;
+    if (TREATS.includes(id) ? this.rescue.out || !this.care.treat(id) : saline || id === 'pot' ? this.rescue.out || !(saline ? this.care.instil(Number(saline[1])) : this.care.trap.seal()) : !this.rescue.act(id)) return false;
     this.acts.push({ tick: this.ticks, act: id });
     return true;
   }
@@ -401,6 +406,7 @@ export class ReachDrill {
     });
     this.rescue.update(this.dt, this.rod.insertion, q.advance < 0);
     if (this.bal) this.bal.update(this.dt, { care: this.care, tip: this.scorer.live.branch, lensMm: this.lensMm, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask });
+    if (this.bleed) this.bleed.update(this.dt, { care: this.care, lens: this.lens, inside: this.scorer.slots[this.bleed.case.slot].inside, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask });
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -518,6 +524,10 @@ export class ReachDrill {
     if (this.bal) {
       const O = this.summary.patient.oxygen;
       this.summary.bal = this.bal.summary(this.summary.lensCare.lavage || null, { start: O.start, low: O.low, ends: O.ends || (this.summary.patient.spasm || {}).ends || null, oxygenS: O.at });
+    }
+    if (this.bleed) {
+      const O = this.summary.patient.oxygen;
+      this.summary.bleed = this.bleed.summary(this.care.count, O, O.ends || (this.summary.patient.spasm || {}).ends || null);
     }
     if (this.lost) this.summary.lostStart = { ...this.lost };
     if (this.upperSteps) {

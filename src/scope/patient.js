@@ -122,6 +122,7 @@ export class Patient {
     this.oxygen = new Oxygen(o.oxygen, o.ill || 0); // every run: a laryngospasm shuts the airway, fluid down in the lung keeps the blood from the air, and oxygen can be given
     this.throat = this.upper && o.relaxed ? new RelaxedThroat(this.upper) : null;
     this.moves = MOVES.includes(o.moves) ? o.moves : 'none';
+    this.races = 0; // beats a minute more, for adrenaline (brisk-bleed.js)
     this.heave = this.moves === 'none' ? null : still(); // where the lungs are in their breath and beat, for the scope (rod.js) and the picture
     this.motion = { ...MOTION, ...(o.motion || {}) }; this._motion = { ...this.motion }; // as set, and as it is now: a change comes on over a moment
     this.chest = 0;         // how full the lungs are: 0 at the end of a quiet breath out, 1 at the end of a quiet breath in
@@ -284,9 +285,12 @@ export class Patient {
    */
   _oxygen(dt, care, rescue) {
     const down = care.fluid && care.fluid.total ? care.fluid.total() : null;
+    const S = care.site, brisk = down && S && S.mlS > 0; // (brisk-bleed.js)
+    this.races = brisk ? S.races : 0;
     this.oxygen.step(dt, this.spasm ? this.spasm.air : 1, {
       prongs: rescue ? rescue.prongs : 0, mask: !!rescue && rescue.mask,
       lungMl: down ? down.distal + down.gone - (down.coughed || 0) : 0, suction: Math.min(1, care.q || 0), lying: down ? down.saline || 0 : 0,
+      ...(brisk ? { bloodMl: down.airways + down.thick + down.distal + down.gone - (down.coughed || 0) } : {}),
     });
   }
 
@@ -316,7 +320,7 @@ export class Patient {
     this.look.tide = k * M.breath * Math.max(0, Math.min(1, 1 - this.chest));
     // the beat, a little quicker while breathing in
     const P = this.beat;
-    P.u += (dt * beatsAMinute(this.oxygen.spo2) * (0.97 + 0.06 * Math.max(0, Math.min(1, this.chest)))) / 60;
+    P.u += (dt * beatsAMinute(this.oxygen.spo2, this.races) * (0.97 + 0.06 * Math.max(0, Math.min(1, this.chest)))) / 60;
     if (P.u >= 1) { P.u -= 1; P.n++; }
     const s = P.u * (60 / 78);
     H.breath = k * M.breath * this.chest;

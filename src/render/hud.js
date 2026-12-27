@@ -414,7 +414,7 @@ export class Hud {
       const low = ro.spo2 < 85 ? 2 : ro.spo2 < 90 ? 1 : 0;
       const S = drill.patient.spasm;
       put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.o2 = ro.prongs ? `O₂ ${ro.prongs} L/min` : ''; this.spo2El.dataset.low = low || '';
-      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, beats: drill.patient.beats, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
+      this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, beats: drill.patient.beats, races: drill.patient.races, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
     }
     this._alarm(ui.alarm);
     this.status.dataset.phase = ro.phase;

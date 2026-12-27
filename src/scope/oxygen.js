@@ -27,6 +27,7 @@ export const OXYGEN = {
   answers: { value: 0.6, basis: 'estimate', note: 'the share of that which is lung still getting some air, so that oxygen helps with it; the rest is flooded and oxygen does nothing for it' },
   clearsS: { value: 900, basis: 'literature', note: 'and how long it takes for fluid in the lung to stop counting: 100 mL was over in 10 minutes and 200 mL in 10 to 30 (Pirozynski 1988); the mean time back to the starting saturation was 4.9 minutes on air and 2.4 on prongs, up to half an hour at the longest (JPMA 2013;63:1363); the lung takes the fluid itself up over hours' },
   fillsS: { value: 8, basis: 'estimate', note: 'fluid that has just gone down takes this long to tell on the saturation' },
+  sheds: { value: 25, basis: 'estimate', note: 's: in a run with brisk bleeding, blood sucked back out of the airways stops counting over this long, and all of it below the cords counts for as long as it lies there (brisk-bleed.js)' },
   suctionShunt: { value: 0.1, basis: 'estimate', note: 'suction empties the lung beyond the tip as well: this much of the blood misses the air while it is held on, easing over a few seconds afterwards (hence the usual 2 to 3 second bursts)' },
   veinLess: { value: 0.25, basis: 'literature', note: 'blood coming back from the body is about this much less saturated than the blood leaving the lungs, and it follows that down: so where a share Q of the blood misses the air, the saturation falls by 0.25 Q / (1 - Q). A fall of 7% then needs 22% of the blood to miss the air, 15% needs 38%' },
   probeS: { value: 17, basis: 'literature', note: 'how late the number on the monitor is: 17 s (9 to 28) at the finger after holding the breath (Davies 2020); in 90 bronchoscopies it showed a fall 36 s after a probe on the ear (Pertzov 2019), so it can be later still' },
@@ -36,8 +37,8 @@ export const OXYGEN = {
 };
 const v = (k) => OXYGEN[k].value, DRY = 713; // mmHg of the air in the lungs that is not water vapour
 
-/** Heart beats a minute at this saturation: 78 when well, up to 116 at 80% or less (estimates). */
-export function beatsAMinute(spo2) { const low = (97 - spo2) / 17; return 78 + 38 * (low < 0 ? 0 : low > 1 ? 1 : low); }
+/** Heart beats a minute at this saturation: 78 when well, up to 116 at 80% or less, and more of them for adrenaline (estimates). */
+export function beatsAMinute(spo2, more = 0) { const low = (97 - spo2) / 17; return 78 + 38 * (low < 0 ? 0 : low > 1 ? 1 : low) + more; }
 
 /** The flows the prongs can be set to, L/min, and off. */
 export const FLOWS = [0, 2, 4, 6];
@@ -125,12 +126,8 @@ export class Oxygen {
   /** The saturation is low enough, for long enough, that oxygen is called for (British Thoracic Society). */
   get wants() { return this.lowS >= v('warnsS'); }
 
-  /**
-   * One tick. air: how far the cords let it through, 0..1; of the rest: prongs, L/min given by nasal prongs; mask, 100% oxygen
-   * by a tight mask; lungMl, how much fluid has gone down into the lung (past the reach of suction, and not come back); suction,
-   * how hard it is being sucked, 0..1; lying, mL of saline still in the airways within reach of suction below the cords.
-   */
-  step(dt, air, { prongs = 0, mask = false, lungMl = 0, suction = 0, lying = 0 } = {}) {
+  /** What has gone down into the lung, and how long a lavage has gone on. */
+  _drains(dt, lungMl, lying) {
     // what has just gone down: only beyond the most there has been, so that fluid drawn back from beyond the tip and run down
     // again is not counted twice (up to 0.26.0 it was)
     if (this._lying0 === undefined) { this._most = lungMl; this._lying0 = lying; } // what lies in the airways from the start (secretions) is the patient's own
@@ -141,6 +138,24 @@ export class Oxygen {
     // the lavage going on: it builds while saline lies there, and eases once it is gone
     const T = this.set, D = v('dwell'), want = Math.min(1, Math.max(0, (lying - this._lying0 - D.fromMl) / (D.fullMl - D.fromMl)));
     this.dwell += (want - this.dwell) * Math.min(1, dt / (want > this.dwell ? T.dwellBuildS : T.dwellEaseS));
+  }
+
+  /** Blood poured into the airways: it counts wherever it lies, as it shuts the air off from what is beyond it, and no longer once it has been sucked out. */
+  _bled(dt, ml) {
+    const was = this._wetter || 0;
+    this._wetter = was + (ml - was) * Math.min(1, dt / v(ml > was ? 'fillsS' : 'sheds'));
+    this.wet = this._most = ml; this.dwell = 0;
+  }
+
+  /**
+   * One tick. air: how far the cords let it through, 0..1; of the rest: prongs, L/min given by nasal prongs; mask, 100% oxygen
+   * by a tight mask; lungMl, how much fluid has gone down into the lung (past the reach of suction, and not come back); suction,
+   * how hard it is being sucked, 0..1; lying, mL of saline still in the airways within reach of suction below the cords.
+   * bloodMl: in a run with brisk bleeding, all the fluid below the cords now, wherever it lies: it counts instead of lungMl and lying.
+   */
+  step(dt, air, { prongs = 0, mask = false, lungMl = 0, suction = 0, lying = 0, bloodMl = null } = {}) {
+    if (bloodMl !== null) this._bled(dt, bloodMl); else this._drains(dt, lungMl, lying);
+    const T = this.set;
     this.drop = Math.min(T.ceiling, dropFor(this._wetter, T) * (1 + T.dwellExtra * this.dwell));
     this._suck += (suction - this._suck) * Math.min(1, dt / (suction > this._suck ? 1 : 4));
     const share = breathes(prongs, mask), [s, slope] = saturation(this.p);

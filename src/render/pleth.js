@@ -21,8 +21,8 @@ export class Pleth {
   }
 
   /** The next point: s, see draw. */
-  _step({ t, spo2, fights, beats }) {
-    const low = clamp((97 - spo2) / 17, 0, 1), rate = beatsAMinute(spo2) / 60;
+  _step({ t, spo2, fights, beats, races = 0 }) {
+    const low = clamp((97 - spo2) / 17, 0, 1), rate = beatsAMinute(spo2, races) / 60;
     this.beat = beats == null ? this.beat + STEP_S * rate : beats - LATE - (t - this.t) * rate + 100; // the patient's own heart, where it beats (patient.js)
     if (Math.floor(this.beat) !== this._was) { this._was = Math.floor(this.beat); this.pulse++; }
     this.at += STEP_S;
@@ -30,7 +30,7 @@ export class Pleth {
     this.points[this.n++ % this.points.length] = clamp(0.1 + 0.08 * swing + 0.8 * wave(this.beat % 1) * (1 - 0.35 * low) * (0.86 + 0.14 * swing), 0, 1);
   }
 
-  /** s: { t: s into the run; spo2: %; fights: how hard the patient pulls against shut cords, 0..1; beats: how many times the heart has beaten, if it does; colour }. */
+  /** s: { t: s into the run; spo2: %; fights: how hard the patient pulls against shut cords, 0..1; beats: how many times the heart has beaten, if it does; races: beats a minute more, for adrenaline; colour }. */
   draw(s) {
     if (this.t === null || s.t < this.t || s.t > this.t + SWEEP_S) {
       this.beat = this.at = this.n = 0;

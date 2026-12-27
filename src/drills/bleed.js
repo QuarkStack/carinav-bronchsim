@@ -1,0 +1,119 @@
+// The bleeding drill (27/12/2026): the trainee takes the scope to a named segment, biopsies are taken from it, and it bleeds
+// briskly. Pure (no DOM), so that replays and tests get the same. It starts the bleeding (scope/brisk-bleed.js), then only
+// watches: when the scope was wedged and for how long, what was given and whether it got there, and how the patient was.
+// The results say what was done and what it did; nothing is scored yet.
+
+import { BriskSite, TREATMENTS } from '../scope/brisk-bleed.js';
+
+export const BLEED = {
+  biopsyS: { value: 3, basis: 'estimate', note: 's the tip has to stay in the segment for the biopsies to be taken' },
+  wedged: { value: 0.5, basis: 'estimate', note: '0..1, from here on the tip closes the airway (lens-care.js)' },
+  slipS: { value: 1, basis: 'estimate', note: 'a wedge lost for no longer than this counts as held' },
+  promptS: { value: 20, basis: 'estimate', note: 'wedged within this long of the first blood counts as prompt' },
+};
+const B = (k) => BLEED[k].value, r1 = (x) => Math.round(x * 10) / 10;
+/** s as 1:05. */
+export const clock = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+
+export class BleedRun {
+  /** the: the case (drawBleed); airway: for which segment an airway belongs to. */
+  constructor(the, airway) {
+    this.case = the; this.airway = airway;
+    this.t = 0;
+    this.inS = 0;        // s the tip has been in the segment, before the biopsies
+    this.biopsyS = null; // s into the run when they were taken
+    this.site = null;
+    this.firstS = null;  // s after that when the scope was first wedged on it
+    this.heldS = 0;      // s wedged while it bled, the longest at one go, this time, and how often it was let go too soon
+    this.longestS = 0; this.nowS = 0; this.lost = 0;
+    this._off = 0;
+    this.lowS = 0;       // s under 90% with no oxygen on
+    this.news = [];      // for the page: 'biopsy', 'stopped', 'again'
+  }
+
+  take() { const e = this.news; if (e.length) this.news = []; return e; }
+
+  _biopsies(care, lens) {
+    const F = care.fluid, { cells } = F.grid, slotOf = (i) => { const b = this.airway.branches[cells[i].branch]; return (b && b.slot) || null; };
+    const at = F.at(lens.pos), ends = (list) => list.filter((j) => cells[j].store >= 0 && slotOf(j) === this.case.slot);
+    let of = at >= 0 ? ends([at, ...F._beyond(at)]) : [];
+    if (!of.length) of = ends(cells.map((c) => c.i));
+    this.site = care.site = new BriskSite(F, of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much);
+    this.biopsyS = this.t;
+    this.news.push('biopsy');
+  }
+
+  /** One running tick. o: { care, lens, inside: the tip counts as in the segment, spo2, oxygen: some is being given } */
+  update(dt, { care, lens, inside, spo2, oxygen }) {
+    this.t += dt;
+    if (!this.site) {
+      this.inS = inside ? this.inS + dt : 0;
+      if (this.inS >= B('biopsyS')) this._biopsies(care, lens);
+      return;
+    }
+    if (spo2 < 90 && !oxygen) this.lowS += dt;
+    const S = this.site;
+    if (S.stopped !== !!this._was) this.news.push(S.stopped ? 'stopped' : 'again');
+    this._was = S.stopped;
+    if (S.stopped) { this.nowS = 0; return; }
+    if (S.wedged >= B('wedged')) {
+      if (this.firstS === null) this.firstS = S.t;
+      this.heldS += dt; this.nowS += dt + this._off; this._off = 0;
+      this.longestS = Math.max(this.longestS, this.nowS);
+    } else if (this.nowS > 0 && (this._off += dt) > B('slipS')) { this.lost++; this.nowS = this._off = 0; }
+  }
+
+  /** Where the run has got to, for the practice notes: 'go', 'stay', 'wedge', 'hold', 'clear'. inside: the tip is in the segment. */
+  stage(inside) {
+    if (!this.site) return inside ? 'stay' : 'go';
+    if (this.site.stopped) return 'clear';
+    return this.site.wedged >= B('wedged') ? 'hold' : 'wedge';
+  }
+
+  /** For the results. count: care.count; O: the patient's oxygen in the summary; ends: what ended the run, or null. */
+  summary(count, O, ends = null) {
+    const S = this.site, the = this.case;
+    if (!S) return { slot: the.slot, words: the.words, biopsyS: null, ends };
+    const treats = S.doses.map((d) => ({ id: d.id, at: r1(d.at), reached: Math.round(100 * d.first) / 100, kept: d.first > 0 ? Math.round((100 * d.share) / d.first) / 100 : 0 }));
+    return {
+      slot: the.slot, words: the.words, biopsyS: r1(this.biopsyS), stopped: S.stopped, stoppedS: S.stoppedS === null ? null : r1(S.stoppedS), again: S.again, forS: r1(S.t),
+      lostMl: r1(S.lost), suckedMl: r1(count.bloodMl), wedge: { firstS: this.firstS === null ? null : r1(this.firstS), heldS: r1(this.heldS), longestS: r1(this.longestS), lost: this.lost },
+      treats, low: O.low, start: O.start, oxygenS: O.at, noOxygenS: r1(this.lowS), blocks: count.blocks, ends,
+    };
+  }
+}
+
+/** What helped and what did not, in sentences, from the summary b. Good things first. */
+export function bleedRemarks(b) {
+  const good = [], bad = [], W = b.wedge, n = (k, one, more) => `${k} ${k === 1 ? one : more}`;
+  if (b.biopsyS === null) return [{ ok: false, text: `The scope never settled in ${b.slot}, so no biopsies were taken.` }];
+  const say = (ok, text) => (ok ? good : bad).push({ ok, text });
+  if (W.firstS === null) say(false, 'The scope was never wedged in the bleeding segment, so nothing held the blood back.');
+  else say(W.firstS <= B('promptS'), W.firstS <= 1 ? 'Already wedged when it began to bleed.' : `Wedged ${Math.round(W.firstS)} s after it began to bleed.`);
+  if (W.firstS !== null) say(W.lost === 0, W.lost ? `The wedge was let go ${W.lost === 1 ? 'once' : `${W.lost} times`} before the bleeding had stopped. Each time the clot loosens and the blood runs on.` : `The wedge was held throughout (${clock(W.longestS)}).`);
+  const missed = b.treats.filter((t) => t.reached < 0.3).length, drawn = b.treats.filter((t) => t.reached >= 0.3 && t.kept < 0.6).length, fine = b.treats.length - missed - drawn;
+  if (fine) say(true, `${n(fine, 'treatment', 'treatments')} reached ${b.slot} and stayed there.`);
+  if (missed) say(false, `${n(missed, 'treatment was', 'treatments were')} given where little or nothing could reach ${b.slot}.`);
+  if (drawn) say(false, `${n(drawn, 'treatment was', 'treatments were')} sucked straight back up. Leave it for half a minute.`);
+  if (b.again) say(false, `Suction on the fresh clot started the bleeding again${b.again > 1 ? ` (${b.again} times)` : ''}.`);
+  if (b.low < 90) say(b.noOxygenS <= 30, b.noOxygenS <= 30 ? 'Oxygen was on in time.' : `SpO₂ was under 90% for ${Math.round(b.noOxygenS)} s with no oxygen on.`);
+  return [...good, ...bad];
+}
+
+/** What to do now, for the practice mode: { id, title, points }. inside: the tip is in the segment. */
+export function bleedNotes(run, inside, care) {
+  const { slot, words } = run.case, st = run.stage(inside), S = run.site, given = S ? S.doses.length : 0, min = Math.floor(run.nowS / 60), most = TREATMENTS.adr.most;
+  const plan = `The biopsies are from ${slot}, the ${words}.`;
+  const now = {
+    go: ['Go to the segment and advance until the tip fits it, lumen in the middle of the view.', 'Put oxygen on before you start.', plan],
+    stay: ['Hold still: the biopsies are being taken.', plan],
+    wedge: [`Do not pull back to look. Go on into ${slot} until the tip fits it, and hold there.`, 'If you have lost the view: flush, short suction, and follow the blood back to where it comes from.', 'Put oxygen on if it is not.'],
+    hold: [
+      'Hold the wedge. Red-out is expected, and there is no need to see. Leave the suction off: the clot has to set.',
+      given === 0 ? 'Open the saline menu and give cold saline, 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid or adrenaline.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
+      ...(min ? [`Held for ${min} min so far.`] : []),
+    ],
+    clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],
+  }[st];
+  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: now };
+}

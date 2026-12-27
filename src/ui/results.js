@@ -12,6 +12,7 @@ import { STEPS } from '../scope/rescue.js';
 import { LINES, ENDS } from './bedside-card.js';
 import { lavageSection } from './pots.js';
 import { balSection, balLearning } from './bal-results.js';
+import { bleedSection, bleedLearning } from './bleed-results.js';
 import { $, el, lowerFirst } from './dom.js';
 
 /**
@@ -23,20 +24,20 @@ export function fillResults(s, o) {
   box.textContent = '';
   showWhere(s, o);
   const lost = s.lostStart, lostName = (id) => LOST_NAMES[id] || id || 'unknown';
-  const bal = s.bal, rows = [
+  const bal = s.bal, bled = s.bleed, own = bal || bled, rows = [
     ...(lost ? [['Start', `Lost scope: in the ${lostName(lost.at)}${lost.at !== lost.branch ? ` (aimed for the ${lostName(lost.branch)})` : ''}`]] : []),
-    ...(bal ? [] : [['Segments entered (completeness, Cold 2020)', `${s.completeness} / ${s.available ?? 18}`],
+    ...(own ? [] : [['Segments entered (completeness, Cold 2020)', `${s.completeness} / ${s.available ?? 18}`],
     ['Structured progress (Cold 2020)', `${s.structuredProgress} / ${s.available ?? 18}`],
     ['Mean time between segments (Cold 2020)', s.intersegmentalS == null ? '-' : `${s.intersegmentalS.toFixed(1)} s`]]),
     ['Procedure time (Ost 2001)', fmtTime(s.procedureS)],
-    ...(bal ? [] : [['Segments seen (Ost 2001)', `${s.seen} / ${s.available ?? 18}`]]),
+    ...(own ? [] : [['Segments seen (Ost 2001)', `${s.seen} / ${s.available ?? 18}`]]),
     ['Red-out time (Ost 2001)', `${s.redOutS.toFixed(1)} s`],
     ['Tip wall contacts (Ost 2001)', String(s.tipContacts)],
     ['Carina contacts', String(s.carinaContacts)],
     ['Excess force events', String(s.excessForce)],
     ['Peak frontal tip force', s.frontalMaxN == null ? '-' : `${s.frontalMaxN.toFixed(2)} N`],
     [`Time with the frontal tip force over ${s.traumaN ?? 0.8} N (the range reported for mucosal trauma)`, s.frontalOverS == null ? '-' : `${s.frontalOverS.toFixed(1)} s`],
-    ...lensRows(s.lensCare, o.drops, s.patient),
+    ...lensRows(s.lensCare, o.drops, s.patient, bled),
     ...patientRows(s.patient),
     ['Centred while moving (central half of the lumen)', s.centringGoodPct == null ? '-' : `${s.centringGoodPct.toFixed(0)}% of moving time`],
     ['Mean angle between view and bronchus', s.axisAngleDeg == null ? '-' : `${s.axisAngleDeg.toFixed(0)}°`],
@@ -50,7 +51,7 @@ export function fillResults(s, o) {
   const endsLine = ends && ENDS[ends] ? `${ENDS[ends]}${Number.isFinite(O2.end) ? ` The monitor read ${O2.end}% then.` : ''}` : null;
   const lavage = () => lavageSection(s.lensCare.lavage, (id) => (o.airway && o.airway.byId[id] ? lowerFirst(lostName(id)) : 'the throat'));
   $('sum-spasm').replaceChildren(...(endsLine ? [el('p', 'sum-ends', endsLine)] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : []),
-    ...(bal ? [balSection(bal), ...(s.lensCare.lavage ? [lavage()] : []), balLearning(bal)] : [])); // (an emergency: before the rest)
+    ...(bal ? [balSection(bal), ...(s.lensCare.lavage ? [lavage()] : []), balLearning(bal)] : []), ...(bled ? [bleedSection(bled), bleedLearning()] : [])); // (an emergency: before the rest)
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));
   if (s.targets) box.append(targetSection(s));
@@ -58,15 +59,15 @@ export function fillResults(s, o) {
   const t = el('table', 'sum-table');
   for (const [k, val] of rows) { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); }
   box.append(t);
-  if (!bal) box.append(el('p', 'sum-order', s.order.length ? `Order: ${s.order.join(' → ')}` : 'No segment entered.'));
-  if (!bal && s.standardOrder && s.standardOrder.standard !== null) {
+  if (!own) box.append(el('p', 'sum-order', s.order.length ? `Order: ${s.order.join(' → ')}` : 'No segment entered.'));
+  if (!own && s.standardOrder && s.standardOrder.standard !== null) {
     const so = s.standardOrder, first = so.firstSide === 'R' ? 'right' : 'left';
     box.append(el('p', `sum-order ${so.standard ? 'order-ok' : 'order-off'}`, so.standard
       ? `Standard order: yes. One lung at a time (${first} first), and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments.`
       : `Standard order: no. ${so.issues.slice(0, 4).join('; ')}${so.issues.length > 4 ? `; and ${so.issues.length - 4} more` : ''}. The usual sequence is one lung at a time, and in each the upper lobe, the middle lobe or lingula, the superior segment, then the basal segments (checklist steps 7 and 8).`));
   }
   const missing = SLOTS.filter((x) => !s.entered.includes(x) && !(s.missing || []).includes(x));
-  if (!bal && missing.length && missing.length < (s.available ?? 18)) box.append(el('p', 'sum-order', `Not entered: ${missing.join(', ')}`));
+  if (!own && missing.length && missing.length < (s.available ?? 18)) box.append(el('p', 'sum-order', `Not entered: ${missing.join(', ')}`));
   box.append(el('p', 'sum-note', 'Raw measures only: no combined score and no pass mark. Contact and force thresholds are estimates until they are checked against real procedures.'));
   if (o.replay && o.original) {
     const was = o.original;
@@ -74,7 +75,7 @@ export function fillResults(s, o) {
       && (!was.checklist || (s.checklist && was.checklist.stepsPassed === s.checklist.stepsPassed && was.checklist.rightFirstTime === s.checklist.rightFirstTime));
     box.append(el('p', same ? 'sum-ok' : 'sum-warn', same ? 'Replay matches the recorded run.' : 'Replay differs from the recorded run (made with different data or code).'));
   }
-  $('summary-title').textContent = o.replay ? 'Replay finished' : s.drill === 'name-as-you-go' ? 'Name-as-you-go run finished' : bal ? 'Lavage finished' : s.mode === 'training' ? 'Training run finished' : 'Run finished';
+  $('summary-title').textContent = o.replay ? 'Replay finished' : s.drill === 'name-as-you-go' ? 'Name-as-you-go run finished' : bal ? 'Lavage finished' : bled ? 'Bleeding drill finished' : s.mode === 'training' ? 'Training run finished' : 'Run finished';
   $('sum-download').hidden = !!o.replay;
   $('sum-watch').hidden = !!o.replay || !o.last;
 }
@@ -100,9 +101,10 @@ function showWhere(s, o) {
     tiles.append(col);
   }
   const training = s.mode === 'training';
-  tiles.hidden = $('sum-legend').hidden = !!s.bal;
-  $('sum-results-title').textContent = training && !s.bal ? 'Results' : 'Where you went';
-  $('sum-complete').textContent = s.bal ? `The lavage belonged in ${s.bal.segments.join(', ')}. ${s.bal.aliquots.length ? `Saline went into ${[...new Set(s.bal.aliquots.map((a) => a.slot || 'no segment'))].join(', ')}.` : 'None was given.'}` : s.completeS != null
+  const own = s.bal || s.bleed; // (a case with a section of its own)
+  tiles.hidden = $('sum-legend').hidden = !!own;
+  $('sum-results-title').textContent = training && !own ? 'Results' : 'Where you went';
+  $('sum-complete').textContent = s.bleed ? `The biopsies ${s.bleed.biopsyS === null ? 'were planned from' : 'came from'} ${s.bleed.slot}, the ${s.bleed.words}.` : s.bal ? `The lavage belonged in ${s.bal.segments.join(', ')}. ${s.bal.aliquots.length ? `Saline went into ${[...new Set(s.bal.aliquots.map((a) => a.slot || 'no segment'))].join(', ')}.` : 'None was given.'}` : s.completeS != null
     ? `All ${s.available ?? 18} segments entered and back in the trachea at ${fmtTime(s.completeS)}.`
     : `${s.completeness} of ${s.available ?? 18} segments entered${training ? '; the run was finished before all of them were entered and the tip was back in the trachea' : ''}.`;
   const aidBox = $('sum-aids');
@@ -127,20 +129,23 @@ function describeAidUse(use) {
 }
 
 /** The results' rows on the lens and the suction (runs recorded before v0.10.0 have none). */
-function lensRows(c, drops, patient) {
+function lensRows(c, drops, patient, bled) {
   if (!c) return [];
   const by = [['wipe', 'on the wall'], ['flush', 'by flushing'], ['gauze', 'with gauze']].filter(([k]) => c.cleared[k]).map(([k, how]) => `${c.cleared[k]} ${how}`);
   const doses = (patient && patient.doses) || 0, lignoMl = c.lignocaineMl ?? doses * CARE.doseMl.value; // (not in the runs recorded before v0.17.0)
   const inMl = c.salineMl + lignoMl, of = [[c.salineMl, 'saline', c.flushes, 'flush', 'flushes'], [lignoMl, 'lignocaine', doses, 'dose', 'doses']].filter(([ml]) => ml > 0);
   return [
-    ['Fluid instilled', inMl ? `${inMl.toFixed(1)} mL: ${of.map(([ml, what, n, one, more]) => `${what} ${ml.toFixed(1)} mL in ${what === 'saline' && c.aliquots ? `${c.aliquots} ${c.aliquots === 1 ? 'aliquot' : 'aliquots'}${n ? ' and ' : ''}` : ''}${n || !(what === 'saline' && c.aliquots) ? `${n} ${n === 1 ? one : more}` : ''}`).join(', ')}` : 'None'],
+    ['Fluid instilled', inMl ? `${inMl.toFixed(1)} mL: ${of.map(([ml, what, n, one, more]) => {
+      const saline = what === 'saline', parts = [[saline && c.aliquots, 'aliquot', 'aliquots'], [saline && c.treatments, 'treatment', 'treatments'], [n, one, more]].filter(([k]) => k);
+      return `${what} ${ml.toFixed(1)} mL in ${parts.map(([k, a, b]) => `${k} ${k === 1 ? a : b}`).join(' and ')}`;
+    }).join(', ')}` : 'None'],
     // (runs recorded before v0.11.0 have no account of where it went)
     // All that came up, saline or not, since a suction trap cannot tell them apart: it can be more than was instilled.
     ...((inMl || c.suckedMl) && c.suckedMl !== undefined ? [
       ['Total fluid returned by suction', `${c.suckedMl.toFixed(1)} mL${inMl ? ` (${Math.round((100 * c.suckedMl) / inMl)}% of the volume instilled)` : ''}`],
       ...(inMl ? [['Fluid balance', `${Math.abs(inMl - c.suckedMl).toFixed(1)} mL ${inMl >= c.suckedMl ? 'more instilled than returned' : 'more returned than instilled'}`]] : []),
     ] : []),
-    ...(c.bleeding ? [['Bleeding from', `${LOST_NAMES[c.bleeding.slot] || c.bleeding.slot}: ${c.bleeding.lostMl.toFixed(0)} mL so far, ${c.bleeding.stopped ? 'stopped' : 'still oozing at the end'}`]] : []),
+    ...(c.bleeding && !bled ? [['Bleeding from', `${LOST_NAMES[c.bleeding.slot] || c.bleeding.slot}: ${c.bleeding.lostMl.toFixed(0)} mL so far, ${c.bleeding.stopped ? 'stopped' : 'still oozing at the end'}`]] : []),
     ...(c.secretions ? [
       [`Segments with ${BLOODY.includes(c.secretions.kind) ? 'blood' : 'mucus'} cleared`, c.secretions.of ? `${c.secretions.cleared} of ${c.secretions.of}` : 'None held any'],
       ...(c.secretions.blocks ? [[`Channel blocked with ${BLOODY.includes(c.secretions.kind) ? 'clot' : 'mucus'}`, c.secretions.blocks === 1 ? 'Once' : `${c.secretions.blocks} times`]] : []),

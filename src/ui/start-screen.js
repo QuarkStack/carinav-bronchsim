@@ -9,6 +9,7 @@ import { loadRunSummaries } from '../debug/replay.js';
 import { fmtTime } from '../render/hud.js';
 import { BAL_IDS, BAL_CASES } from '../drills/bal-cases.js';
 import { caseIntro } from './bal-results.js';
+import { bleedIntro } from './bleed-results.js';
 import { $, el } from './dom.js';
 
 /**
@@ -54,13 +55,20 @@ export function buildStart(app, o) {
   } else if (fromNote) fromNote.hidden = true;
   if (!tgtSel.value) tgtSel.value = 'random3';
   const modeNote = () => {
-    const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target', lavage = drillSel.value === 'lavage';
+    const naming = drillSel.value === 'name-as-you-go', target = drillSel.value === 'target', lavage = drillSel.value === 'lavage', bleed = drillSel.value === 'bleed', own = lavage || bleed;
     $('start-side-row').hidden = !naming;
     $('start-targets-row').hidden = !target;
     $('start-case-row').hidden = !lavage;
-    $('start-secretions-row').hidden = lavage; // (the case brings its own)
-    whereSel.querySelector('option[value="lost"]').disabled = lavage;
-    if (lavage && whereSel.value === 'lost') whereSel.value = 'trachea';
+    $('start-secretions-row').hidden = own; // (the case brings its own)
+    whereSel.querySelector('option[value="lost"]').disabled = own;
+    if (own && whereSel.value === 'lost') whereSel.value = 'trachea';
+    if (bleed) {
+      $('start-intro').textContent = bleedIntro();
+      $('start-mode-note').textContent = modeSel.value === 'training'
+        ? 'Training: you know where the biopsies are planned, and every aid starts hidden. Press Esc, then Finish, when you are done.'
+        : 'Practice: every aid on, with the next step in the notes beside the view. Press Esc, then Finish, when you are done.';
+      return;
+    }
     if (lavage) {
       $('start-intro').textContent = caseIntro(caseSel.value);
       $('start-mode-note').textContent = modeSel.value === 'training'
@@ -127,9 +135,9 @@ export function buildStart(app, o) {
     const dstr = `${String(when.getDate()).padStart(2, '0')}/${String(when.getMonth() + 1).padStart(2, '0')}/${when.getFullYear()} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
     const s = r.summary || {};
     const chk = s.checklist ? `name as you go · steps ${s.checklist.stepsPassed}/${s.checklist.stepsAvailable} · `
-      : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : s.bal ? `lavage, ${(BAL_CASES[s.bal.case] || BAL_CASES.ild).name.toLowerCase()} · steps ${s.bal.passed}/${s.bal.of} · ` : '';
+      : s.targets ? `target · ${s.targets.reached.length}/${s.targets.list.length} reached · ` : s.bal ? `lavage, ${(BAL_CASES[s.bal.case] || BAL_CASES.ild).name.toLowerCase()} · steps ${s.bal.passed}/${s.bal.of} · ` : s.bleed ? `bleeding from ${s.bleed.slot}, ${s.bleed.biopsyS === null ? 'no biopsies' : s.bleed.stopped ? 'stopped' : 'not stopped'} · ` : '';
     const lostTag = s.lostStart ? 'lost start · ' : s.upper ? `from the mouth · steps 1-3 ${s.upper.steps.filter((st) => st.pass).length}/3 · ` : '';
-    li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.bal ? '' : `${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · `}${fmtTime(s.procedureS || 0)}`));
+    li.append(el('span', null, `${dstr} · ${lostTag}${chk}${s.mode === 'training' ? 'training · ' : ''}${r.header?.preset || ''} · ${s.bal || s.bleed ? '' : `${s.completeness ?? 0}/18 entered · progress ${s.structuredProgress ?? 0} · `}${fmtTime(s.procedureS || 0)}`));
     const w = el('button', 'btn small ghost', 'Watch');
     w.addEventListener('click', () => o.watch(r.id));
     li.append(w);
@@ -143,9 +151,9 @@ export function readStart(hasUpper) {
   return {
     presetId: $('start-scope').value, approach: $('start-approach').value,
     runMode: $('start-mode').value === 'training' ? 'training' : 'practice',
-    drillType: ['name-as-you-go', 'target', 'lavage'].includes(drill) ? drill : 'segment-reach',
+    drillType: ['name-as-you-go', 'target', 'lavage', 'bleed'].includes(drill) ? drill : 'segment-reach',
     sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3', balCase: BAL_IDS.includes($('start-case').value) ? $('start-case').value : BAL_IDS[0],
-    startWhere: (where === 'lost' && drill !== 'lavage') || (where === 'mouth' && hasUpper) ? where : 'trachea',
+    startWhere: (where === 'lost' && drill !== 'lavage' && drill !== 'bleed') || (where === 'mouth' && hasUpper) ? where : 'trachea',
     secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual', moves: MOVES.includes(moves) ? moves : 'usual',
     lignocaine: STRENGTHS.includes(strength) ? strength : STRENGTHS[0],
     spasm: $('start-spasm').value === 'on', throat: $('start-throat').value === 'relaxed' ? 'relaxed' : 'awake',
