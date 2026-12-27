@@ -62,6 +62,11 @@ h1 { font-size: 24px; } h2 { font-size: 17px; } h3 { font-size: 13px; color: var
 .learn h3 { margin: 0 0 6px; color: var(--teal); text-transform: none; letter-spacing: 0; font-size: 14px; }
 .learn .learn-list { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.42; color: #c9d4de; display: grid; gap: 6px; }
 .sum-ends { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--red); background: #241a1b; border-radius: 4px; font-size: 15px; }
+/* the fluid account of a lavage: two columns of numbers, and the total set apart */
+.sum-fluid { margin-top: 8px; }
+.sum-fluid td { padding-left: 12px; white-space: nowrap; }
+.sum-fluid tr:first-child td { font-family: inherit; color: var(--muted); }
+.sum-fluid tr:last-child :is(th, td) { color: var(--text); font-weight: 600; }
 .sum-table.words { margin: 4px 0 6px; }
 .sum-table.words td { font-family: inherit; padding-left: 12px; }
 .sum-table .missed th { color: #ff8a7a; }

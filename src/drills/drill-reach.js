@@ -27,7 +27,7 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.29.0-m5';
+export const SIM_VERSION = '0.29.1-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];

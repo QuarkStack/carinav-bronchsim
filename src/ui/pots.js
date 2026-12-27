@@ -59,7 +59,7 @@ function potDrawing() {
 
 const mlText = (x) => (x < 9.95 ? x.toFixed(1) : String(Math.round(x)));
 
-/** A row of pots in root: show(pots) draws them, each with how much came back and, under it, of how much went in. */
+/** A row of pots in root: show(pots) draws them, each with how much came back and, under it, how much was given while it filled. */
 export class Pots {
   constructor(root) { this.root = root; this.all = []; }
   show(pots) {
@@ -72,7 +72,7 @@ export class Pots {
         this.root.append(a.box);
       }
       a.art.draw(p);
-      const back = `${mlText(p.ml)} mL`, gave = `of ${Math.round(p.gave)}`;
+      const back = `${mlText(p.ml)} mL`, gave = `${Math.round(p.gave)} given`;
       if (a.back.textContent !== back) a.back.textContent = back;
       if (a.gave.textContent !== gave) a.gave.textContent = gave;
       a.box.classList.toggle('open', !p.sealed);
@@ -80,17 +80,47 @@ export class Pots {
   }
 }
 
+const LEFT = 0.1; // more than this share of the lavage left behind by what was given before it, and its own return cannot be told
+
+/**
+ * The fluid of the whole run (summary().run) as rows of [what, mL instilled, mL suctioned back], which add up to the last one, and
+ * what can be said of the return: of the run, and of the lavage by itself. Saline from flushes before the first aliquot that was not
+ * sucked out again comes up with the lavage, and nobody could tell the one from the other, so then no figure is given for it.
+ */
+export function fluidAccount(R) {
+  const f = (x) => x.toFixed(1), sum = (t) => [['aliquots', 'aliquots'], ['flushes', 'flushes'], ['lignocaine', 'lignocaine']].filter(([k]) => t[k] >= 0.05).map(([k, n]) => `${n} ${f(t[k])}`).join(', ');
+  const some = (t) => t.inMl >= 0.05 || t.outMl >= 0.05, note = (t) => (sum(t) ? ` (${sum(t)})` : '');
+  const rows = [
+    ...(some(R.early) ? [[`Before the first aliquot${note(R.early)}`, R.early.inMl, R.early.outMl]] : []),
+    [`From the first aliquot, in the pots${some(R.over) ? '' : note(R.since)}`, R.pots.inMl, R.pots.outMl],
+    ...(some(R.over) ? [['After the last pot was sealed', R.over.inMl, R.over.outMl]] : []),
+    ['Whole run', R.inMl, R.outMl],
+  ];
+  const pct = (out, inn) => (inn > 0 ? Math.round((100 * out) / inn) : 0), left = Math.max(0, R.early.inMl - R.early.outMl), own = pct(R.pots.outMl, R.pots.inMl);
+  const clear = left <= LEFT * R.pots.inMl && own <= 100;
+  return {
+    rows, percent: pct(R.outMl, R.inMl), clear, own, leftMl: left,
+    balance: R.outMl > R.inMl ? `${f(R.outMl - R.inMl)} mL more came back than went in: secretions or blood came up with it` : `${f(R.inMl - R.outMl)} mL not suctioned back`,
+    lavage: clear ? `${own}%` : left > LEFT * R.pots.inMl ? `Cannot be told: ${f(left)} mL given before it had not been suctioned back, and may have come up with it` : 'Cannot be told: secretions or blood came up with it',
+  };
+}
+
 /** The lavage in the results: the pots, what came back, how it was drawn, and what had come up the channel before it. */
 export function lavageSection(L, nameOf) {
   const sec = el('section', 'sum-checklist sum-lavage'), row = el('div', 'pots');
-  const back = L.gaveMl > 0 ? Math.round((100 * L.backMl) / L.gaveMl) : 0, B = L.before, S = L.suction, [lo, hi] = LAVAGE.aimMmHg.value, hard = LAVAGE.hardMmHg.value[0];
-  sec.append(el('h3', null, `Lavage: ${L.backMl.toFixed(0)} mL back of ${L.gaveMl.toFixed(0)} mL (${back}%)`), row);
+  const A = fluidAccount(L.run), B = L.before, S = L.suction, [lo, hi] = LAVAGE.aimMmHg.value, hard = LAVAGE.hardMmHg.value[0];
+  sec.append(el('h3', null, `Lavage: ${L.run.pots.outMl.toFixed(0)} mL in the pots. Whole run: ${L.run.outMl.toFixed(0)} mL back of ${L.run.inMl.toFixed(0)} mL (${A.percent}%)`), row);
   new Pots(row).show(L.pots);
   const from = Object.entries(B.from).filter(([, t]) => t.ml >= 0.05).sort((a, b) => b[1].ml - a[1].ml).map(([id, t]) => `${nameOf(id)} ${t.ml.toFixed(1)} mL`);
   const thick = [[B.mucusMl, 'mucus'], [B.bloodMl, 'blood']].filter(([ml]) => ml >= 0.05).map(([ml, what]) => `${ml.toFixed(1)} mL ${what}`);
+  const sums = el('table', 'sum-table sum-fluid'), head = el('tr');
+  head.append(el('th', null, 'Fluid, mL'), el('td', null, 'Instilled'), el('td', null, 'Suctioned back')); sums.append(head);
+  for (const [k, a, b] of A.rows) { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, a.toFixed(1)), el('td', null, b.toFixed(1))); sums.append(tr); }
+  sec.append(sums);
   const t = el('table', 'sum-table words');
   for (const [k, val] of [
-    ['Return (30% or more is a good sample, under 10% can mislead)', `${back}%`],
+    ['Balance of the whole run', A.balance],
+    ['Return of the lavage by itself (30% or more is a good sample, under 10% can mislead)', A.lavage],
     [`Suction with the scope wedged (aim for ${lo} to ${hi} mmHg)`, S ? `${S.meanMmHg} mmHg on average, ${S.maxMmHg} at the most${S.hardS >= 1 ? `; over ${hard} mmHg for ${S.hardS.toFixed(0)} s, which shuts the small airways` : ''}` : 'None'],
     ['Drawn up before the first aliquot (it contaminates the channel)', B.ml >= 0.05 ? `${B.ml.toFixed(1)} mL${thick.length ? `, of which ${thick.join(' and ')}` : ''}. From: ${from.slice(0, 4).join(', ')}${from.length > 4 ? ' and others' : ''}` : 'Nothing'],
     ['In the pots, but drawn up without a wedge', L.strayMl >= 0.05 ? `${L.strayMl.toFixed(1)} mL` : 'Nothing'],

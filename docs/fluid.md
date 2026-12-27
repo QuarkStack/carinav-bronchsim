@@ -28,6 +28,10 @@ gives the line that is lit, which is the one used last in the run, or the flush.
   it, how much of that came from a wedge late enough to be alveolar (which froths; an estimate), and how much was drawn without a wedge. Up to five are sealed
   one by one. The drawing is a few shapes of SVG that change only when their contents have, so it costs the graphics card nothing. Its colours are estimates:
   1% blood is pink, 5% red, 15% dark.
+- **The fluid account** (0.29.1). The results add up every mL of the run, flushes and lignocaine too, in and out: before the first aliquot, in the pots, and
+  after the last pot was sealed. The return in the heading is that of the whole run. Until then it set the pots against only what went in after the
+  first aliquot, so saline from earlier flushes that came up with the lavage could make it over 100%. The lavage's own return is given only where no more
+  than a tenth of its volume was left behind by what went in before; otherwise the two cannot be told apart, in life either.
 - **What came up before the first aliquot** is counted by airway, as mL and as mucus and blood. It is the measure of contamination in the results.
 - Aliquots and sealed pots are kept in the replay with their tick, like the other choices in a run (`drill-reach.js`, `act`).
 

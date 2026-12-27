@@ -296,7 +296,7 @@ export class LensCare {
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml; this.gaveMl = ml;
       this.count.salineMl += ml;
-      this.trap.gave(ml, this._aliquot > 0);
+      this.trap.gave(ml, this._aliquot ? 'aliquots' : 'flushes');
       this._through(ml);
       const on = this._lands(lens, gap, 2); // just ahead of the lens
       this.fluid.add(on, ml); this.bubbles.air(ml, on);
@@ -339,6 +339,7 @@ export class LensCare {
     if (this._sprayed >= dose) return;
     const ml = Math.min((dose / CARE.doseS.value) * dt, dose - this._sprayed);
     this._sprayed += ml; this.count.lignocaineMl += ml;
+    this.trap.gave(ml, 'lignocaine');
     this._through(ml);
     let i = this._lands(lens, gap, 8), past = 0;
     if (i < 0) return;

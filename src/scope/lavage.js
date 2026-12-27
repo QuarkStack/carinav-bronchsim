@@ -36,6 +36,9 @@ export class Trap {
     this.pots = [];          // the last one is open unless it is sealed
     this.before = NONE();    // drawn up before the first aliquot, and from which airways ({ branch id: the same })
     this.from = {};
+    this.early = { aliquots: 0, flushes: 0, lignocaine: 0 }; // mL instilled before the first aliquot,
+    this.since = { aliquots: 0, flushes: 0, lignocaine: 0 }; // and from it on (what goes in after the last pot is sealed is in overGave as well)
+    this.overGave = 0; this.overMl = 0;                       // with every pot sealed: instilled, and drawn up
     this.wedgedMl = 0;       // returned from beyond a wedge so far
     this.shut = 0;           // 0..1, the small airways pulled shut by suction that is too strong
     this.pull = { s: 0, sum: 0, max: 0, hardS: 0 }; // of the suction on a wedged segment once the trap is on
@@ -46,10 +49,11 @@ export class Trap {
   get open() { const p = this.pots[this.pots.length - 1]; return p && !p.sealed ? p : null; }
   get full() { return this.pots.length >= v('pots') && !this.open; }
 
-  /** Saline going in: an aliquot turns the trap on. */
-  gave(ml, aliquot) {
-    if (aliquot && !this.on) { this.on = true; this._next(); }
-    if (this.open) this.open.gave += ml;
+  /** Fluid going in, of a kind: 'aliquots', 'flushes' or 'lignocaine'. The first aliquot turns the trap on. */
+  gave(ml, kind) {
+    if (kind === 'aliquots' && !this.on) { this.on = true; this._next(); }
+    (this.on ? this.since : this.early)[kind] += ml;
+    if (this.open) this.open.gave += ml; else if (this.on) this.overGave += ml;
   }
 
   _next() { if (this.pots.length < v('pots')) this.pots.push(newPot()); this.version++; }
@@ -88,7 +92,7 @@ export class Trap {
     }
     if (wedged > 0.5) this.wedgedMl += ml;
     const p = this.open;
-    if (!p) return;
+    if (!p) { this.overMl += ml; return; }
     p.ml += ml; p.saline += saline / 1000; p.mucus += mucus / 1000; p.blood += blood / 1000;
     if (wedged > 0.5) p.foam += ml * smoothstep(v('foams')[0], v('foams')[1], this.wedgedMl); else p.stray += ml;
   }
@@ -97,11 +101,18 @@ export class Trap {
   summary() {
     if (!this.on) return null;
     const pots = this.pots.filter((p) => p.ml > 0.05 || p.gave > 0), P = this.pull, all = (k) => pots.reduce((a, p) => a + p[k], 0);
+    const sum = (t) => t.aliquots + t.flushes + t.lignocaine, given = (t) => ({ aliquots: r2(t.aliquots), flushes: r2(t.flushes), lignocaine: r2(t.lignocaine) });
     const kept = (t) => ({ ml: r2(t.ml), mucusMl: r3(t.mucusMl), bloodMl: r3(t.bloodMl) });
     return {
       pots: pots.map((p) => ({ gave: r1(p.gave), ml: r1(p.ml), saline: r2(p.saline), mucus: r3(p.mucus), blood: r3(p.blood), foam: r2(p.foam), stray: r2(p.stray), sealed: p.sealed })),
       gaveMl: r1(all('gave')), backMl: r1(all('ml')), strayMl: r1(all('stray')),
       before: { ...kept(this.before), from: Object.fromEntries(Object.entries(this.from).map(([k, t]) => [k, kept(t)])) },
+      // every mL of the run, in and out: before the first aliquot, into the pots, and after the last pot was sealed
+      run: {
+        early: { ...given(this.early), inMl: r2(sum(this.early)), outMl: r2(this.before.ml) },
+        pots: { inMl: r2(all('gave')), outMl: r2(all('ml')) }, over: { inMl: r2(this.overGave), outMl: r2(this.overMl) }, since: given(this.since),
+        inMl: r2(sum(this.early) + sum(this.since)), outMl: r2(this.before.ml + all('ml') + this.overMl),
+      },
       ...(P.s > 0 ? { suction: { meanMmHg: Math.round(P.sum / P.s), maxMmHg: Math.round(P.max), hardS: r1(P.hardS), s: r1(P.s) } } : {}),
     };
   }

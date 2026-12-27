@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { anatomy, scopes, scoring } from './helpers.mjs';
 import { LensCare } from '../src/scope/lens-care.js';
 import { LAVAGE, mmHgOf } from '../src/scope/lavage.js';
-import { potLook } from '../src/ui/pots.js';
+import { potLook, fluidAccount } from '../src/ui/pots.js';
 import { fmtTime } from '../src/render/hud.js';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { BTN } from '../src/input/control-frame.js';
@@ -62,6 +62,24 @@ test('what is drawn up before the first aliquot is counted by airway, and what i
   assert.ok(Math.abs(S.before.from[id].ml - S.before.ml) < 0.011 && S.strayMl === 0 && kept > 3);
   c.fluid.add(c.fluid.at(low.pos), 3, 1); run(c, low, 3, { suction: GENTLE });
   assert.ok(c.trap.open.stray > 0.3 && Math.abs(c.trap.open.ml - kept - c.trap.open.stray) < 1e-6);
+});
+
+test('every mL of the run is accounted for: flushes left in the lung do not pass for the return of the lavage', () => {
+  const c = make(), L = at('RB5'), near = (a, b) => assert.ok(Math.abs(a - b) < 0.03, `${a} ${b}`);
+  for (let k = 0; k < 8; k++) { run(c, L, 1.1, { flush: true }); run(c, L, 0.5); }
+  run(c, L, 0.1, { spray: true }); run(c, L, 2);
+  for (let k = 0; k < 2; k++) { aliquot(c, L, 20, GENTLE, 25); c.trap.seal(); }
+  run(c, L, 1.1, { flush: true }); run(c, L, 3, { suction: GENTLE });
+  const R = c.trap.summary().run, A = fluidAccount(R);
+  near(R.inMl, c.count.salineMl + c.count.lignocaineMl); near(R.outMl, c.count.suckedMl);
+  near(R.since.aliquots, 40); near(R.early.flushes, 40); near(R.since.flushes, 5);
+  for (const k of [1, 2]) near(A.rows.slice(0, -1).reduce((a, r) => a + r[k], 0), A.rows.at(-1)[k]);
+  assert.ok(A.percent <= 100 && !A.clear && /^Cannot be told: \d/.test(A.lavage), JSON.stringify([R, A]));
+  // with nothing given before it, the lavage has a return of its own
+  const d = make(); aliquot(d, L, 60, GENTLE, 28); const B = fluidAccount(d.trap.summary().run); assert.ok(B.clear && B.own === B.percent && B.own > 25 && B.own < 70 && B.rows.length === 2);
+  // and with every pot sealed, what follows is still in the sum
+  for (let k = 0; k < 5; k++) { aliquot(d, L, 20, GENTLE, 8); d.trap.seal(); } aliquot(d, L, 20, GENTLE, 8);
+  const O = d.trap.summary().run; assert.ok(d.trap.full && O.over.inMl > 19.9 && O.over.outMl > 1); near(O.inMl, d.count.salineMl); near(O.outMl, d.count.suckedMl);
 });
 
 test('a pot looks like what is in it: clear, hazy with mucus, and darker with each more bloody aliquot', () => {
