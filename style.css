@@ -478,6 +478,13 @@ body.input-pad .pad-sel { outline: 2px solid #8fb8ff; outline-offset: 2px; }
 .saline { border-color: var(--teal); min-width: 210px; }
 .saline .namer-opt.sel { background: #17504d; border-color: var(--teal); }
 .saline-keys { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 250px; }
+.saline-line-dose { color: var(--muted); }
+.namer-opt.sel .saline-line-dose { color: var(--text); }
+.saline-dose { display: grid; gap: 3px; margin-top: 10px; }
+.saline-dose[hidden] { display: none; }
+.saline-dose.off { visibility: hidden; }
+.saline-dose-name { font-size: 12.5px; color: var(--teal); }
+.saline-range { width: 100%; margin: 0; accent-color: var(--teal); height: 18px; cursor: pointer; }
 .suck-track { position: relative; }
 .suck-aim { display: none; position: absolute; top: 0; bottom: 0; left: 33.3%; width: 20%; background: #1d4d36; }
 .suck.aim .suck-aim { display: block; }

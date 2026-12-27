@@ -1,12 +1,12 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.32.1-m5) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.32.2-m5) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
 frequencies, a private airway file option read on your own computer, and five drills: enter all 18 bronchopulmonary
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
-inspection checklist), drive to a target segment, do a bronchoalveolar lavage in one of three cases (scored on seven steps), or stop the bleeding after a biopsy, in practice mode or training mode (every aid hidden until the
+inspection checklist), drive to a target segment, do a bronchoalveolar lavage in one of three cases (scored on seven steps), or stop the bleeding after a biopsy (choosing the dose of each drug), in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
 cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. For a lavage, saline goes in as aliquots of 20, 30 or 60 mL, suction reads in mmHg, and what comes back collects in up to five specimen pots. From the
 mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard and narrows the airways, and lignocaine down the scope

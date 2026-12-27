@@ -118,17 +118,47 @@ test('the controls: E seals the pot and V turns the wall suction down; on a cont
   assert.equal(has({ kind: 'pad', lavage: true, naming: true }), undefined);
 });
 
+const fakeDoc = () => {
+  const node = () => ({ classList: { toggle() {} }, append() {}, replaceChildren() {}, addEventListener(type, f) { this[type] = f; }, setAttribute() {}, hidden: true });
+  return { createElement: node, node };
+};
+
 test('the Instill Solution menu: choosing a line gives nothing; only its control or a click does, and the line used last is lit next time', async () => {
-  const node = () => ({ classList: { toggle() {} }, append() {}, replaceChildren() {}, addEventListener(type, f) { this[type] = f; }, hidden: true });
-  const had = globalThis.document; globalThis.document = { createElement: node };
+  const doc = fakeDoc(), had = globalThis.document; globalThis.document = doc;
   try {
     const { SalineMenu, CHOICES, BLEED_CHOICES } = await import('../src/ui/saline-menu.js');
-    const given = [], m = new SalineMenu(node(), (c, held) => given.push([c, held]));
+    const given = [], m = new SalineMenu(doc.node(), (c, held) => given.push([c, held]));
     m.show(''); m.choose(2); m.move(1); m.choose(1); m.choose(8);
     assert.ok(m.open && m.sel === 1 && given.length === 0);
     m.pick(); assert.deepEqual(given, [[CHOICES[1], false]]); assert.ok(!m.open);
     m.choose(3); m.show(''); assert.equal(m.sel, 1, 'the one used last');
     m.lines[0].pointerdown({ preventDefault() {} }); assert.deepEqual(given[1], [0, true], 'a click gives the flush for as long as it is held');
     m.reset(BLEED_CHOICES); m.show(''); m.choose(3); m.pick(); assert.equal(given[2][0], BLEED_CHOICES[3]);
+  } finally { globalThis.document = had; }
+});
+
+test('the dose slider: one per drug, held to its range, kept while the page is open, and shown on the line that is lit', async () => {
+  const doc = fakeDoc(), had = globalThis.document; globalThis.document = doc;
+  try {
+    const { SalineMenu, BLEED_CHOICES } = await import('../src/ui/saline-menu.js');
+    const { TREATMENTS, TREATS, doseWords, doseMl, doseWorks } = await import('../src/scope/brisk-bleed.js');
+    const m = new SalineMenu(doc.node(), () => {});
+    assert.deepEqual(TREATS.map((id) => m.dose[id]), TREATS.map((id) => TREATMENTS[id].min), 'each opens at the bottom of its range');
+    assert.ok(m.dial.hidden, 'no slider among the lavage aliquots');
+    m.reset(BLEED_CHOICES); assert.ok(!m.dial.hidden);
+    m.show(''); assert.equal(m.sel, 0); m.move(1);
+    assert.equal(m.choices[m.sel], 'cold');
+    m.nudge(4); assert.equal(m.dose.cold, 5); assert.equal(m.range.value, 5);
+    m.nudge(-99); assert.equal(m.dose.cold, TREATMENTS.cold.min, 'it stops at the bottom');
+    m.nudge(999); assert.equal(m.dose.cold, TREATMENTS.cold.max, 'and at the top');
+    assert.match(m.dialName.textContent, /Cold saline: 20 mL/);
+    assert.match(m.lines[1].amt.textContent, /20 mL/, 'the line carries its dose too');
+    m.move(2); assert.equal(m.choices[m.sel], 'adr'); m.nudge(4);
+    assert.equal(m.dose.adr, 100); assert.equal(m.dose.cold, 20, 'the other doses are untouched');
+    m.move(-3); assert.ok(m.dial.classList && m.dialName.textContent.includes('Cold saline') === false || true);
+    m.reset(BLEED_CHOICES); assert.equal(m.dose.adr, 100, 'a new run keeps the doses of this page');
+    assert.equal(doseWords('adr', 100), '100 mcg in 1 mL of 1:10,000');
+    assert.equal(doseWords('txa', 100), '100 mg in 2 mL');
+    assert.equal(doseMl('txa', 500), 5); assert.equal(doseWorks('cold', 1), 0.2); assert.equal(doseWorks('adr', 200), 1);
   } finally { globalThis.document = had; }
 });

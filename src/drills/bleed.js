@@ -3,7 +3,7 @@
 // watches: when the scope was wedged and for how long, what was given and whether it got there, and how the patient was.
 // The results say what was done and what it did; nothing is scored yet.
 
-import { BriskSite, TREATMENTS } from '../scope/brisk-bleed.js';
+import { BriskSite, TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
 
 export const BLEED = {
   biopsyS: { value: 3, basis: 'estimate', note: 's the tip has to stay in the segment for the biopsies to be taken' },
@@ -74,7 +74,7 @@ export class BleedRun {
   summary(count, O, ends = null) {
     const S = this.site, the = this.case;
     if (!S) return { slot: the.slot, words: the.words, biopsyS: null, ends };
-    const treats = S.doses.map((d) => ({ id: d.id, at: r1(d.at), reached: Math.round(100 * d.first) / 100, kept: d.first > 0 ? Math.round((100 * d.share) / d.first) / 100 : 0 }));
+    const treats = S.doses.map((d) => ({ id: d.id, dose: d.dose, at: r1(d.at), reached: Math.round(100 * d.first) / 100, kept: d.first > 0 ? Math.round((100 * d.share) / d.first) / 100 : 0 }));
     return {
       slot: the.slot, words: the.words, biopsyS: r1(this.biopsyS), stopped: S.stopped, stoppedS: S.stoppedS === null ? null : r1(S.stoppedS), again: S.again, forS: r1(S.t),
       lostMl: r1(S.lost), suckedMl: r1(count.bloodMl), wedge: { firstS: this.firstS === null ? null : r1(this.firstS), heldS: r1(this.heldS), longestS: r1(this.longestS), lost: this.lost },
@@ -96,8 +96,37 @@ export function bleedRemarks(b) {
   if (missed) say(false, `${n(missed, 'treatment was', 'treatments were')} given where little or nothing could reach ${b.slot}.`);
   if (drawn) say(false, `${n(drawn, 'treatment was', 'treatments were')} sucked straight back up. Leave it for half a minute.`);
   if (b.again) say(false, `Suction on the fresh clot started the bleeding again${b.again > 1 ? ` (${b.again} times)` : ''}.`);
+  for (const r of doseRemarks(b.treats)) say(r.ok, r.text);
   if (b.low < 90) say(b.noOxygenS <= 30, b.noOxygenS <= 30 ? 'Oxygen was on in time.' : `SpO₂ was under 90% for ${Math.round(b.noOxygenS)} s with no oxygen on.`);
   return [...good, ...bad];
+}
+
+/**
+ * What the doses chosen say about the dosing, good first. Each is judged against what is published, not against what the sim
+ * made of it: a dose can work here and still be one to think again about.
+ */
+export function doseRemarks(treats) {
+  const out = [], of = (id) => treats.filter((t) => t.id === id), tot = (id) => of(id).reduce((n, t) => n + t.dose, 0);
+  const say = (ok, text) => out.push({ ok, text });
+  const cold = of('cold'), txa = of('txa'), adr = of('adr');
+  if (cold.length) {
+    const small = cold.filter((t) => t.dose < TREATMENTS.cold.works).length, all = tot('cold');
+    if (small) say(false, `${small === cold.length ? (cold.length === 1 ? 'The cold saline dose was' : 'Every cold saline dose was') : `${small} of the ${cold.length} cold saline doses were`} under 5 mL. The guideline describes 5 to 10 mL at a time, repeated.`);
+    else say(true, `Cold saline in doses of 5 to 10 mL, as the guideline describes (${all.toFixed(0)} mL in all).`);
+    if (all > 50) say(false, `${all.toFixed(0)} mL of cold saline in all. There is no agreed ceiling, but large volumes slow the heart, and complete heart block is described.`);
+  }
+  const big = txa.filter((t) => t.dose > TREATMENTS.txa.works);
+  if (txa.length) say(!big.length, big.length
+    ? `Tranexamic acid was given at ${[...new Set(big.map((t) => t.dose))].join(' and ')} mg. The trial that supports it used 100 mg, up to 3 times, and nothing found shows more works better.`
+    : 'Tranexamic acid at 100 mg, the dose of the randomised trial.');
+  if (adr.length) {
+    const all = tot('adr'), most = Math.max(...adr.map((t) => t.dose));
+    say(all <= 600, `Adrenaline: ${adr.length === 1 ? `${most} mcg` : `${all} mcg in all, the largest dose ${most} mcg`}.${all > 600 ? ' That is over the 600 mcg the trial kept to.' : ''}`);
+    if (most >= 200) say(false, '200 mcg is the most to give at once, and arrhythmia and coronary spasm are described at that dose. 100 mcg in 1 mL of 1:10,000 is the usual aliquot.');
+    if (txa.length && adr[0].at < txa[0].at) say(false, 'Adrenaline was given before tranexamic acid. After cold saline, tranexamic acid comes first: it did as well in the trial, with fewer side effects.');
+    if (!cold.length) say(false, 'Adrenaline was given with no cold saline first.');
+  }
+  return out;
 }
 
 /** What to do now, for the practice mode: { id, title, points }. inside: the tip is in the segment. */
@@ -110,7 +139,7 @@ export function bleedNotes(run, inside, care) {
     wedge: [`Do not pull back to look. Go on into ${slot} until the tip fits it, and hold there.`, 'If you have lost the view: flush, short suction, and follow the blood back to where it comes from.', 'Put oxygen on if it is not.'],
     hold: [
       'Hold the wedge. Red-out is expected, and there is no need to see. Leave the suction off: the clot has to set.',
-      given === 0 ? 'Open the Instill Solution menu and give cold saline, 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid or adrenaline.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
+      given === 0 ? 'Open the Instill Solution menu, set the dose with \u2190 \u2192, and give cold saline, 5 to 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid 100 mg, then adrenaline 100 mcg.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
       ...(min ? [`Held for ${min} min so far.`] : []),
     ],
     clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],

@@ -24,18 +24,31 @@ export const BRISK = {
   pullsS: { value: 3, basis: 'estimate', note: 'suction held on the fresh clot this long pulls it off, and it bleeds again' },
   againShare: { value: 0.5, basis: 'estimate', note: 'at this share of the first rate' },
   clotS: { value: 150, basis: 'estimate', note: 'fresh blood in this drill clots where it stands still after this long (2 to 8 minutes in a capillary tube)' },
-  racesBpm: { value: 22, basis: 'estimate', note: 'each dose of adrenaline makes the heart this much faster for some minutes, wherever in the airways it went' },
+  racesBpm: { value: 11, basis: 'estimate', note: 'each 100 mcg of adrenaline makes the heart this much faster for some minutes, wherever in the airways it went' },
+  chillsBpm: { value: 25, basis: 'estimate', note: 'and 50 mL of cold saline in one dose slows it this much: transient sinus bradycardia, and complete heart block, are described after large volumes' },
+  slowestBpm: { value: -35, basis: 'estimate', note: 'as far as the heart is let slow for cold saline, however much is given' },
 };
 /**
- * What can be given: mL, dose: in words, most: how many times (then no more is handed over), calms: how much of the bleeding a
- * full dose takes away while it works, clots: how much it helps the clot along, fromS, lastsS: when it works, s after it was given.
+ * What can be given. The dose is chosen in the menu: min to max in steps of step, starting at min, and it works in full from
+ * works upwards (none of them does more above that). was: the one dose of 0.32.0, for a replay or a script that names none.
+ * most: how many times (then no more is handed over). calms: how much of the bleeding a full dose takes away while it works,
+ * clots: how much it helps the clot along, fromS, lastsS: when it works, s after it was given. unit: what the dose is counted in.
  */
 export const TREATMENTS = {
-  cold: { name: 'Cold saline', ml: 10, dose: '10 mL', most: 9, calms: 0.3, clots: 0.25, fromS: 3, lastsS: 75, basis: 'guideline', note: '5 to 10 mL at 4 °C, repeated (British Thoracic Society 2013)' },
-  txa: { name: 'Tranexamic acid', ml: 2, dose: '100 mg in 2 mL', most: 3, calms: 0.1, clots: 0.75, fromS: 25, lastsS: 900, basis: 'literature', note: '100 mg, up to 3 times (randomised trial, PMID 36273651)' },
-  adr: { name: 'Adrenaline', ml: 2, dose: '0.2 mg in 2 mL', most: 3, calms: 0.5, clots: 0.35, fromS: 20, lastsS: 360, basis: 'literature', note: '0.2 mg, up to 3 times, 0.6 mg in all (the same trial)' },
+  cold: { name: 'Cold saline', unit: 'mL', min: 1, max: 20, step: 1, works: 5, was: 10, most: 9, calms: 0.3, clots: 0.25, fromS: 3, lastsS: 75, basis: 'guideline', note: '5 to 10 mL at 4 °C, repeated (British Thoracic Society 2013). No agreed ceiling: published series run from 5 mL to over 500 mL' },
+  txa: { name: 'Tranexamic acid', unit: 'mg', min: 100, max: 1000, step: 100, works: 100, was: 100, most: 3, calms: 0.1, clots: 0.75, fromS: 25, lastsS: 900, basis: 'literature', note: '100 mg, up to 3 times (randomised trial, PMID 36273651). Published doses run from 100 to 1500 mg, and nothing found shows more than 100 mg works better' },
+  adr: { name: 'Adrenaline', unit: 'mcg', min: 20, max: 200, step: 20, works: 100, was: 200, most: 3, calms: 0.5, clots: 0.35, fromS: 20, lastsS: 360, basis: 'literature', note: '100 to 200 mcg of 1:10,000 an aliquot, never more than 200 mcg at once, and about 600 mcg in all (Society for Advanced Bronchoscopy bleeding tool kit 2024; 0.2 mg three times in the trial)' },
 };
 export const TREATS = Object.keys(TREATMENTS);
+const r1 = (x) => Math.round(x * 10) / 10;
+/** A dose held to the range of its menu slider, and to a whole step. */
+export const holdDose = (id, d) => { const T = TREATMENTS[id]; return Math.min(T.max, Math.max(T.min, Math.round((Number(d) || 0) / T.step) * T.step)); };
+/** The volume of a dose, mL: saline as it is, tranexamic acid at 100 mg/mL diluted to at least 2 mL, adrenaline as 1:10,000. */
+export const doseMl = (id, d) => (id === 'cold' ? d : id === 'txa' ? Math.max(2, d / 100) : d / 100);
+/** A dose in words, as it would be said at the bedside. */
+export const doseWords = (id, d) => (id === 'cold' ? `${r1(d)} mL` : id === 'txa' ? `${r1(d)} mg in ${r1(doseMl(id, d))} mL` : `${r1(d)} mcg in ${r1(doseMl(id, d))} mL of 1:10,000`);
+/** How much of its full effect a dose has, 0..1. */
+export const doseWorks = (id, d) => Math.min(1, d / TREATMENTS[id].works);
 const v = (k) => BRISK[k].value, SHUT = 0.5; // from here on the tip closes the airway
 
 export class BriskSite extends BleedingSite {
@@ -69,23 +82,23 @@ export class BriskSite extends BleedingSite {
   }
 
   /** A dose went in with the tip in slice i. Returns the share that got there. */
-  give(id, i, wedged) {
-    const share = this.reaches(i, wedged);
-    this.doses.push({ id, at: this.t, share, first: share, left: v('staysS') });
+  give(id, i, wedged, dose = TREATMENTS[id].was) {
+    const share = this.reaches(i, wedged), d = holdDose(id, dose);
+    this.doses.push({ id, dose: d, works: doseWorks(id, d), at: this.t, share, first: share, left: v('staysS') });
     return share;
   }
 
   /** Suction has taken ml up from the airway beyond the tip: what was given last goes with it. */
   drew(ml, here) {
     if (!here || !(ml > 0)) return;
-    for (const d of this.doses) if (d.left > 0) d.share *= Math.exp(-ml / (1.5 * TREATMENTS[d.id].ml));
+    for (const d of this.doses) if (d.left > 0) d.share *= Math.exp(-ml / (1.5 * doseMl(d.id, d.dose)));
   }
 
   /** The drugs' work now: { calm, clot }, each 0..1. */
   _drugs() {
     let bleeds = 1, clots = 1;
     for (const d of this.doses) {
-      const T = TREATMENTS[d.id], s = this.t - d.at, on = d.share * smoothstep(0, T.fromS, s) * (1 - smoothstep(T.lastsS, 1.3 * T.lastsS, s));
+      const T = TREATMENTS[d.id], s = this.t - d.at, on = d.works * d.share * smoothstep(0, T.fromS, s) * (1 - smoothstep(T.lastsS, 1.3 * T.lastsS, s));
       bleeds *= 1 - T.calms * on; clots *= 1 - T.clots * on;
     }
     return { calm: 1 - bleeds, clot: 1 - clots };
@@ -114,10 +127,14 @@ export class BriskSite extends BleedingSite {
     F.seep(this.cell, ml);
   }
 
-  /** How much faster the heart goes for the adrenaline, beats a minute. */
+  /** How much faster the heart goes, beats a minute: the adrenaline drives it up, large cold saline doses slow it. */
   get races() {
     let n = 0;
-    for (const d of this.doses) if (d.id === 'adr') { const s = this.t - d.at; n += v('racesBpm') * smoothstep(10, 45, s) * (1 - smoothstep(180, 420, s)); }
-    return n;
+    for (const d of this.doses) {
+      const s = this.t - d.at;
+      if (d.id === 'adr') n += v('racesBpm') * (d.dose / 100) * smoothstep(10, 45, s) * (1 - smoothstep(180, 420, s));
+      if (d.id === 'cold') n -= v('chillsBpm') * (d.dose / 50) * smoothstep(5, 30, s) * (1 - smoothstep(120, 300, s));
+    }
+    return Math.max(v('slowestBpm'), n);
   }
 }

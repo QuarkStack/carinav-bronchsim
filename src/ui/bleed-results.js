@@ -2,13 +2,13 @@
 
 import { BLEED_CASE, BLEED_REFS } from '../drills/bleed-case.js';
 import { bleedRemarks, clock } from '../drills/bleed.js';
-import { TREATMENTS } from '../scope/brisk-bleed.js';
+import { TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
 import { fmtTime } from '../render/hud.js';
 import { el } from './dom.js';
 
 /** The start screen's words. Which segment it is, is drawn as the run starts. */
 export function bleedIntro() {
-  return `${BLEED_CASE.story.replace('the {segment}', 'one segment, named beside the view once the run starts')} Go there and settle in it: after a few seconds the biopsies are taken, and it bleeds briskly. Stop it. F or R2 opens the Instill Solution menu, with cold saline, tranexamic acid and adrenaline.`;
+  return `${BLEED_CASE.story.replace('the {segment}', 'one segment, named beside the view once the run starts')} Go there and settle in it: after a few seconds the biopsies are taken, and it bleeds briskly. Stop it. F or R2 opens the Instill Solution menu, with cold saline, tranexamic acid and adrenaline, each with a dose to set.`;
 }
 
 /** The line in the panel. the: the run's case (drawBleed). */
@@ -35,7 +35,7 @@ export function bleedSection(b) {
   row('Treatments', b.treats.length ? '' : 'None');
   if (b.treats.length) {
     const ul = el('ul', 'sum-points');
-    for (const x of b.treats) ul.append(el('li', null, `${clock(x.at)} ${TREATMENTS[x.id].name}, ${TREATMENTS[x.id].dose}: ${got(x, b.slot)}`));
+    for (const x of b.treats) ul.append(el('li', null, `${clock(x.at)} ${TREATMENTS[x.id].name}, ${doseWords(x.id, x.dose)}: ${got(x, b.slot)}`));
     t.lastChild.lastChild.append(ul);
   }
   row('Blood', `${b.lostMl.toFixed(0)} mL lost, ${b.suckedMl.toFixed(0)} mL of it sucked back up`);
@@ -43,7 +43,7 @@ export function bleedSection(b) {
   row('SpO₂', `${b.start}% at the start, ${b.low}% at the lowest. Oxygen ${b.oxygenS === null ? 'never on' : `on at ${fmtTime(b.oxygenS)} into the run`}`);
   const ul = el('ul', 'sum-check-items bleed-remarks');
   for (const r of bleedRemarks(b)) ul.append(el('li', `chk ${r.ok ? 'ok' : 'no'}`, r.text));
-  sec.append(t, ul, el('p', 'sum-note', 'Not scored yet. How fast it bleeds, and how much the wedge and each drug slow it, are estimates; the doses are published ones.'));
+  sec.append(t, ul, el('p', 'sum-note', 'Not scored yet. How fast it bleeds, and how much the wedge and each drug slow it, are estimates. The doses you can set, and what is said about them, follow the published ones.'));
   return sec;
 }
 

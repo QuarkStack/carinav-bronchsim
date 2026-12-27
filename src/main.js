@@ -26,7 +26,7 @@ import { learningFor, upperLearning } from './ui/learning.js';
 import { caseLine } from './ui/bal-results.js';
 import { bleedLine } from './ui/bleed-results.js';
 import { bleedNotes } from './drills/bleed.js';
-import { TREATMENTS } from './scope/brisk-bleed.js';
+import { TREATMENTS, doseWords } from './scope/brisk-bleed.js';
 import { balNotes } from './drills/bal.js';
 import { BAL_IDS } from './drills/bal-cases.js';
 import { ControllerLog } from './debug/gyro-readings.js';
@@ -267,6 +267,7 @@ window.addEventListener('keydown', (e) => {
   if (saline.open && !app.overlay && !app.dialog) {
     const n = /^Digit([1-9])$/.exec(e.code);
     if (n) { saline.choose(Number(n[1]) - 1); return; } // it only lights the line: the control that opened the menu gives it
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); saline.nudge(e.code === 'ArrowRight' ? 1 : -1); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); return; }
   }
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
@@ -712,8 +713,8 @@ window.addEventListener('pointercancel', () => { pushes.finger = false; });
 /** A line of the menu was chosen: an aliquot or a treatment goes in to the end, and the flush for as long as the control stays down (2 to 5 mL). */
 function pushSaline(ml, finger) {
   if (TREATMENTS[ml]) {
-    const d = app.drill, T = TREATMENTS[ml], n = d.care.treated[ml];
-    if (d.act(ml)) toast(`${T.name}, ${T.dose}${T.most < 5 ? `: dose ${n + 1} of ${T.most}` : ''}.`, 2500);
+    const d = app.drill, T = TREATMENTS[ml], n = d.care.treated[ml], dose = saline.dose[ml];
+    if (d.act(`${ml}:${dose}`)) toast(`${T.name}, ${doseWords(ml, dose)}${T.most < 5 ? `: dose ${n + 1} of ${T.most}` : ''}.`, 2500);
     else toast(!d.care.site ? 'Nothing is bleeding yet.' : n >= T.most ? `${T.name}: ${T.most} doses are the most. Hold the wedge, or repeat the cold saline.` : 'Wait until the last one is in.', 4000);
     return;
   }
@@ -732,7 +733,8 @@ function salinePressed(d) {
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
   const { keys, pads } = controlsFor('flush'), onPad = app.inputKind === 'pad', k = (onPad ? pads : keys)[0] || 'the same control';
-  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, then ${k} to give it (hold it for a longer flush). ${onPad ? 'Circle' : 'Esc'} to close.`);
+  const dosed = saline.choices.some((c) => TREATMENTS[c]);
+  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose${dosed ? `, ${onPad ? '← →' : '← →'} for the dose` : ''}, then ${k} to give it${dosed ? '' : ' (hold it for a longer flush)'}. ${onPad ? 'Circle' : 'Esc'} to close.`);
 }
 
 /** Whether the flush is still going in this tick (held: the control is down). */
@@ -1256,6 +1258,7 @@ function tick() {
     if (f.buttons & BTN.pause || k === 'close') saline.close();
     else if (salinePress) saline.pick(); // nothing else gives it, so that the flush can be held
     else if (k === 'up' || k === 'down') saline.move(k === 'up' ? -1 : 1);
+    else if (k === 'left' || k === 'right') saline.nudge(k === 'right' ? 1 : -1);
     if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction, buttons: holding(snap).buttons | (flushing(salineHeld) ? BTN.flush : 0) });
     return;
   }

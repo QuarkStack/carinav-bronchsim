@@ -22,7 +22,7 @@ import { DrawUp } from './draw-up.js';
 import { SECRETIONS, BLOODY, SHARE, placeSecretions, clearedOf } from './secretions.js';
 import { LAVAGE, Trap } from './lavage.js';
 import { fillsLung } from './alveoli.js';
-import { TREATMENTS } from './brisk-bleed.js';
+import { TREATMENTS, doseMl, holdDose } from './brisk-bleed.js';
 import { clamp, smoothstep } from '../math.js';
 
 /**
@@ -288,10 +288,10 @@ export class LensCare {
     return true;
   }
   /** Give one of TREATMENTS to a segment that bleeds, down the channel. Returns whether it could be done. */
-  treat(id) {
+  treat(id, dose) {
     const T = TREATMENTS[id];
     if (!T || !this.site || !this.site.give || this.pushing || this.treated[id] >= T.most) return false;
-    this._push(0); this._treat = id; this.treated[id]++;
+    this._push(0); this._treat = { id, dose: holdDose(id, dose === undefined ? T.was : dose) }; this.treated[id]++;
     return true;
   }
   /** mL of the last push of saline that have gone in. */
@@ -309,7 +309,7 @@ export class LensCare {
     this._flushHeld = held; this.gaveMl = 0;
     this.jetS += dt;
     if (this.pushing) {
-      const upTo = this._aliquot || (this._treat ? TREATMENTS[this._treat].ml : held ? CARE.maxMl.value : CARE.tapMl.value);
+      const upTo = this._aliquot || (this._treat ? doseMl(this._treat.id, this._treat.dose) : held ? CARE.maxMl.value : CARE.tapMl.value);
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml; this.gaveMl = ml;
       this.count.salineMl += ml;
@@ -319,7 +319,7 @@ export class LensCare {
       this.fluid.add(on, ml); this.bubbles.air(ml, on);
       if (this._pushed >= upTo - 1e-9) {
         this.pushing = false; this._aliquot = 0;
-        if (this._treat) { this.site.give(this._treat, this.slice, this.wedged); this._treat = null; } // it counts from when it is all in
+        if (this._treat) { this.site.give(this._treat.id, this.slice, this.wedged, this._treat.dose); this._treat = null; } // it counts from when it is all in
       }
       // the jet rinses the lens
       this._washed = true;

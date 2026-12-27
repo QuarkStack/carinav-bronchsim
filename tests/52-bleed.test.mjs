@@ -5,8 +5,8 @@ import { anatomy, scopes, scoring } from './helpers.mjs';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { Autopilot } from '../src/drills/autopilot.js';
 import { BLEED_CASE, BLEED_REFS, drawBleed } from '../src/drills/bleed-case.js';
-import { bleedNotes, bleedRemarks, clock } from '../src/drills/bleed.js';
-import { BRISK, TREATMENTS, TREATS } from '../src/scope/brisk-bleed.js';
+import { bleedNotes, bleedRemarks, doseRemarks, clock } from '../src/drills/bleed.js';
+import { BRISK, TREATMENTS, TREATS, doseMl, doseWorks, holdDose } from '../src/scope/brisk-bleed.js';
 import { Oxygen } from '../src/scope/oxygen.js';
 
 const { airway, sdf } = anatomy();
@@ -25,6 +25,9 @@ test('the case: one of the basal segments by seed, a story and points with sourc
   for (const c of all) assert.ok(c.words && !/[{}]/.test(c.story) && !c.story.includes(c.slot) && c.much >= 0.8 && c.much <= 1.2);
   assert.ok(BLEED_CASE.points.length >= 6 && BLEED_CASE.refs.every((r) => BLEED_REFS[r]));
   assert.deepEqual(TREATS, ['cold', 'txa', 'adr']); assert.equal(TREATMENTS.adr.most, 3);
+  for (const id of TREATS) { const T = TREATMENTS[id]; assert.ok(T.min < T.max && T.step > 0 && T.works >= T.min && T.works <= T.max && T.was >= T.min && T.was <= T.max); }
+  assert.equal(holdDose('adr', 999), 200); assert.equal(holdDose('cold', -3), 1); assert.equal(holdDose('txa', 149), 100);
+  assert.equal(doseMl('adr', 20), 0.2); assert.equal(doseWorks('txa', 1000), 1, 'no drug does more above the dose it works at');
   for (const x of [...Object.values(BRISK), ...Object.values(TREATMENTS)]) assert.ok(x.basis && x.note);
   assert.equal(clock(65.4), '1:05'); assert.equal(clock(59.7), '1:00');
 });
@@ -72,4 +75,36 @@ test('blood counts against the saturation wherever it lies, and sucking it back 
   const lavage = (after) => { const L = new Oxygen(); for (let k = 0; k < 3600; k++) L.step(0.05, 1, { lungMl: k < 2400 ? 100 : after }); return L.drop; };
   assert.equal(lavage(30), lavage(100));
   const plain = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed: 'a' }); assert.equal(plain.bleed, null); assert.ok(!plain.act('cold')); assert.equal(plain.care.fluid.set.clotS, 300);
+});
+
+test('the dose chosen goes down the channel, counts in what it does, and is kept in the results; a bare act takes the dose of 0.32.0', () => {
+  const [d, run] = biopsied('b');
+  assert.ok(d.act('cold')); run(5);
+  assert.equal(d.bleed.site.doses[0].dose, TREATMENTS.cold.was, 'a replay of 0.32.0 keeps its 10 mL');
+  assert.ok(!d.act('cold:999x'), 'anything else is not an act');
+  assert.ok(d.act('cold:2')); run(20); assert.ok(d.act('cold:20')); run(20);
+  const [, two, three] = d.bleed.site.doses;
+  assert.equal(two.dose, 2); assert.equal(three.dose, 20);
+  assert.equal(two.works, 0.4); assert.equal(three.works, 1, 'above 5 mL it does no more');
+  const slow = d.patient.races;
+  assert.ok(slow < -5, `cold saline slows the heart: ${slow}`);
+  assert.ok(d.act('adr:200')); run(60);
+  assert.ok(d.patient.races > slow + 15, `and the adrenaline drives it back up: ${slow} to ${d.patient.races}`);
+  d.finish();
+  assert.deepEqual(d.summary.bleed.treats.map((t) => [t.id, t.dose]), [['cold', 10], ['cold', 2], ['cold', 20], ['adr', 200]]);
+});
+
+test('the results judge the doses against the published ones, whatever the sim made of them', () => {
+  const at = (id, dose, t) => ({ id, dose, at: t, reached: 1, kept: 1 });
+  const text = (ts) => doseRemarks(ts).map((r) => `${r.ok ? '+' : '-'} ${r.text}`).join('\n');
+  const good = text([at('cold', 10, 5), at('txa', 100, 40), at('adr', 100, 80)]);
+  assert.ok(!/^-/m.test(good), good);
+  const bad = text([at('cold', 1, 5), at('adr', 200, 20), at('txa', 500, 40)]);
+  assert.match(bad, /The cold saline dose was under 5 mL/);
+  assert.match(bad, /200 mcg is the most to give at once/);
+  assert.match(bad, /trial that supports it used 100 mg/);
+  assert.match(bad, /before tranexamic acid/);
+  assert.match(text([at('adr', 100, 5)]), /no cold saline first/);
+  assert.match(text([at('cold', 20, 5), at('cold', 20, 20), at('cold', 20, 40)]), /There is no agreed ceiling/);
+  assert.match(text([at('cold', 5, 1), at('adr', 200, 5), at('adr', 200, 9), at('adr', 200, 14)]), /600 mcg in all, the largest dose 200 mcg/);
 });
