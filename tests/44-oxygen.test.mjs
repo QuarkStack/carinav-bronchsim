@@ -123,7 +123,7 @@ test('oxygen helps: more of it at the prongs, the less the fall, and the lungs a
   assert.ok(OXYGEN.curve.basis === 'derived' && OXYGEN.breathes.basis === 'literature');
 });
 
-test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is pulling it down, 75% otherwise, the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
+test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is pulling it down, 71% otherwise, the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
   const flood = (o = {}, tune = null) => {
     const d = go(drill({ mode: 'training', ...o }), 0.5, { advance: 0.5 });
     if (tune) d.tuneOxygen(tune);
@@ -135,7 +135,7 @@ test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is 
   assert.equal(a.rescue.ends, 'desat'); assert.equal(a.patient.oxygen.spo2, 85, 'the fall is all from fluid, so the fluid level ends it');
   const s = a.finish().patient.oxygen;
   assert.equal(s.ends, 'desat'); assert.equal(s.low, 85);
-  assert.ok(a.replay && a.recorder.header.overrides.oxygen.endsSpo2 === 75 && a.recorder.header.overrides.oxygen.endsFluidSpo2 === 85);
+  assert.ok(a.replay && a.recorder.header.overrides.oxygen.endsSpo2 === 71 && a.recorder.header.overrides.oxygen.endsFluidSpo2 === 85);
   const b = flood({}, { endsOn: false });
   assert.equal(b.rescue.ends, null, 'switched off'); assert.ok(b.patient.oxygen.spo2 < 85);
   assert.deepEqual(b.recorder.header.oxygenChanges, [[60, { endsOn: false }]]);
@@ -244,11 +244,11 @@ test('the SpO2 window: the boxes hold what the model takes, nonsense is put righ
   const boxes = w.boxes;
   assert.deepEqual([boxes.p1Ml.value, boxes.p1Drop.value, boxes.p2Ml.value, boxes.p2Drop.value, boxes.ceiling.value], ['100', '7', '140', '15', '35']);
   assert.deepEqual([boxes.dwellExtra.value, boxes.dwellBuildS.value, boxes.dwellEaseS.value], ['75', '3', '2'], 'the dwell in per cent and minutes');
-  assert.deepEqual([boxes.endsSpo2.value, boxes.endsFluidSpo2.value, boxes.endsOn.checked], ['75', '85', true]);
+  assert.deepEqual([boxes.endsSpo2.value, boxes.endsFluidSpo2.value, boxes.endsOn.checked], ['71', '85', true]);
   // a fluid level below the other is put right as the box is left
   boxes.endsFluidSpo2.value = '60';
   boxes.endsFluidSpo2.fire('change');
-  assert.equal(boxes.endsFluidSpo2.value, '75');
+  assert.equal(boxes.endsFluidSpo2.value, '71');
   changes.length = 0;
   // the readout: the fluid counting now, the dwell, the fall from the points and with dwell, and the monitor
   assert.equal(w.out.ml.textContent, `${(Math.round(o.counts * 10) / 10)} mL`);

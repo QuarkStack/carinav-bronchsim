@@ -165,8 +165,9 @@ clears the banner only: an alarm that is still on goes on sounding. The button b
 or until the red alarm starts; press it again to hear them sooner. All of it goes by the number on the monitor and the clock of the run, in both
 modes and in replays, and changes nothing in the run (`src/scope/alarm.js`).
 
-A run ends at 75% SpO₂, or 85% where fluid in the lung is the cause, so the red alarm has little time: with the cords left shut the reading goes from under 80% to 75% in about 9 s. That is why its delay is 5 s and not the 10 s of
-the yellow one. Where fluid is the cause the run ends before red is reached. Both delays and limits are single values at the top of `src/scope/alarm.js`.
+A run ends at 71% SpO₂, or 85% where fluid in the lung is the cause (71% since 0.31.1; it was 75%), so the red alarm has
+little time: with the cords left shut the reading goes from under 80% to 71% in about 14 s. That is why its delay is 5 s and not the 10 s of
+the yellow one, which would leave it only about 4 s. Where fluid is the cause the run ends before red is reached. Both delays and limits are single values at the top of `src/scope/alarm.js`.
 
 ## Debug panel (backtick)
 
@@ -200,7 +201,7 @@ lung (0.27.0). Two points, each a volume in mL and the fall in % on room air, st
 0 mL is always no fall, the curve runs straight between the points and on past the second at the same slope, up to the
 ceiling. A graph shows the curve, both points, the ceiling and where the run stands on it, with a dashed line for what
 the lavage going on adds. Under it are the extra fall at full dwell (75% more to start with) and how long that takes to
-build and to ease, then **Ending the run**: the saturation that ends a laryngospasm or any other run (75%), the one
+build and to ease, then **Ending the run**: the saturation that ends a laryngospasm or any other run (71%), the one
 for a fall that comes mostly from fluid left in the lung (85%), and a tick for whether a run without a laryngospasm
 ends that way at all (0.28.0). The readout gives the fluid counting now, the dwell, the fall with and without it,
 and the monitor. The run is paused while the window is open, so the picture holds still; the monitor catches up about

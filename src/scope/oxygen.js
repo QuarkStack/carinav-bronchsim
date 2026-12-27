@@ -46,14 +46,15 @@ export const FLOWS = [0, 2, 4, 6];
  * What the debug panel's SpO2 window can change during a run, and what each starts as: the two points (mL of fluid left in
  * the lung, % the saturation falls on room air), the most it can fall, how much more it falls the longer a lavage goes on
  * and how fast that comes and goes, and the saturation at which a run has to end. Two of those, both set here since
- * 0.28.0 (27/12/2026): endsSpo2 for a laryngospasm and for any other cause, endsFluidSpo2, higher, for a fall
+ * 0.28.0 (27/12/2026): endsSpo2 for a laryngospasm and for any other cause (71% since 0.31.1, 75% before it:
+ * hypoxia from a laryngospasm was asked to run further), endsFluidSpo2, higher, for a fall
  * most of which comes from fluid left in the lung. endsOn switches the ending off for a run without a laryngospasm;
  * with one it always applies.
  */
 export const OXYGEN_TUNING = {
   p1Ml: OXYGEN.curve.value[0][0], p1Drop: OXYGEN.curve.value[0][1], p2Ml: OXYGEN.curve.value[1][0], p2Drop: OXYGEN.curve.value[1][1],
   ceiling: OXYGEN.ceiling.value, dwellExtra: OXYGEN.dwell.value.extra, dwellBuildS: OXYGEN.dwell.value.buildS, dwellEaseS: OXYGEN.dwell.value.easeS,
-  endsOn: true, endsSpo2: 75, endsFluidSpo2: 85,
+  endsOn: true, endsSpo2: 71, endsFluidSpo2: 85,
 };
 const between = (x, lo, hi, or) => (Number.isFinite(x) ? (x < lo ? lo : x > hi ? hi : x) : or);
 /**

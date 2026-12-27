@@ -186,10 +186,12 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
   2013, grade D). In practice the bedside card marks the prongs as due and says why, and a line comes up in the airway once per episode. Training
   shows no more than the room would: the number on the monitor, and nothing else. Neither mode puts the prongs on for you.
 - **A low saturation ends the run** (0.27.0; two levels since 0.28.0): the anaesthetic team takes over and the run stops, whatever brought the fall
-  about, not only a laryngospasm. **75%** for a laryngospasm and for any other cause, and **85%** where most of the fall comes from fluid left in the
+  about, not only a laryngospasm. **71%** for a laryngospasm and for any other cause (75% in 0.28.0 to 0.31.0; hypoxia from a laryngospasm was
+  asked to run further), and **85%** where most of the fall comes from fluid left in the
   lung, because a flooded lung does not come back with a jaw thrust or a mask (both set on 27/12/2026; up to 0.27.0 it was 70% for
   everything). Which level applies is settled by the fall from fluid against the whole fall from where the saturation started: more than half of it
-  from fluid gives the fluid level, and the cords being shut always gives the other one. The results say why the run ended. Both levels are in the
+  from fluid gives the fluid level, and the cords being shut always gives the other one. It takes a fall: a patient whose own lung disease
+  starts them at or under a level is not ended at the first tick, as they were up to 0.31.0. The results say why the run ended, with the reading at that moment (0.31.1). Both levels are in the
   SpO₂ window, which can also switch the ending off for a run without a laryngospasm, for tuning; with one on it always ends.
 - **The results** give the starting saturation, the lowest it reached, where it ended, the highest flow used and how long after the start the
   prongs first went on.
@@ -240,7 +242,9 @@ It is an emergency, and since 0.18.0 it is one here: it has to be treated, the o
   pull for air (estimates). With the scope still in the patient the picture tugs a little and unevenly for as long as the cords are shut.
 - **Help** comes 60 s after it is called for (an estimate). Drugs and doses are left to the anaesthetic team, on the learning points: this is
   not a simulator of anaesthesia.
-- **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, if SpO₂ comes down to the level that ends a run (75% by default, in the SpO₂ window)
+- **When the run ends**: the team takes over if it is there and the cords have been shut for at least 30 s, counted both from the start of the
+  spasm and from the moment the team got there (0.31.1: before it only the first counted, so a team called part-way through took over as it arrived,
+  above the level that ends a run), if SpO₂ comes down to the level that ends a run (71% by default, in the SpO₂ window)
   whether anyone has called or not, and at a second spasm. If the cords open after SpO₂ has been below 85%, the procedure stops once it is back
   to 92%. After a brief spasm with a quick return to normal you may numb the larynx and go back in.
 - **Practice and training**: practice shows a card with what the patient needs (scope out of the larynx, help, oxygen, jaw thrust), why, and a

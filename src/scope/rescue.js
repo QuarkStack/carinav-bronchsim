@@ -17,8 +17,8 @@ export const RESCUE = {
   helpS: { value: 60, basis: 'estimate', note: 'from the call until the anaesthetic or medical emergency team is there' },
   deepS: { value: [8, 30], basis: 'estimate', note: 'between these, deeper sedation comes on; it then lasts for the rest of the run' },
   calms: { value: 0.5, basis: 'estimate', note: 'and takes away this share of what the airway still feels' },
-  worksS: { value: 30, basis: 'estimate', note: 'a team that was there already leaves the cords this long before it takes over' },
-  tooLow: { value: 75, basis: 'estimate', note: 'at this SpO2 (%) the emergency team takes over whether anyone has called it or not: with a laryngospasm always, and in every other run too unless the debug panel\'s SpO2 window says otherwise (since 0.27.0). Where most of the fall comes from fluid left in the lung it is 85% instead, as there is no quick way back from a flooded lung. Both are set in that window (oxygen.js OXYGEN_TUNING, 27/12/2026): this is only what they start at' },
+  worksS: { value: 30, basis: 'estimate', note: 'how long the team leaves the cords shut before it takes over: this long into the spasm, and this long after it got there. Up to 0.31.0 only the first of those counted, so a team called during a spasm took over the moment it arrived, before the saturation could reach the level that ends a run' },
+  tooLow: { value: 75, basis: 'estimate', note: 'at this SpO2 (%) the emergency team takes over whether anyone has called it or not (71% since 0.31.1): with a laryngospasm always, and in every other run too unless the debug panel\'s SpO2 window says otherwise (since 0.27.0). Where most of the fall comes from fluid left in the lung it is 85% instead, as there is no quick way back from a flooded lung. Both are set in that window (oxygen.js OXYGEN_TUNING, 27/12/2026): this is only what they start at' },
   stopsAt: { value: 85, basis: 'estimate', note: 'and after a fall below this the procedure stops once the cords are open: only a brief spasm with a quick return to normal allows another try' },
   againS: { value: 4, basis: 'technique', note: 'a second spasm ends the procedure; it is on view for this long first' },
 };
@@ -98,10 +98,11 @@ export class Rescue {
     if (this.patient.spasm) this._spasm();
     // a fall far enough, whatever brought it about: the anaesthetic team takes over. Two levels since 0.28.0 (SpO2 window):
     // the one for a laryngospasm and for everything else, and a higher one where most of the fall comes from fluid left in
-    // the lung, which no manoeuvre clears quickly
+    // the lung, which no manoeuvre clears quickly. It takes a fall: a patient who begins at or under a level (lung disease
+    // of their own, oxygen.js ill) is not ended at the first tick, as they were up to 0.31.0
     const P = this.patient, O = P.oxygen, T = O.set;
-    if (P.spasm || T.endsOn) {
-      const shut = !!(P.spasm && P.spasm.shut), byFluid = !shut && O.drop * 2 >= O.start - O.spo2;
+    if ((P.spasm || T.endsOn) && O.spo2 < O.start) {
+      const shut = !!(P.spasm && P.spasm.shut), byFluid = !shut && O.drop > 0 && O.drop * 2 >= O.start - O.spo2;
       if (O.spo2 <= (byFluid ? T.endsFluidSpo2 : T.endsSpo2)) this.ends = shut ? 'hypoxia' : 'desat';
     }
   }
@@ -117,7 +118,7 @@ export class Rescue {
       for (const k in done) if (done[k] && one[k] === null) one[k] = s;
       if (!S.shut) { one.over = s; this.now = null; }
       else if (this.spasms.length > 1 && s >= v('againS')) this.ends = 'again';
-      else if (this.there && S.air === 0 && s >= v('worksS')) this.ends = 'team';
+      else if (this.there && S.air === 0 && s >= v('worksS') && this.helpS - v('helpS') >= v('worksS')) this.ends = 'team';
     } else if (one.low < v('stopsAt') && spo2 >= 92) this.ends = 'low';
   }
 

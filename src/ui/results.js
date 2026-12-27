@@ -45,9 +45,11 @@ export function fillResults(s, o) {
     ['Deepest airway reached (generation, main bronchi = 1)', s.deepestBranch ? `${s.deepestBranch} (${s.deepestGeneration})` : '-'],
     ['Anatomy', o.anatomy],
   ];
-  const spasm = (s.patient && s.patient.spasm) || {}, ends = spasm.ends || (s.patient && s.patient.oxygen && s.patient.oxygen.ends);
+  const spasm = (s.patient && s.patient.spasm) || {}, O2 = (s.patient && s.patient.oxygen) || {}, ends = spasm.ends || O2.ends;
+  // the reading at the end, so that it is plain which rule stopped the run (27/12/2026)
+  const endsLine = ends && ENDS[ends] ? `${ENDS[ends]}${Number.isFinite(O2.end) ? ` The monitor read ${O2.end}% then.` : ''}` : null;
   const lavage = () => lavageSection(s.lensCare.lavage, (id) => (o.airway && o.airway.byId[id] ? lowerFirst(lostName(id)) : 'the throat'));
-  $('sum-spasm').replaceChildren(...(ends && ENDS[ends] ? [el('p', 'sum-ends', ENDS[ends])] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : []),
+  $('sum-spasm').replaceChildren(...(endsLine ? [el('p', 'sum-ends', endsLine)] : []), ...(spasm.each && spasm.each.length ? [spasmSection(spasm.each)] : []),
     ...(bal ? [balSection(bal), ...(s.lensCare.lavage ? [lavage()] : []), balLearning(bal)] : [])); // (an emergency: before the rest)
   if (s.upper && !(s.checklist && s.checklist.fromMouth)) box.append(upperSection(s));
   if (s.checklist) box.append(checklistSection(s));

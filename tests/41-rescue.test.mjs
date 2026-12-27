@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anatomy, scopes, scoring } from './helpers.mjs';
-import { Oxygen, OXYGEN, saturation } from '../src/scope/oxygen.js';
-import { ACTS, RESCUE } from '../src/scope/rescue.js';
+import { Oxygen, OXYGEN, OXYGEN_TUNING, saturation } from '../src/scope/oxygen.js';
+import { ACTS, RESCUE, Rescue } from '../src/scope/rescue.js';
 import { ReachDrill, optionsOf, rerunReplay } from '../src/drills/drill-reach.js';
 import { BTN } from '../src/input/control-frame.js';
 import { cardOf, choicesOf, LINES, ENDS } from '../src/ui/bedside-card.js';
@@ -70,14 +70,23 @@ test('every step at once: the cords open within half a minute, SpO2 stays above 
   assert.deepEqual(d.finish().patient.spasm.each, [s]); assert.equal(d.summary.patient.spasm.ends, undefined);
 });
 
-test('nothing done: the emergency team takes over at 75% with the cords shut; help called for but nothing else: when it comes; and a second spasm ends it too', () => {
-  const a = shock(outside()); go(a, 300); assert.equal(a.rescue.ends, 'hypoxia'); assert.equal(a.rescue.spasms[0].low, 75); assert.ok(a.patient.spasm.shut); assert.equal(a.finish().patient.spasm.ends, 'hypoxia');
-  const b = shock(outside()); b.act('help'); assert.equal(b.act('help'), false, 'once'); go(b, 300); assert.equal(b.rescue.ends, 'team'); assert.ok(Math.abs(b.rescue.t - 2.1 - RESCUE.helpS.value) < 1);
+test('nothing done: the emergency team takes over at the level that ends a run with the cords shut; help called for but nothing else: half a minute after it comes; and a second spasm ends it too', () => {
+  const a = shock(outside()); go(a, 300); assert.equal(a.rescue.ends, 'hypoxia'); assert.equal(a.rescue.spasms[0].low, OXYGEN_TUNING.endsSpo2); assert.ok(a.patient.spasm.shut); assert.equal(a.finish().patient.spasm.ends, 'hypoxia');
+  const b = shock(outside()); b.act('help'); assert.equal(b.act('help'), false, 'once'); go(b, 300); assert.equal(b.rescue.ends, 'team'); assert.ok(Math.abs(b.rescue.t - 2.1 - RESCUE.helpS.value - RESCUE.worksS.value) < 1, `${b.rescue.t} s`);
+  // help called part-way through: the team gives the same half minute from when it gets there, so the saturation reaches the level first (27/12/2026)
+  for (const after of [10, 20, 30]) { const h = shock(outside()); go(h, after); h.act('help'); go(h, 300); assert.equal(h.rescue.ends, 'hypoxia', `help after ${after} s`); assert.equal(h.patient.oxygen.spo2, OXYGEN_TUNING.endsSpo2); }
+  // a patient whose own lung disease puts them at or under a level is not ended before they have fallen at all (27/12/2026)
+  for (const ill of [0, 10, 14, 20]) {
+    const O = new Oxygen({}, ill), R = new Rescue({ spasm: null, oxygen: O }, { wipe() {}, update() {} });
+    for (let k = 0; k < 30 / DT; k++) { O.step(DT, 1, {}); R.update(DT, 50, false); }
+    assert.equal(R.ends, null, `starting at ${O.start}%`);
+    assert.equal(O.spo2 <= OXYGEN_TUNING.endsFluidSpo2, ill >= 13, `${O.spo2}% with ${ill}% of lung disease`);
+  }
   const c = shock(outside()); c.act('mask'); go(c, 40, { buttons: BTN.jaw }); assert.equal(c.patient.spasm.shut, false); shock(c); assert.equal(c.rescue.ends, null); go(c, 10); assert.equal(c.rescue.ends, 'again'); assert.equal(c.rescue.spasms.length, 2);
 });
 
 test('treated late: the cords open, but after a fall below 85% the procedure stops; deeper sedation helps by itself, and makes another less likely', () => {
-  const d = shock(outside()); go(d, 55); d.act('mask'); go(d, 120, { buttons: BTN.jaw }); assert.equal(d.rescue.ends, 'low'); const [s] = d.rescue.spasms; assert.ok(s.over > 55 && s.low < 85 && s.low >= 75, JSON.stringify(s));
+  const d = shock(outside()); go(d, 55); d.act('mask'); go(d, 120, { buttons: BTN.jaw }); assert.equal(d.rescue.ends, 'low'); const [s] = d.rescue.spasms; assert.ok(s.over > 55 && s.low < 85 && s.low >= OXYGEN_TUNING.endsSpo2, JSON.stringify(s));
   const e = shock(outside()); e.act('sedate'); assert.equal(e.rescue.deep, 0); go(e, 60); assert.equal(e.rescue.deep, 1); assert.ok(e.rescue.spasms[0].over > 20 && e.rescue.spasms[0].over < 50, JSON.stringify(e.rescue.spasms));
   const load = (P) => { const was = P.spasm.load; P._irritate(1, 'larynx', 'touch', 'cords'); return P.spasm.load - was; }; assert.ok(Math.abs(load(e.patient) - 0.5 * load(outside().patient)) < 0.01);
 });
