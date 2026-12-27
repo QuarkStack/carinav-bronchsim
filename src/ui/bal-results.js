@@ -8,7 +8,7 @@ const caseOf = (id) => BAL_CASES[id] || BAL_CASES.ild;
 
 /** The start screen's words on a case. Which segment is the worst one is drawn as the run starts. */
 export function caseIntro(id) {
-  return `${caseOf(id).story.replace('the {segment}', 'one segment, named beside the view once the run starts')} One lavage: get there with a clean channel, wedge, give the aliquots (F or R2 opens the saline menu), draw each back gently and seal its pot, and keep the patient safe. Seven steps are scored.`;
+  return `${caseOf(id).story.replace('the {segment}', 'one segment, named beside the view once the run starts')} One lavage: get there with a clean channel, wedge, give the aliquots (F or R2 opens the Instill Solution menu), draw each back gently and seal its pot, and keep the patient safe. Seven steps are scored.`;
 }
 
 /** The line in the panel: the CT, and in practice the plan. the: the run's case (drawCase). */

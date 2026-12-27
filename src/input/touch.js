@@ -28,7 +28,7 @@ export class TouchControls {
       <div class="tc-advance" aria-label="Advance and withdraw"><div class="tc-track"></div><div class="tc-thumb"></div><span>Advance</span></div>
       <div class="tc-dial" aria-label="Rotate scope"><div class="tc-dial-mark"></div><span>Rotate</span></div>
       <div class="tc-buttons tc-hold">
-        <button data-hold="suction">Suction</button><button data-hold="flush">Saline</button><button data-b="pot" hidden>Seal pot</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button><button data-b="help" hidden>Help</button><button data-b="oxygen">Oxygen</button>
+        <button data-hold="suction">Suction</button><button data-hold="flush">Instill Solution</button><button data-b="pot" hidden>Seal pot</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button><button data-b="help" hidden>Help</button><button data-b="oxygen">Oxygen</button>
       </div>
       <div class="tc-buttons">
         <button data-b="recentre">Recentre</button><button data-b="fine">Fine</button>

@@ -19,7 +19,7 @@ const PAD_CAPS = {
 
 /** What each action is called here (short; Controls has the full names). */
 const WORDS = {
-  fine: 'Fine', suction: 'Suction', flush: 'Saline', pot: 'Seal pot', vacuum: 'Wall suction', spray: 'Lignocaine', jaw: 'Jaw thrust', help: 'Call for help', oxygen: 'Oxygen', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
+  fine: 'Fine', suction: 'Suction', flush: 'Instill Solution', pot: 'Seal pot', vacuum: 'Wall suction', spray: 'Lignocaine', jaw: 'Jaw thrust', help: 'Call for help', oxygen: 'Oxygen', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
   labels: 'Labels', clock: 'Clock', overview: 'Outside view', tracker: 'Segments', where: 'Tip position',
   leverHold: 'Lever hold', advance: 'Advance', withdraw: 'Withdraw', rollLeft: 'Rotate left', rollRight: 'Rotate right',
   tipUp: 'Tip up', tipDown: 'Tip down',

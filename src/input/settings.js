@@ -23,7 +23,7 @@ export const ACTIONS = {
   tipDown: { label: 'Lever: tip down', held: true },
   leverNeutral: { label: 'Lever to neutral' },
   suction: { label: 'Suction', held: true },
-  flush: { label: 'Saline: opens the menu, then confirms it', held: true },
+  flush: { label: 'Instill Solution: opens the menu, then gives the choice', held: true },
   pot: { label: 'Seal the specimen pot (lavage)' },
   vacuum: { label: 'Wall suction: 150 or 80 mmHg' },
   spray: { label: 'Lignocaine: one 2 mL dose' },

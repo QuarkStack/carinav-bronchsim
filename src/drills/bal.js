@@ -140,7 +140,7 @@ export function balNotes(steps, care, slot) {
   const plan = `Plan: ${C.words}${C.segments.length === 1 ? ` (${C.segments[0]})` : ''}, ${lo} to ${hi} mL in aliquots of 20 to 60 mL.`, so = given ? `Given so far: ${given} mL.` : null;
   const now = {
     go: ['Go straight there. Leave the secretions on the way alone: whatever the channel picks up goes into the sample.', 'Advance until the tip fits the segment and stops, with the lumen in the middle of the view.'],
-    give: ['Wedged. Hold still, open the saline menu and choose an aliquot.', 'Watch the SpO₂: put oxygen on before it is needed.'],
+    give: ['Wedged. Hold still, open the Instill Solution menu and give an aliquot.', 'Watch the SpO₂: put oxygen on before it is needed.'],
     giving: ['The aliquot is going in. Hold the wedge.'],
     draw: ['Suction gently, 50 to 80 mmHg (half a press, or turn the wall suction down). If the wall comes in or little comes, ease off.', 'Keep the lumen in view: tip off the wall.'],
     seal: ['When little more comes, seal the pot, then give the next aliquot.'],

@@ -32,7 +32,7 @@ import { BleedRun } from './bleed.js';
 import { BRISK, TREATS } from '../scope/brisk-bleed.js';
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.32.0-m5';
+export const SIM_VERSION = '0.32.1-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];

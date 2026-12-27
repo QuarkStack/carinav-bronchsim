@@ -474,7 +474,7 @@ body.input-pad .pad-sel { outline: 2px solid #8fb8ff; outline-offset: 2px; }
 
 .h1-sub { font-size: 0.55em; font-weight: 500; color: var(--muted); margin-left: 6px; }
 
-/* lavage (27/12/2026): the saline menu, the wall suction and the specimen pots */
+/* lavage (27/12/2026): the Instill Solution menu, the wall suction and the specimen pots */
 .saline { border-color: var(--teal); min-width: 210px; }
 .saline .namer-opt.sel { background: #17504d; border-color: var(--teal); }
 .saline-keys { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 250px; }

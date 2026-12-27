@@ -4,7 +4,7 @@ How fluid moves in the airways, what it does to the view, and where the numbers 
 
 ## Saline flush and suction (0.10.0)
 
-**Saline flush** (F or R2, the first line of the saline menu): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
+**Saline flush** (F or R2, the first line of the Instill Solution menu): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
 for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
 wall glints. A segment that points backward holds the water for a second or two; in the trachea it runs straight on down (next section).
 
@@ -16,7 +16,7 @@ the lens: the last of the water is pulled toward the channel in a few quick pass
 edge and on the bubbles in it, and the view bends through it. With suction during the flush or within a second of it the lens is left clean; without it,
 drops stay behind.
 
-**Lavage tools (0.29.0, 27/12/2026).** The saline control opens a small menu: the flush, or an aliquot of 20, 30 or 60 mL. The same control
+**Lavage tools (0.29.0, 27/12/2026).** The Instill Solution control (Saline until 0.32.1) opens a small menu: the flush, or an aliquot of 20, 30 or 60 mL. The same control
 gives the line that is lit, which is the one used last in the run, or the flush. The scope holds still while the menu is open.
 
 - **Aliquots** go in at 5 mL/s, as a flush does, and to the end unless they are stopped.

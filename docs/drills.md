@@ -159,7 +159,7 @@ only what the team would, that the biopsies were taken.
 
 - **Stay in and wedge.** Once the first 5 mL has filled the segment, a wedged scope holds back 85% of it, and in 3 minutes the clot seals the place. Let go
   before that, with no drug working, and the clot is gone again within half a minute. Suction held on in the segment halves the speed of the sealing.
-- **Down the channel** (the saline menu, F or R2, has other lines in this drill): cold saline 10 mL, as often as needed; tranexamic acid 100 mg in 2 mL and
+- **Down the channel** (the Instill Solution menu, F or R2, has other lines in this drill): cold saline 10 mL, as often as needed; tranexamic acid 100 mg in 2 mL and
   adrenaline 0.2 mg in 2 mL, three doses of each at the most. Cold saline slows it at once, for about a minute; adrenaline within half a minute, for some six
   minutes, and the heart goes faster; tranexamic acid mainly helps the clot. All of a dose gets there with the scope wedged in that segment, 60% with it loose
   in it, little from further up and none from anywhere else. Suction within half a minute draws it off again.

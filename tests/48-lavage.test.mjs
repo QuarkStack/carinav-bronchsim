@@ -117,3 +117,18 @@ test('the controls: E seals the pot and V turns the wall suction down; on a cont
   assert.equal(has({}), undefined); assert.equal(has({ lavage: true }).caps[0].text, 'E'); assert.equal(has({ kind: 'pad', lavage: true }).caps[0].title, 'Square');
   assert.equal(has({ kind: 'pad', lavage: true, naming: true }), undefined);
 });
+
+test('the Instill Solution menu: choosing a line gives nothing; only its control or a click does, and the line used last is lit next time', async () => {
+  const node = () => ({ classList: { toggle() {} }, append() {}, replaceChildren() {}, addEventListener(type, f) { this[type] = f; }, hidden: true });
+  const had = globalThis.document; globalThis.document = { createElement: node };
+  try {
+    const { SalineMenu, CHOICES, BLEED_CHOICES } = await import('../src/ui/saline-menu.js');
+    const given = [], m = new SalineMenu(node(), (c, held) => given.push([c, held]));
+    m.show(''); m.choose(2); m.move(1); m.choose(1); m.choose(8);
+    assert.ok(m.open && m.sel === 1 && given.length === 0);
+    m.pick(); assert.deepEqual(given, [[CHOICES[1], false]]); assert.ok(!m.open);
+    m.choose(3); m.show(''); assert.equal(m.sel, 1, 'the one used last');
+    m.lines[0].pointerdown({ preventDefault() {} }); assert.deepEqual(given[1], [0, true], 'a click gives the flush for as long as it is held');
+    m.reset(BLEED_CHOICES); m.show(''); m.choose(3); m.pick(); assert.equal(given[2][0], BLEED_CHOICES[3]);
+  } finally { globalThis.document = had; }
+});

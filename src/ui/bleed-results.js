@@ -8,7 +8,7 @@ import { el } from './dom.js';
 
 /** The start screen's words. Which segment it is, is drawn as the run starts. */
 export function bleedIntro() {
-  return `${BLEED_CASE.story.replace('the {segment}', 'one segment, named beside the view once the run starts')} Go there and settle in it: after a few seconds the biopsies are taken, and it bleeds briskly. Stop it. F or R2 opens the menu with cold saline, tranexamic acid and adrenaline.`;
+  return `${BLEED_CASE.story.replace('the {segment}', 'one segment, named beside the view once the run starts')} Go there and settle in it: after a few seconds the biopsies are taken, and it bleeds briskly. Stop it. F or R2 opens the Instill Solution menu, with cold saline, tranexamic acid and adrenaline.`;
 }
 
 /** The line in the panel. the: the run's case (drawBleed). */

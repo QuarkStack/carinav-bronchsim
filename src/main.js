@@ -266,8 +266,8 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (saline.open && !app.overlay && !app.dialog) {
     const n = /^Digit([1-9])$/.exec(e.code);
-    if (n) { saline.pick(Number(n[1]) - 1); return; }
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); saline.pick(); return; }
+    if (n) { saline.choose(Number(n[1]) - 1); return; } // it only lights the line: the control that opened the menu gives it
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); return; }
   }
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
   if (!app.namer && care.shown && !app.overlay && !app.dialog && /^Digit[1-9]$/.test(e.code)) { care.number(Number(e.code.slice(5))); return; }
@@ -727,12 +727,12 @@ function potKey() {
   return app.inputKind === 'pad' ? p.pads[0] || (app.drill.naming ? '' : n.pads[0]) : app.inputKind === 'keys' ? p.keys[0] : '';
 }
 
-/** The saline control: it opens the menu, or stops the aliquot going in. */
+/** The Instill Solution control: it opens the menu, or stops the aliquot going in. */
 function salinePressed(d) {
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
-  const { keys, pads } = controlsFor('flush'), k = (app.inputKind === 'pad' ? pads : keys)[0];
-  saline.show(app.inputKind === 'touch' ? '' : app.inputKind === 'pad' ? `↑ ↓ to choose, ${k || 'Cross'} to give it, Circle to close` : `↑ ↓ or 1 to ${saline.choices.length} to choose, ${k || 'Enter'} to give it, Esc to close`);
+  const { keys, pads } = controlsFor('flush'), onPad = app.inputKind === 'pad', k = (onPad ? pads : keys)[0] || 'the same control';
+  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, then ${k} to give it (hold it for a longer flush). ${onPad ? 'Circle' : 'Esc'} to close.`);
 }
 
 /** Whether the flush is still going in this tick (held: the control is down). */
@@ -763,7 +763,7 @@ function sealPot() {
 
 // ---------------------------------------------------------------- at the bedside: the scope right out of the patient
 const care = new BedsideCard($('care'), doForPatient);
-const salineCard = {}; // what the controls last did on the saline menu
+const salineCard = {}; // what the controls last did on the Instill Solution menu
 const carePress = {}; // what the controls last did on the card
 
 /** The scope is out of the patient in a live run: the controls work the card, and the jaw thrust, until it is back in. */
@@ -1254,7 +1254,7 @@ function tick() {
     if (!d || app.mode !== 'live' || d.rescue.out || !(d.phase === 'running' || d.phase === 'ready')) { saline.close(); return; }
     const k = cardPress(salineCard, f);
     if (f.buttons & BTN.pause || k === 'close') saline.close();
-    else if (salinePress || k === 'select') saline.pick();
+    else if (salinePress) saline.pick(); // nothing else gives it, so that the flush can be held
     else if (k === 'up' || k === 'down') saline.move(k === 'up' ? -1 : 1);
     if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction, buttons: holding(snap).buttons | (flushing(salineHeld) ? BTN.flush : 0) });
     return;

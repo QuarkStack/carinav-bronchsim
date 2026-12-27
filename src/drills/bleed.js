@@ -110,7 +110,7 @@ export function bleedNotes(run, inside, care) {
     wedge: [`Do not pull back to look. Go on into ${slot} until the tip fits it, and hold there.`, 'If you have lost the view: flush, short suction, and follow the blood back to where it comes from.', 'Put oxygen on if it is not.'],
     hold: [
       'Hold the wedge. Red-out is expected, and there is no need to see. Leave the suction off: the clot has to set.',
-      given === 0 ? 'Open the saline menu and give cold saline, 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid or adrenaline.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
+      given === 0 ? 'Open the Instill Solution menu and give cold saline, 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid or adrenaline.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
       ...(min ? [`Held for ${min} min so far.`] : []),
     ],
     clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],
