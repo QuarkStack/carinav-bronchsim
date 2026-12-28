@@ -475,7 +475,7 @@ function newRun() {
   app.shownTarget = undefined;
   hud.setTarget(planLine(app.drill, app.runMode === 'training'));
   app.mode = 'live';
-  closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); pushes.flush = false; app.wallMmHg = LAVAGE.fullMmHg.value;
+  closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); app.wallMmHg = LAVAGE.fullMmHg.value;
   rumbleGate.reset();
   bumps.reset(); pushBumps.reset();
   // training and the naming drill start every run with all aids hidden; practice reach turns them back on after
@@ -706,12 +706,10 @@ function cardPress(c, f) {
 
 // ---------------------------------------------------------------- saline, the wall suction and the specimen pots
 const saline = new SalineMenu($('saline'), pushSaline);
-const pushes = { was: false, flush: false, first: false, finger: false }; // the saline control was down; a flush is going in, has just begun, is held by a finger on the menu
-window.addEventListener('pointerup', () => { pushes.finger = false; });
-window.addEventListener('pointercancel', () => { pushes.finger = false; });
+const pushes = { was: false }; // the Instill Solution control was down last tick
 
-/** A line of the menu was chosen: an aliquot or a treatment goes in to the end, and the flush for as long as the control stays down (2 to 5 mL). */
-function pushSaline(ml, finger) {
+/** A line of the menu was chosen: the flush, an aliquot or a treatment, each of the dose it was set to, and each goes in to the end. */
+function pushSaline(ml) {
   if (TREATMENTS[ml]) {
     const d = app.drill, T = TREATMENTS[ml], n = d.care.treated[ml], dose = saline.dose[ml];
     if (d.act(`${ml}:${dose}`)) toast(`${T.name}, ${doseWords(ml, dose)}${T.most < 5 ? `: dose ${n + 1} of ${T.most}` : ''}.`, 2500);
@@ -719,7 +717,7 @@ function pushSaline(ml, finger) {
     return;
   }
   if (ml) { app.drill.act(`saline:${ml}`); showLegend(); return; }
-  pushes.flush = pushes.first = true; pushes.finger = finger;
+  app.drill.act(`flush:${saline.dose[0]}`); // the dose rides in the act, so that a replay gives the same flush
 }
 
 /** The key or button that seals a pot, for its button in the panel: Name does it where it has nothing to name. */
@@ -733,17 +731,7 @@ function salinePressed(d) {
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
   const { keys, pads } = controlsFor('flush'), onPad = app.inputKind === 'pad', k = (onPad ? pads : keys)[0] || 'the same control';
-  const dosed = saline.choices.some((c) => TREATMENTS[c]);
-  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose${dosed ? `, ${onPad ? '← →' : '← →'} for the dose` : ''}, then ${k} to give it${dosed ? '' : ' (hold it for a longer flush)'}. ${onPad ? 'Circle' : 'Esc'} to close.`);
-}
-
-/** Whether the flush is still going in this tick (held: the control is down). */
-function flushing(held) {
-  if (!pushes.flush) return false;
-  const on = pushes.first || held || pushes.finger;
-  pushes.first = false;
-  if (!on) pushes.flush = false;
-  return on;
+  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, ← → for the dose, then ${k} to give it. ${onPad ? 'Circle' : 'Esc'} to close.`);
 }
 
 /** The suction on the wall, turned down for a lavage and up again: a page control, as the frames keep the pressure at the tip. */
@@ -1256,10 +1244,10 @@ function tick() {
     if (!d || app.mode !== 'live' || d.rescue.out || !(d.phase === 'running' || d.phase === 'ready')) { saline.close(); return; }
     const k = cardPress(salineCard, f);
     if (f.buttons & BTN.pause || k === 'close') saline.close();
-    else if (salinePress) saline.pick(); // nothing else gives it, so that the flush can be held
+    else if (salinePress) saline.pick(); // nothing else gives it: a number key or the stick only lights a line
     else if (k === 'up' || k === 'down') saline.move(k === 'up' ? -1 : 1);
     else if (k === 'left' || k === 'right') saline.nudge(k === 'right' ? 1 : -1);
-    if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction, buttons: holding(snap).buttons | (flushing(salineHeld) ? BTN.flush : 0) });
+    if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction });
     return;
   }
   if (app.namer) {
@@ -1309,8 +1297,9 @@ function tick() {
     return;
   }
   if (blocked) { composer.restore(snap); return; }
-  if (salinePress && !pushes.flush) { Object.assign(salineCard, { prevAdv: f.advance, prevPad: padMenu() }); salinePressed(d); }
-  let frame = { ...f, buttons: (f.buttons & ~BTN.flush) | (flushing(salineHeld) ? BTN.flush : 0) }, injected = false;
+  if (salinePress) { Object.assign(salineCard, { prevAdv: f.advance, prevPad: padMenu() }); salinePressed(d); }
+  // the control itself pushes nothing: the menu gives the line, with its dose, as an act (0.32.3)
+  let frame = { ...f, buttons: f.buttons & ~BTN.flush }, injected = false;
   // test hook: frames pushed into app.inject (from the console or the headless check) drive the scope instead
   if (app.inject && app.inject.length) {
     const g = app.inject.shift();

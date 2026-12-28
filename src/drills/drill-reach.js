@@ -34,7 +34,7 @@ import { BRISK, TREATS } from '../scope/brisk-bleed.js';
 const TREAT_ACT = new RegExp(`^(${TREATS.join('|')})(?::(\\d+))?$`); // 'cold:10'; a bare 'cold' (0.32.0 and its replays) takes the dose of that version
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.32.2-m5';
+export const SIM_VERSION = '0.32.3-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -362,15 +362,21 @@ export class ReachDrill {
   }
 
   /**
-   * Do one of ACTS (rescue.js) for the patient, or a step of a lavage: 'saline:20' (30, 60) pushes an aliquot, 'saline:0' stops
-   * it, 'pot' seals the specimen pot (lavage.js); or one of TREATS with its dose, 'cold:10', for a segment that bleeds
-   * (brisk-bleed.js). Returns whether it could be done now.
+   * Do one of ACTS (rescue.js) for the patient, or a step of a lavage: 'flush:2' pushes a flush of so many mL (0.32.3; before
+   * it, and in a replay of an older run, a held control did that through the frames), 'saline:20' (30, 60) pushes an aliquot,
+   * 'saline:0' stops it, 'pot' seals the specimen pot (lavage.js); or one of TREATS with its dose, 'cold:10', for a segment
+   * that bleeds (brisk-bleed.js). Returns whether it could be done now.
    */
   act(id) {
-    const saline = /^saline:(\d+)$/.exec(id), treat = TREAT_ACT.exec(id);
-    if (this.phase === 'ready' && (id === 'prongs' || saline)) this._begin(); // oxygen may well go on before the scope moves: the run starts with it
+    const saline = /^saline:(\d+)$/.exec(id), flush = /^flush:(\d+)$/.exec(id), treat = TREAT_ACT.exec(id);
+    if (this.phase === 'ready' && (id === 'prongs' || saline || flush)) this._begin(); // oxygen may well go on before the scope moves: the run starts with it
     if (this.phase !== 'running') return false;
-    if (treat ? this.rescue.out || !this.care.treat(treat[1], treat[2] === undefined ? undefined : Number(treat[2])) : saline || id === 'pot' ? this.rescue.out || !(saline ? this.care.instil(Number(saline[1])) : this.care.trap.seal()) : !this.rescue.act(id)) return false;
+    const did = treat ? !this.rescue.out && this.care.treat(treat[1], treat[2] === undefined ? undefined : Number(treat[2]))
+      : flush ? !this.rescue.out && this.care.flush(Number(flush[1]))
+      : saline ? !this.rescue.out && this.care.instil(Number(saline[1]))
+      : id === 'pot' ? !this.rescue.out && this.care.trap.seal()
+      : this.rescue.act(id);
+    if (!did) return false;
     this.acts.push({ tick: this.ticks, act: id });
     return true;
   }

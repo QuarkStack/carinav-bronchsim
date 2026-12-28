@@ -30,8 +30,8 @@ import { clamp, smoothstep } from '../math.js';
  * derived: worked out from a published measurement; estimate: set by eye, to be tuned (the debug panel lists these).
  */
 export const CARE = {
-  tapMl: { value: 2, basis: 'technique', note: 'a flush is 2 to 5 mL: a tap gives the least' },
-  maxMl: { value: 5, basis: 'technique', note: 'and holding it the most; let go to push again' },
+  tapMl: { value: 2, basis: 'technique', note: 'a flush is 2 to 5 mL: the slider starts here' },
+  maxMl: { value: 5, basis: 'technique', note: 'and goes no further than this' },
   pushMlS: { value: 5, basis: 'estimate', note: 'a brisk push by hand, mL/s' },
   suctionMlS: {
     value: { standard: 6, therapeutic: 10, ultrathin: 2 }, basis: 'derived',
@@ -60,6 +60,16 @@ export const CARE = {
   doseS: { value: 0.2, basis: 'estimate', note: 'a brisk squirt takes this long' },
   doseShows: { value: 0.45, basis: 'estimate', note: 'how much of a flush of saline it looks like as it goes over the lens (1: all of it)' },
   dosesS: { value: 1, basis: 'estimate', note: 'and the next can follow after this' },
+};
+
+/**
+ * The flush on the menu's own slider (0.32.3): 1 mL up to CARE.maxMl, starting at CARE.tapMl, the volumes that a tap and a
+ * held control used to give. Its shape matches a treatment of brisk-bleed.js, so that the menu handles every line alike.
+ */
+export const FLUSH = {
+  name: 'Flush', unit: 'mL', min: 1, step: 1,
+  get max() { return CARE.maxMl.value; },
+  get was() { return CARE.tapMl.value; },
 };
 /**
  * The strengths of lignocaine to choose from (%), the usual one first. The British Thoracic Society recommends 1% down the
@@ -171,6 +181,7 @@ export class LensCare {
     this.stain = 0; this.tinge = 0; // of blood in the fluid it is under, and in the fluid of that airway whether it is under or not
     this.inClot = 0;      // 0..1, how much of what sticks round the tip is clot
     this.pushing = false; // saline going in
+    this._flushMl = 0; // mL of the flush going in, 0 for an aliquot, a treatment or the old held flush
     this.jetS = 9; this.jet = 1; // since the last push began, of saline or lignocaine; and how much of a jet it is (1: saline)
     this.white = 0; this.murk = 0; this.tone = 0; // the jet's white-out, how cloudy the water is, how pale
     this.foam = 0;        // 0..1, a squirt of lignocaine and its air going over the lens
@@ -294,22 +305,34 @@ export class LensCare {
     this._push(0); this._treat = { id, dose: holdDose(id, dose === undefined ? T.was : dose) }; this.treated[id]++;
     return true;
   }
+  /**
+   * Push a flush of so many mL (FLUSH) down the channel: the menu's slider sets it (0.32.3). Before that version a flush
+   * came from the control being held, which still works for a replay of an older run. Returns whether it could be done.
+   */
+  flush(ml) {
+    if (this.pushing) return false;
+    this._push(0);
+    this._flushMl = Math.min(FLUSH.max, Math.max(FLUSH.min, Math.round(Number(ml) || 0)));
+    this.count.flushes++;
+    return true;
+  }
   /** mL of the last push of saline that have gone in. */
   get pushedMl() { return this._pushed; }
   /** mL of the aliquot going in, 0 for a flush or nothing. */
   get aliquot() { return this._aliquot; }
   _push(aliquot) {
-    this.pushing = true; this._pushed = 0; this.jetS = 0; this.jet = 1; this._aliquot = aliquot;
+    this.pushing = true; this._pushed = 0; this._flushMl = 0; this.jetS = 0; this.jet = 1; this._aliquot = aliquot;
     this.tone = this.under > 0.4 ? 1.6 : 1;
   }
 
-  /** Saline going in: a tap gives 2 mL, holding it goes on to 5; an aliquot goes in to the end. */
+  /** Saline going in: the flush gives the mL it was asked for (a held control, in an older replay, 2 mL for a tap and up to 5); an aliquot goes in to the end. */
   _saline(dt, held, lens, gap) {
     if (held && !this._flushHeld && !this.pushing) { this._push(0); this.count.flushes++; }
     this._flushHeld = held; this.gaveMl = 0;
     this.jetS += dt;
     if (this.pushing) {
-      const upTo = this._aliquot || (this._treat ? doseMl(this._treat.id, this._treat.dose) : held ? CARE.maxMl.value : CARE.tapMl.value);
+      const upTo = this._aliquot || (this._treat ? doseMl(this._treat.id, this._treat.dose)
+        : this._flushMl || (held ? CARE.maxMl.value : CARE.tapMl.value));
       const ml = Math.min(CARE.pushMlS.value * dt, Math.max(0, upTo - this._pushed));
       this._pushed += ml; this.gaveMl = ml;
       this.count.salineMl += ml;

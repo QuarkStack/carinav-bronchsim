@@ -4,7 +4,8 @@ How fluid moves in the airways, what it does to the view, and where the numbers 
 
 ## Saline flush and suction (0.10.0)
 
-**Saline flush** (F or R2, the first line of the Instill Solution menu): a tap gives 2 mL, holding it gives up to 5 mL. The jet turns the view one flat warm colour
+**Saline flush** (F or R2, the first line of the Instill Solution menu): the slider under the list sets it, 1 to 5 mL, starting at 2 mL
+(0.32.3; before that a tap gave 2 mL and holding the control up to 5). The jet turns the view one flat warm colour
 for a tenth of a second, then it is cloudy and clears from the rim inward over about a second. Under water nothing on the
 wall glints. A segment that points backward holds the water for a second or two; in the trachea it runs straight on down (next section).
 

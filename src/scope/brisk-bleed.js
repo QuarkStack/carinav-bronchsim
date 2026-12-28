@@ -42,7 +42,8 @@ export const TREATMENTS = {
 export const TREATS = Object.keys(TREATMENTS);
 const r1 = (x) => Math.round(x * 10) / 10;
 /** A dose held to the range of its menu slider, and to a whole step. */
-export const holdDose = (id, d) => { const T = TREATMENTS[id]; return Math.min(T.max, Math.max(T.min, Math.round((Number(d) || 0) / T.step) * T.step)); };
+export const fitDose = (T, d) => Math.min(T.max, Math.max(T.min, Math.round((Number(d) || 0) / T.step) * T.step));
+export const holdDose = (id, d) => fitDose(TREATMENTS[id], d);
 /** The volume of a dose, mL: saline as it is, tranexamic acid at 100 mg/mL diluted to at least 2 mL, adrenaline as 1:10,000. */
 export const doseMl = (id, d) => (id === 'cold' ? d : id === 'txa' ? Math.max(2, d / 100) : d / 100);
 /** A dose in words, as it would be said at the bedside. */

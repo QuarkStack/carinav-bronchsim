@@ -172,9 +172,10 @@ and whether it stayed, the blood lost and sucked back, the saturation, and what 
 (`NOTICE.md`). How fast it bleeds (about 40 mL a minute, a fifth more or less from run to run), how long it takes to seal and how much each drug helps are
 estimates (`src/scope/brisk-bleed.js`, each with its basis). The patient stays on their back; position, a balloon and calling for help in this drill are still to come.
 
-**Dosing (0.32.2, 27/12/2026).** Each drug line carries a dose, set on one slider under the list (Left and Right, the D-pad, or dragging it) and kept
-as it was left for as long as the page is open. It opens at the bottom of its range: cold saline 1 to 20 mL in 1 mL steps, tranexamic acid 100 to
-1000 mg in 100 mg steps, adrenaline 20 to 200 mcg in 20 mcg steps. The volume that goes down the channel follows the dose: saline as it is,
+**Dosing (0.32.2, 27/12/2026; the flush 0.32.3, 28/12/2026).** Each drug line carries a dose, set on one slider under the list (Left and Right, the
+D-pad, or dragging it) and kept as it was left for as long as the page is open. It opens at the bottom of its range: cold saline 1 to 20 mL in 1 mL
+steps, tranexamic acid 100 to 1000 mg in 100 mg steps, adrenaline 20 to 200 mcg in 20 mcg steps. The flush has a slider of its own in every drill,
+1 to 5 mL in 1 mL steps, opening at 2 mL, which is why holding the control no longer gives a longer flush. The volume that goes down the channel follows the dose: saline as it is,
 tranexamic acid at 100 mg/mL made up to at least 2 mL, adrenaline as 1:10,000 (100 mcg/mL). Each works in full from the dose it is meant to be
 given at and no better above it (cold saline 5 mL, tranexamic acid 100 mg, adrenaline 100 mcg), and less below it, in proportion. Adrenaline drives
 the heart 11 beats a minute faster for each 100 mcg; cold saline slows it, 25 beats a minute for 50 mL in one dose, as far down as 35 (all

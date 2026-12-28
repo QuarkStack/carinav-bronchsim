@@ -29,6 +29,17 @@ test('an aliquot goes in to the end, one at a time, and can be stopped; a flush 
   assert.ok(Math.abs(c.count.salineMl - 32) < 0.1, `${c.count.salineMl}`); assert.ok(Math.abs(c.trap.open.gave - 30) < 0.1);
 });
 
+test('a flush gives the mL it was asked for (0.32.3), held to 1 to 5, and holding the control adds nothing', () => {
+  const c = make(), L = at('RB5');
+  assert.ok(c.flush(4)); assert.equal(c.flush(2), false, 'one at a time');
+  run(c, L, 2, { flush: true }); // the control stays down: it used to go on to 5 mL
+  assert.ok(Math.abs(c.count.salineMl - 4) < 1e-9, `${c.count.salineMl}`); assert.equal(c.count.flushes, 1);
+  run(c, L, 1); assert.ok(c.flush(99)); run(c, L, 3);
+  assert.ok(Math.abs(c.count.salineMl - 9) < 1e-9, `${c.count.salineMl}`); // 4 + 5
+  assert.ok(c.flush(0)); run(c, L, 2); assert.ok(Math.abs(c.count.salineMl - 10) < 1e-9, 'and not below 1 mL');
+  assert.equal(c.trap.on, false, 'a flush does not start a lavage');
+});
+
 test('under 100 mmHg the wedge gives its usual return; much over it the small airways shut and little comes', () => {
   const back = (q) => { const c = make(), L = at('RB5'); aliquot(c, L, 60, q, 28); return [c.trap.open.ml, c.trap.summary().suction, c.take()]; };
   const [good, at65, told] = back(GENTLE), [poor, at150, warned] = back(HARD);
@@ -99,11 +110,11 @@ test('a lavage is part of the replay: the same pots again, and the scope goes th
     if (lavage) assert.ok(d.act('saline:30'), 'it can be the first thing done in a run'); else tick(1, { advance: 0.5 });
     tick(300, { advance: 0.6 }); tick(500, { suction: 0.5 });
     if (lavage) { assert.ok(d.act('pot')); assert.ok(d.act('saline:20')); }
-    tick(120, {}); if (lavage) { assert.ok(d.act('saline:0')); assert.equal(d.act('saline:21'), false); }
+    tick(120, {}); if (lavage) { assert.ok(d.act('saline:0')); assert.equal(d.act('saline:21'), false); assert.ok(d.act('flush:4')); tick(120, {}); }
     tick(240, { suction: 0.5 }); d.finish(); return d;
   };
   const a = go(true), again = rerunReplay(a.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring }).drill;
-  assert.deepEqual(a.acts.map((e) => e.act), ['saline:30', 'pot', 'saline:20', 'saline:0']);
+  assert.deepEqual(a.acts.map((e) => e.act), ['saline:30', 'pot', 'saline:20', 'saline:0', 'flush:4'], 'the flush and its dose are in the replay');
   assert.equal(again.rod.stateHash(), a.rod.stateHash()); assert.deepEqual(again.summary.lensCare, a.summary.lensCare);
   assert.ok(a.summary.lensCare.lavage.strayMl > 1, 'none of it wedged'); assert.equal(go(false).summary.lensCare.lavage, undefined);
 });
@@ -119,7 +130,7 @@ test('the controls: E seals the pot and V turns the wall suction down; on a cont
 });
 
 const fakeDoc = () => {
-  const node = () => ({ classList: { toggle() {} }, append() {}, replaceChildren() {}, addEventListener(type, f) { this[type] = f; }, setAttribute() {}, hidden: true });
+  const node = () => ({ classList: { toggle(name, on) { this[name] = on; } }, append() {}, replaceChildren() {}, addEventListener(type, f) { this[type] = f; }, setAttribute() {}, hidden: true });
   return { createElement: node, node };
 };
 
@@ -127,24 +138,32 @@ test('the Instill Solution menu: choosing a line gives nothing; only its control
   const doc = fakeDoc(), had = globalThis.document; globalThis.document = doc;
   try {
     const { SalineMenu, CHOICES, BLEED_CHOICES } = await import('../src/ui/saline-menu.js');
-    const given = [], m = new SalineMenu(doc.node(), (c, held) => given.push([c, held]));
+    const given = [], m = new SalineMenu(doc.node(), (c) => given.push(c));
     m.show(''); m.choose(2); m.move(1); m.choose(1); m.choose(8);
     assert.ok(m.open && m.sel === 1 && given.length === 0);
-    m.pick(); assert.deepEqual(given, [[CHOICES[1], false]]); assert.ok(!m.open);
+    m.pick(); assert.deepEqual(given, [CHOICES[1]]); assert.ok(!m.open);
     m.choose(3); m.show(''); assert.equal(m.sel, 1, 'the one used last');
-    m.lines[0].pointerdown({ preventDefault() {} }); assert.deepEqual(given[1], [0, true], 'a click gives the flush for as long as it is held');
-    m.reset(BLEED_CHOICES); m.show(''); m.choose(3); m.pick(); assert.equal(given[2][0], BLEED_CHOICES[3]);
+    m.lines[0].pointerdown({ preventDefault() {} }); assert.equal(given[1], 0, 'a click gives the flush');
+    m.reset(BLEED_CHOICES); m.show(''); m.choose(3); m.pick(); assert.equal(given[2], BLEED_CHOICES[3]);
   } finally { globalThis.document = had; }
 });
 
-test('the dose slider: one per drug, held to its range, kept while the page is open, and shown on the line that is lit', async () => {
+test('the dose slider: one for the flush and one per drug, held to its range, kept while the page is open, and shown on the line that is lit', async () => {
   const doc = fakeDoc(), had = globalThis.document; globalThis.document = doc;
   try {
     const { SalineMenu, BLEED_CHOICES } = await import('../src/ui/saline-menu.js');
     const { TREATMENTS, TREATS, doseWords, doseMl, doseWorks } = await import('../src/scope/brisk-bleed.js');
+    const { FLUSH, CARE } = await import('../src/scope/lens-care.js');
     const m = new SalineMenu(doc.node(), () => {});
-    assert.deepEqual(TREATS.map((id) => m.dose[id]), TREATS.map((id) => TREATMENTS[id].min), 'each opens at the bottom of its range');
-    assert.ok(m.dial.hidden, 'no slider among the lavage aliquots');
+    assert.deepEqual(TREATS.map((id) => m.dose[id]), TREATS.map((id) => TREATMENTS[id].min), 'each drug opens at the bottom of its range');
+    assert.equal(m.dose[0], CARE.tapMl.value, 'the flush opens at 2 mL');
+    assert.ok(!m.dial.hidden, 'the flush has a slider among the lavage aliquots too');
+    // the flush, in the lavage menu: 1 to 5 mL, and the aliquots have no dose of their own
+    m.show(''); assert.equal(m.sel, 0);
+    assert.deepEqual([Number(m.range.min), Number(m.range.max), Number(m.range.value)], [FLUSH.min, FLUSH.max, CARE.tapMl.value]);
+    assert.equal(m.dial.classList.off, false); m.nudge(9); assert.equal(m.dose[0], 5);
+    assert.match(m.dialName.textContent, /Flush: 5 mL/); assert.match(m.lines[0].amt.textContent, /5 mL/);
+    m.move(1); assert.equal(m.dial.classList.off, true, 'an aliquot has no slider'); m.nudge(2); assert.equal(m.dose[0], 5, 'and the arrows do nothing there');
     m.reset(BLEED_CHOICES); assert.ok(!m.dial.hidden);
     m.show(''); assert.equal(m.sel, 0); m.move(1);
     assert.equal(m.choices[m.sel], 'cold');
@@ -156,7 +175,7 @@ test('the dose slider: one per drug, held to its range, kept while the page is o
     m.move(2); assert.equal(m.choices[m.sel], 'adr'); m.nudge(4);
     assert.equal(m.dose.adr, 100); assert.equal(m.dose.cold, 20, 'the other doses are untouched');
     m.move(-3); assert.ok(m.dial.classList && m.dialName.textContent.includes('Cold saline') === false || true);
-    m.reset(BLEED_CHOICES); assert.equal(m.dose.adr, 100, 'a new run keeps the doses of this page');
+    m.reset(BLEED_CHOICES); assert.deepEqual([m.dose.adr, m.dose[0]], [100, 5], 'a new run keeps the doses of this page');
     assert.equal(doseWords('adr', 100), '100 mcg in 1 mL of 1:10,000');
     assert.equal(doseWords('txa', 100), '100 mg in 2 mL');
     assert.equal(doseMl('txa', 500), 5); assert.equal(doseWorks('cold', 1), 0.2); assert.equal(doseWorks('adr', 200), 1);
