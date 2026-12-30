@@ -45,28 +45,30 @@ export const FLOWS = [0, 2, 4, 6];
  * The fields the debug panel's SpO2 window may change during a run, with the value each starts at. p1Ml/p1Drop and
  * p2Ml/p2Drop are the two points of the fluid curve (mL in, % fall out); ceiling caps the fall, %; dwellExtra/dwellBuildS/
  * dwellEaseS are the extra share a lavage adds and its rise and fall times, s; endsSpo2 and endsFluidSpo2 are the
- * saturations that end a run, %; endsOn is a flag. Read-only: callers pass a copy through oxygenTuning().
+ * saturations that end a run, %. The ending is always on: there is no field that switches it off.
+ * Read-only: callers pass a copy through oxygenTuning().
  */
 export const OXYGEN_TUNING = {
   p1Ml: OXYGEN.curve.value[0][0], p1Drop: OXYGEN.curve.value[0][1], p2Ml: OXYGEN.curve.value[1][0], p2Drop: OXYGEN.curve.value[1][1],
   ceiling: OXYGEN.ceiling.value, dwellExtra: OXYGEN.dwell.value.extra, dwellBuildS: OXYGEN.dwell.value.buildS, dwellEaseS: OXYGEN.dwell.value.easeS,
-  endsOn: true, endsSpo2: 71, endsFluidSpo2: 85,
+  endsSpo2: 71, endsFluidSpo2: 85,
 };
 const between = (x, lo, hi, or) => (Number.isFinite(x) ? (x < lo ? lo : x > hi ? hi : x) : or);
 /**
  * o: any subset of OXYGEN_TUNING. Returns a new, fully populated copy with every field clamped to a workable range:
- * p2Ml past p1Ml, p2Drop not below p1Drop, ceiling not below p2Drop, endsFluidSpo2 not below endsSpo2. A non-finite
- * field falls back to its default. The legacy ends70 boolean is read as endsOn. Pure: mutates neither o nor the default.
+ * p2Ml past p1Ml, p2Drop not below p1Drop, ceiling not below p2Drop, endsSpo2 within 71 to 95, endsFluidSpo2 not
+ * below endsSpo2. A non-finite field falls back to its default. Any key that is not a field of OXYGEN_TUNING is
+ * dropped, so endsOn and ends70 in an old replay or a saved browser setting are ignored rather than obeyed.
+ * Pure: mutates neither o nor the default.
  */
 export function oxygenTuning(o = {}) {
-  const d = OXYGEN_TUNING, t = { ...d, ...(typeof o.ends70 === 'boolean' ? { endsOn: o.ends70 } : {}), ...o };
+  const d = OXYGEN_TUNING, t = { ...d, ...o };
   const p1Ml = between(t.p1Ml, 1, 2000, d.p1Ml), p2Ml = between(t.p2Ml, p1Ml + 1, 3000, Math.max(d.p2Ml, p1Ml + 1));
   const p1Drop = between(t.p1Drop, 0, 60, d.p1Drop), p2Drop = between(t.p2Drop, p1Drop, 60, Math.max(d.p2Drop, p1Drop));
-  const ends = between(t.endsSpo2, 50, 95, d.endsSpo2);
+  const ends = between(t.endsSpo2, 71, 95, d.endsSpo2);
   return {
     p1Ml, p1Drop, p2Ml, p2Drop, ceiling: between(t.ceiling, p2Drop, 60, Math.max(d.ceiling, p2Drop)),
     dwellExtra: between(t.dwellExtra, 0, 2, d.dwellExtra), dwellBuildS: between(t.dwellBuildS, 10, 1800, d.dwellBuildS), dwellEaseS: between(t.dwellEaseS, 10, 1800, d.dwellEaseS),
-    endsOn: typeof t.endsOn === 'boolean' ? t.endsOn : d.endsOn,
     endsSpo2: ends, endsFluidSpo2: between(t.endsFluidSpo2, ends, 95, Math.max(d.endsFluidSpo2, ends)),
   };
 }

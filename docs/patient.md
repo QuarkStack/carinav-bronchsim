@@ -192,7 +192,8 @@ same line gives the flow of oxygen if any is running. The model is `src/scope/ox
   everything). Which level applies is settled by the fall from fluid against the whole fall from where the saturation started: more than half of it
   from fluid gives the fluid level, and the cords being shut always gives the other one. It takes a fall: a patient whose own lung disease
   starts them at or under a level is not ended at the first tick, as they were up to 0.31.0. The results say why the run ended, with the reading at that moment (0.31.1). Both levels are in the
-  SpO₂ window, which can also switch the ending off for a run without a laryngospasm, for tuning; with one on it always ends.
+  SpO₂ window, which holds each of them to 71 to 95%. Every run ends this way, laryngospasm or not: the tick that switched the ending
+  off for a run without one went on 29/12/2026, and an old replay or saved setting that carries it is ignored.
 - **In the bleeding drill** (0.32.0) all the fluid below the cords counts, wherever it lies, and stops counting over about 25 s once it has been
   sucked out. Everywhere else it is as above: what has drained down counts, and sucking it back does not lessen the fall. Adrenaline down the scope adds up to 22 beats a minute for each dose, for a few minutes (estimates).
 - **The results** give the starting saturation, the lowest it reached, where it ended, the highest flow used and how long after the start the

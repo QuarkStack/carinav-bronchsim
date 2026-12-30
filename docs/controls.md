@@ -201,10 +201,10 @@ lung (0.27.0). Two points, each a volume in mL and the fall in % on room air, st
 0 mL is always no fall, the curve runs straight between the points and on past the second at the same slope, up to the
 ceiling. A graph shows the curve, both points, the ceiling and where the run stands on it, with a dashed line for what
 the lavage going on adds. Under it are the extra fall at full dwell (75% more to start with) and how long that takes to
-build and to ease, then **Ending the run**: the saturation that ends a laryngospasm or any other run (71%), the one
-for a fall that comes mostly from fluid left in the lung (85%), and a tick for whether a run without a laryngospasm
-ends that way at all (0.28.0). The readout gives the fluid counting now, the dwell, the fall with and without it,
-and the monitor. The run is paused while the window is open, so the picture holds still; the monitor catches up about
+build and to ease, then **Ending the run**: the saturation that ends a laryngospasm or any other run (71%) and the one
+for a fall that comes mostly from fluid left in the lung (85%), each held to 71 to 95% (0.28.0; the tick for whether a
+run without a laryngospasm ends that way at all went on 29/12/2026, and every run now ends this way). The readout
+gives the fluid counting now, the dwell, the fall with and without it, and the monitor. The run is paused while the window is open, so the picture holds still; the monitor catches up about
 25 s after it closes (8 s for the fluid to tell, 17 s for the probe). Changes are kept between visits and written into
 the replay with the moment they were made; Reset puts every value back. Esc or the × closes it. What the numbers mean
 is in [patient.md](patient.md).

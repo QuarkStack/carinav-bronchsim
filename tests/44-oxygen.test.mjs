@@ -51,10 +51,11 @@ test('the two points: 0 mL is no fall, straight lines through both, the same slo
   const flat = oxygenTuning({ p1Ml: 100, p1Drop: 10, p2Ml: 200, p2Drop: 10 });
   assert.deepEqual([50, 100, 400].map((ml) => dropFor(ml, flat)), [5, 10, 10]);
   const odd = oxygenTuning({ p1Ml: 150, p2Ml: 90, p1Drop: 12, p2Drop: 4, ceiling: 5, dwellExtra: -1, endsOn: 'yes', endsSpo2: 20, endsFluidSpo2: 60 });
-  assert.ok(odd.p2Ml > odd.p1Ml && odd.p2Drop >= odd.p1Drop && odd.ceiling >= odd.p2Drop && odd.dwellExtra === 0 && odd.endsOn === true, JSON.stringify(odd));
-  assert.deepEqual([odd.endsSpo2, odd.endsFluidSpo2], [50, 60], 'no ending below 50%, and the fluid one never under the other');
+  assert.ok(odd.p2Ml > odd.p1Ml && odd.p2Drop >= odd.p1Drop && odd.ceiling >= odd.p2Drop && odd.dwellExtra === 0 && !('endsOn' in odd), JSON.stringify(odd));
+  assert.deepEqual([odd.endsSpo2, odd.endsFluidSpo2], [71, 71], 'no ending below 71%, and the fluid one never under the other');
   assert.equal(oxygenTuning({ endsSpo2: 88 }).endsFluidSpo2, 88, 'the fluid level follows it up');
-  assert.deepEqual([oxygenTuning({ ends70: false }).endsOn, oxygenTuning({ ends70: true }).endsOn], [false, true], 'the switch of 0.27.0 still works');
+  assert.equal(oxygenTuning({ endsSpo2: 99 }).endsSpo2, 95, 'and none above 95%');
+  for (const old of [{ ends70: false }, { ends70: true }, { endsOn: false }]) assert.deepEqual(oxygenTuning(old), OXYGEN_TUNING, 'the switch of 0.27.0 is ignored, not obeyed');
   const high = oxygenTuning({ p2Drop: 40, ceiling: 20 });
   assert.equal(high.ceiling, 40, 'the ceiling never keeps a point from being reached');
   assert.deepEqual(oxygenTuning({}), OXYGEN_TUNING);
@@ -123,7 +124,7 @@ test('oxygen helps: more of it at the prongs, the less the fall, and the lungs a
   assert.ok(OXYGEN.curve.basis === 'derived' && OXYGEN.breathes.basis === 'literature');
 });
 
-test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is pulling it down, 71% otherwise, the anaesthetic team takes over; it can be switched off, and a replay changes the numbers when the run did', () => {
+test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is pulling it down, 71% otherwise, the anaesthetic team takes over; it can no longer be switched off, and a replay changes the numbers when the run did', () => {
   const flood = (o = {}, tune = null) => {
     const d = go(drill({ mode: 'training', ...o }), 0.5, { advance: 0.5 });
     if (tune) d.tuneOxygen(tune);
@@ -137,8 +138,8 @@ test('a fall far enough ends every run, laryngospasm or not: 85% where fluid is 
   assert.equal(s.ends, 'desat'); assert.equal(s.low, 85);
   assert.ok(a.replay && a.recorder.header.overrides.oxygen.endsSpo2 === 71 && a.recorder.header.overrides.oxygen.endsFluidSpo2 === 85);
   const b = flood({}, { endsOn: false });
-  assert.equal(b.rescue.ends, null, 'switched off'); assert.ok(b.patient.oxygen.spo2 < 85);
-  assert.deepEqual(b.recorder.header.oxygenChanges, [[60, { endsOn: false }]]);
+  assert.equal(b.rescue.ends, 'desat', 'the old endsOn switch is ignored, so the run still ends'); assert.equal(b.patient.oxygen.spo2, 85);
+  assert.equal(b.patient.oxygen.set.endsOn, undefined, 'and it is not carried into the run\'s tuning');
   const d = flood({}, { endsFluidSpo2: 90 });
   assert.equal(d.rescue.ends, 'desat'); assert.equal(d.patient.oxygen.spo2, 90, 'the level can be moved during the run');
   // saline pushed in the trachea and left there, with the curve changed half way: the replay does the same
@@ -244,7 +245,8 @@ test('the SpO2 window: the boxes hold what the model takes, nonsense is put righ
   const boxes = w.boxes;
   assert.deepEqual([boxes.p1Ml.value, boxes.p1Drop.value, boxes.p2Ml.value, boxes.p2Drop.value, boxes.ceiling.value], ['100', '7', '140', '15', '35']);
   assert.deepEqual([boxes.dwellExtra.value, boxes.dwellBuildS.value, boxes.dwellEaseS.value], ['75', '3', '2'], 'the dwell in per cent and minutes');
-  assert.deepEqual([boxes.endsSpo2.value, boxes.endsFluidSpo2.value, boxes.endsOn.checked], ['71', '85', true]);
+  assert.deepEqual([boxes.endsSpo2.value, boxes.endsFluidSpo2.value], ['71', '85']);
+  assert.equal(boxes.endsOn, undefined, 'no box for switching the ending off');
   // a fluid level below the other is put right as the box is left
   boxes.endsFluidSpo2.value = '60';
   boxes.endsFluidSpo2.fire('change');

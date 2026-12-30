@@ -1,6 +1,6 @@
 // The SpO2 window (26/12/2026), opened from the debug panel: how far the saturation falls with fluid left in the lung, set by
 // two points, the most it can fall, how much more it falls the longer a lavage goes on, and the two saturations at which a run
-// has to end (27/12/2026).
+// has to end (27/12/2026). Those two are held to 71 to 95% and always apply: the switch that turned the ending off is gone.
 // A small card beside the debug panel, clear of the monitor; the run is paused while it is open (main.js). What it shows comes
 // from oxygen.js, which does the work: this only reads and sets OXYGEN_TUNING.
 
@@ -79,15 +79,10 @@ export class OxygenWindow {
     // that comes mostly from fluid left in the lung
     const en = el('div', 'o2-sec');
     en.append(el('h3', null, 'Ending the run'));
-    const enRow = (label, key) => { const d = el('div', 'o2-point'); d.append(el('span', 'o2-lab wide', label), num(key, 50, 95, 1), el('span', null, '% SpO\u2082')); en.append(d); };
+    const enRow = (label, key) => { const d = el('div', 'o2-point'); d.append(el('span', 'o2-lab wide', label), num(key, 71, 95, 1), el('span', null, '% SpO\u2082')); en.append(d); };
     enRow('Laryngospasm, and any other cause', 'endsSpo2');
     enRow('Mostly fluid left in the lung', 'endsFluidSpo2');
-    const ends = el('label', 'o2-check'), box = el('input');
-    box.type = 'checkbox'; box.checked = this.t.endsOn;
-    box.addEventListener('change', () => this._commit());
-    this.boxes.endsOn = box;
-    ends.append(box, document.createTextNode(' End a run without a laryngospasm this way (with one it always ends)'));
-    en.append(ends, el('p', 'o2-note', 'The anaesthetic team takes over and the run stops. Fluid gets the higher number, because a flooded lung does not come back with a jaw thrust or a mask. Whichever level is reached, the team takes over; the fluid one counts while more than half the fall comes from fluid.'));
+    en.append(el('p', 'o2-note', 'The anaesthetic team takes over and the run stops. Every run ends this way, laryngospasm or not, and neither level can be set below 71%. Fluid gets the higher number, because a flooded lung does not come back with a jaw thrust or a mask. Whichever level is reached, the team takes over; the fluid one counts while more than half the fall comes from fluid.'));
     r.append(en);
     const foot = el('div', 'o2-foot'), reset = el('button', 'btn small ghost', 'Reset to 100 mL \u2192 7%, 140 mL \u2192 15%'), done = el('button', 'btn small primary', 'Done');
     reset.title = 'Every value in this window back to what the simulator ships with';
@@ -101,10 +96,10 @@ export class OxygenWindow {
   /** What the boxes say, put right (oxygenTuning). */
   _read() {
     const o = {};
-    for (const [k, inp] of Object.entries(this.boxes)) o[k] = inp.type === 'checkbox' ? inp.checked : Number(inp.value) / Number(inp.dataset.scale);
+    for (const [k, inp] of Object.entries(this.boxes)) o[k] = Number(inp.value) / Number(inp.dataset.scale);
     return oxygenTuning(o);
   }
-  _fill() { for (const [k, inp] of Object.entries(this.boxes)) { if (inp.type === 'checkbox') inp.checked = this.t[k]; else inp.value = fix(this.t[k] * Number(inp.dataset.scale)); } }
+  _fill() { for (const [k, inp] of Object.entries(this.boxes)) inp.value = fix(this.t[k] * Number(inp.dataset.scale)); }
 
   /** A box has been left or Enter pressed in it: put the values right, show them as they now are, and hand them on. */
   _commit() {

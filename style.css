@@ -381,7 +381,6 @@ body.tall .o2win { bottom: calc(var(--bar) + var(--hudh) + 10px); max-height: ca
 .o2-now { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 2; }
 .o2-nowpt { fill: var(--text); }
 .o2-sec { border-top: 1px solid #1c242e; margin-top: 6px; padding-top: 4px; }
-.o2-check { display: block; margin: 4px 0; font-size: 12px; }
 .o2-live { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 6px 0; border-top: 1px solid #1c242e; padding-top: 6px; }
 .o2-live dt { color: var(--muted); }
 .o2-live dd { margin: 0; font-family: ui-monospace, Consolas, monospace; text-align: right; }
