@@ -55,6 +55,7 @@ One file per subject, in `docs/`:
 - [anatomy.md](docs/anatomy.md): where the airway comes from, and the private airway file
 - [tests.md](docs/tests.md): how to run the tests and what each one covers
 - [limits.md](docs/limits.md): what this version does not do, and which numbers are estimates
+- [sources.md](docs/sources.md): where each tuned value in the oxygen and brisk-bleeding models comes from
 
 ## Folder layout
 

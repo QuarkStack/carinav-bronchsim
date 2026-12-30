@@ -2,7 +2,9 @@
 // does and when it counts, how the oxygen falls and comes back, when the team takes over, and that a replay does it all again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anatomy, scopes, scoring } from './helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { anatomy, scopes, scoring, SIM } from './helpers.mjs';
 import { Oxygen, OXYGEN, OXYGEN_TUNING, saturation } from '../src/scope/oxygen.js';
 import { ACTS, RESCUE, Rescue } from '../src/scope/rescue.js';
 import { ReachDrill, optionsOf, rerunReplay } from '../src/drills/drill-reach.js';
@@ -10,6 +12,7 @@ import { BTN } from '../src/input/control-frame.js';
 import { cardOf, choicesOf, LINES, ENDS } from '../src/ui/bedside-card.js';
 
 const DT = 1 / 120, still = { advance: 0, roll: 0, lever: 0, suction: 0, buttons: 0 };
+const SOURCES = fs.readFileSync(path.join(SIM, 'docs/sources.md'), 'utf8');
 const { airway, sdf } = anatomy([], { upper: true });
 const drill = (o = {}) => new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', start: 'mouth', spasm: true, seed: 'r-1', autoFinish: false, ...o });
 const go = (d, s, f = {}) => { for (let k = 0; k < Math.round(s / DT) && !d.rescue.ends; k++) d.tick({ ...still, ...f }); return d; };
@@ -29,7 +32,9 @@ test('the oxygen comes back: with 100% oxygen the finger is back from 90% in abo
   const back = (from, mask, to) => { const o = new Oxygen(); while (o.spo2 > from) o.step(DT, 0); let s = 0, low = from; do { o.step(DT, 1, { mask }); s += DT; low = Math.min(low, o.spo2); } while (o.spo2 < to || s < 3); return { s, low }; };
   const mask = back(90, true, 98), alone = back(90, false, 97); assert.ok(mask.s > 21 && mask.s < 37, `${mask.s} s`); assert.ok(alone.s > 1.5 * mask.s && alone.s < 80, `${alone.s} s`); assert.ok(alone.low < 90, 'it goes on falling after the cords have opened');
   assert.ok(back(80, true, 95).s < 35); assert.ok(back(80, false, 95).s < 60);
-  for (const S of [OXYGEN, RESCUE]) for (const k in S) assert.ok(S[k].basis && S[k].note, k);
+  for (const k in OXYGEN) assert.ok(OXYGEN[k].basis, k); // what each is and where it comes from: docs/sources.md
+  for (const k in OXYGEN) assert.ok(SOURCES.includes(`### \`${k}\``), `${k} is not in docs/sources.md`);
+  for (const k in RESCUE) assert.ok(RESCUE[k].basis && RESCUE[k].note, k);
 });
 
 test('against shut cords the picture tugs a little and unevenly, and settles once they open; without a spasm nothing of it', () => {

@@ -147,7 +147,7 @@ changes is the milligrams, and so how soon the limit comes.
 ## Oxygen and nasal prongs
 
 Every run has a saturation now (0.22.0), not only one with laryngospasm. It sits beside the clock with the probe's pulse trace, and the
-same line gives the flow of oxygen if any is running. The model is `src/scope/oxygen.js`; the numbers and their sources are in `OXYGEN` there.
+same line gives the flow of oxygen if any is running. The model is `src/scope/oxygen.js`; the numbers are in `OXYGEN` there, and where each comes from is in [sources.md](sources.md).
 
 - **Where it starts**: 97 to 98% on room air, for the sedated 70 kg patient here.
 - **Giving oxygen**: X, R3 or the Oxygen button steps the prongs through 2, 4 and 6 L/min and then off, at the bedside or with the scope

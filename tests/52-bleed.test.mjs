@@ -1,7 +1,9 @@
 // The bleeding drill (0.32.0): brisk bleeding after a biopsy, the wedge, what is given down the channel, blood that counts against the saturation, and the same run again from its replay.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anatomy, scopes, scoring } from './helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { anatomy, scopes, scoring, SIM } from './helpers.mjs';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { Autopilot } from '../src/drills/autopilot.js';
 import { BLEED_CASE, BLEED_REFS, drawBleed } from '../src/drills/bleed-case.js';
@@ -10,6 +12,7 @@ import { BRISK, TREATMENTS, TREATS, doseMl, doseWorks, holdDose } from '../src/s
 import { Oxygen } from '../src/scope/oxygen.js';
 
 const { airway, sdf } = anatomy();
+const SOURCES = fs.readFileSync(path.join(SIM, 'docs/sources.md'), 'utf8');
 /** A run whose biopsies have just been taken: run(s, frame) goes on from there, with the scope held still unless frame says otherwise. */
 function biopsied(seed = 'a') {
   const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed, drill: 'bleed', mode: 'practice', secretions: 'thick', coughs: 'none' });
@@ -28,7 +31,10 @@ test('the case: one of the basal segments by seed, a story and points with sourc
   for (const id of TREATS) { const T = TREATMENTS[id]; assert.ok(T.min < T.max && T.step > 0 && T.works >= T.min && T.works <= T.max && T.was >= T.min && T.was <= T.max); }
   assert.equal(holdDose('adr', 999), 200); assert.equal(holdDose('cold', -3), 1); assert.equal(holdDose('txa', 149), 100);
   assert.equal(doseMl('adr', 20), 0.2); assert.equal(doseWorks('txa', 1000), 1, 'no drug does more above the dose it works at');
-  for (const x of [...Object.values(BRISK), ...Object.values(TREATMENTS)]) assert.ok(x.basis && x.note);
+  for (const [k, x] of [...Object.entries(BRISK), ...Object.entries(TREATMENTS)]) {
+    assert.ok(x.basis, k); // what each is and where it comes from: docs/sources.md
+    assert.ok(SOURCES.includes(`### \`${k}\``), `${k} is not in docs/sources.md`);
+  }
   assert.equal(clock(65.4), '1:05'); assert.equal(clock(59.7), '1:00');
 });
 
