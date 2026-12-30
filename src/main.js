@@ -29,6 +29,7 @@ import { bleedNotes } from './drills/bleed.js';
 import { TREATMENTS, doseWords } from './scope/brisk-bleed.js';
 import { balNotes } from './drills/bal.js';
 import { BAL_IDS } from './drills/bal-cases.js';
+import { BLEED_MODES } from './drills/bleed-case.js';
 import { ControllerLog } from './debug/gyro-readings.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE, STRENGTHS } from './scope/lens-care.js';
@@ -79,7 +80,7 @@ const app = {
   // drill: 'segment-reach' or 'name-as-you-go' (aim at an opening and name it; scored on checklist steps 4 to 10);
   // sideFirst: the lung the trainee plans to do first; namer: the open choices card { branch, options, sel }
   // or 'target', or 'lavage' (one of three cases, balCase: drills/bal-cases.js)
-  drillType: 'segment-reach', balCase: BAL_IDS[0], sideFirst: 'R', namer: null,
+  drillType: 'segment-reach', balCase: BAL_IDS[0], bleedMode: 'usual', sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
   bench: null, // the speed test while it is on: { i, name, run (null while the next preset is made ready), meter, end(stopped) }
@@ -456,6 +457,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
+    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
@@ -1702,6 +1704,9 @@ async function main() {
   app.drillType = ['name', 'name-as-you-go'].includes(drillPref) ? 'name-as-you-go' : ['target', 'lavage', 'bleed'].includes(drillPref) ? drillPref : drillPref === 'bleeding' ? 'bleed' : drillPref === 'bal' ? 'lavage' : 'segment-reach';
   const casePref = params.get('case') || prefs.balCase;
   app.balCase = BAL_IDS.includes(casePref) ? casePref : BAL_IDS[0];
+  // the bleeding drill's mode, from the address only and never kept: ?bleed=stubborn puts the seeds that need tamponade in
+  // play (0.33.0). Left out, every seed behaves as it did before.
+  app.bleedMode = BLEED_MODES.includes(params.get('bleed')) ? params.get('bleed') : 'usual';
   // '+' in a query string reads as a space (LB1+2, LB7+8); Bubblesheet's CT atlas calls LB7+8 'LB8'
   const tq = params.get('targets');
   app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';

@@ -167,10 +167,18 @@ only what the team would, that the biopsies were taken.
   airways is there to be cleared.
 - **The saturation**: in this drill all the fluid below the cords counts, wherever it lies, so blood sucked back lessens the fall. Nothing done at all ends the run after about 4 minutes.
 
+- **A bleed that will not settle** (0.33.0, 30/12/2026, behind `&bleed=stubborn` in the address until the balloon is built). With that switch on, about half the
+  seeds are drawn as stubborn ones: the clot never sets fully, so the wedge and the drugs slow the bleeding to a seep and hold it there, but nothing seals it,
+  however long it is held and however much is given. Let the wedge go and it runs several times faster at once. Nothing on screen says which seed it is; what
+  gives it away is that it does not stop. After two and a half minutes of wedge with three doses given, practice mode says so and names tamponade as the next
+  step. The results say it slowed but never settled. The switch is read from the address only and is never saved, so without it every seed behaves as it did
+  before, and a replay carries its own `bleedMode` and plays back the same either way.
+
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones
 (`NOTICE.md`). How fast it bleeds (about 40 mL a minute, a fifth more or less from run to run), how long it takes to seal and how much each drug helps are
-estimates (`src/scope/brisk-bleed.js`, each with its basis). The patient stays on their back; position, a balloon and calling for help in this drill are still to come.
+estimates (`src/scope/brisk-bleed.js`, each with its basis; what each one means and where it comes from: `docs/sources.md`). The patient stays on their back;
+position, a balloon and calling for help in this drill are still to come.
 
 **Dosing (0.32.2, 27/12/2026; the flush 0.32.3, 28/12/2026).** Each drug line carries a dose, set on one slider under the list (Left and Right, the
 D-pad, or dragging it) and kept as it was left for as long as the page is open. It opens at the bottom of its range: cold saline 1 to 20 mL in 1 mL

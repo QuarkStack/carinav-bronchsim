@@ -1,6 +1,6 @@
 // Brisk bleeding from a segment after a biopsy: a BleedingSite subclass with a much higher rate and almost no decay of its own.
 // State per site: t (s since it began), seal 0..1, doses[], calm 0..1, pulled (s of suction on the clot), again, stopped,
-// stoppedS, lost (mL). Each step() seeps mL into the fluid grid cell it sits on.
+// stoppedS, lost (mL), stubborn (the clot never sets fully). Each step() seeps mL into the fluid grid cell it sits on.
 //
 // Exports: BRISK (tuned values, each with its basis), TREATMENTS (one entry per drug: display name, dose-slider bounds and the
 // terms the model reads) and TREATS, the dose helpers fitDose/holdDose/doseMl/doseWords/doseWorks (all pure), and BriskSite.
@@ -26,6 +26,7 @@ export const BRISK = {
   pullsS: { value: 3, basis: 'estimate' },
   againShare: { value: 0.5, basis: 'estimate' },
   clotS: { value: 150, basis: 'estimate' },
+  holdsAtMost: { value: 0.78, basis: 'estimate' },
   racesBpm: { value: 11, basis: 'estimate' },
   chillsBpm: { value: 25, basis: 'estimate' },
   slowestBpm: { value: -35, basis: 'estimate' },
@@ -55,10 +56,14 @@ export const doseWorks = (id, d) => Math.min(1, d / TREATMENTS[id].works);
 const v = (k) => BRISK[k].value, SHUT = 0.5; // from here on the tip closes the airway
 
 export class BriskSite extends BleedingSite {
-  /** cell, slot: as in bleeding.js; slotOf(i): the segment slice i lies in, or null; much: this run's rate against the usual one. */
-  constructor(fluid, cell, slot, slotOf, much = 1) {
+  /**
+   * cell, slot: as in bleeding.js; slotOf(i): the segment slice i lies in, or null; much: this run's rate against the usual one;
+   * stubborn: the clot never sets fully, so the wedge and the drugs slow it but never seal it (it needs tamponade).
+   */
+  constructor(fluid, cell, slot, slotOf, much = 1, stubborn = false) {
     super(fluid, cell, slot);
     this.slotOf = slotOf;
+    this.stubborn = !!stubborn;
     this.mlS = v('mlS') * much;
     this.doses = [];      // each: { id, at: s after it began, share: of it that is there, left: s it still has to lie there }
     this.again = 0;       // times it began again
@@ -123,7 +128,9 @@ export class BriskSite extends BleedingSite {
     const { calm, clot } = this._drugs(), W = this.wedged, holds = W + v('drugsSeal') * clot;
     this.calm = calm;
     const eased = near && suction > 0.2 ? 1 - v('suckSlows') : 1;
-    this.seal = Math.min(1, Math.max(0, this.seal + (W >= SHUT || clot > 0.2 ? (holds * eased * dt) / v('sealsS') : -dt / v('loosensS'))));
+    // a stubborn site seals only to holdsAtMost, so it slows and stays: holding on and giving more never finishes it
+    const top = this.stubborn ? v('holdsAtMost') : 1;
+    this.seal = Math.min(top, Math.max(0, this.seal + (W >= SHUT || clot > 0.2 ? (holds * eased * dt) / v('sealsS') : -dt / v('loosensS'))));
     if (this.seal >= 1) { this.stopped = true; this.stoppedS = this.t; return; }
     const ml = this.mlS * Math.exp(-this.t / v('slowsS')) * (1 - 0.8 * this.seal) * (1 - calm) * (1 - v('held') * W * Math.min(1, this.lost / v('fillsMl'))) * dt;
     this.lost += ml;

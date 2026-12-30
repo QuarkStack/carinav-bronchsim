@@ -10,6 +10,7 @@ export const BLEED = {
   wedged: { value: 0.5, basis: 'estimate', note: '0..1, from here on the tip closes the airway (lens-care.js)' },
   slipS: { value: 1, basis: 'estimate', note: 'a wedge lost for no longer than this counts as held' },
   promptS: { value: 20, basis: 'estimate', note: 'wedged within this long of the first blood counts as prompt' },
+  stuckS: { value: 150, basis: 'estimate', note: 's of wedge, with three doses given, after which practice mode says a stubborn bleed is not going to settle' },
 };
 const B = (k) => BLEED[k].value, r1 = (x) => Math.round(x * 10) / 10;
 /** s as 1:05. */
@@ -38,7 +39,7 @@ export class BleedRun {
     const at = F.at(lens.pos), ends = (list) => list.filter((j) => cells[j].store >= 0 && slotOf(j) === this.case.slot);
     let of = at >= 0 ? ends([at, ...F._beyond(at)]) : [];
     if (!of.length) of = ends(cells.map((c) => c.i));
-    this.site = care.site = new BriskSite(F, of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much);
+    this.site = care.site = new BriskSite(F, of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much, this.case.stubborn);
     this.biopsyS = this.t;
     this.news.push('biopsy');
   }
@@ -76,7 +77,7 @@ export class BleedRun {
     if (!S) return { slot: the.slot, words: the.words, biopsyS: null, ends };
     const treats = S.doses.map((d) => ({ id: d.id, dose: d.dose, at: r1(d.at), reached: Math.round(100 * d.first) / 100, kept: d.first > 0 ? Math.round((100 * d.share) / d.first) / 100 : 0 }));
     return {
-      slot: the.slot, words: the.words, biopsyS: r1(this.biopsyS), stopped: S.stopped, stoppedS: S.stoppedS === null ? null : r1(S.stoppedS), again: S.again, forS: r1(S.t),
+      slot: the.slot, words: the.words, biopsyS: r1(this.biopsyS), stubborn: S.stubborn, stopped: S.stopped, stoppedS: S.stoppedS === null ? null : r1(S.stoppedS), again: S.again, forS: r1(S.t),
       lostMl: r1(S.lost), suckedMl: r1(count.bloodMl), wedge: { firstS: this.firstS === null ? null : r1(this.firstS), heldS: r1(this.heldS), longestS: r1(this.longestS), lost: this.lost },
       treats, low: O.low, start: O.start, oxygenS: O.at, noOxygenS: r1(this.lowS), blocks: count.blocks, ends,
     };
@@ -88,6 +89,7 @@ export function bleedRemarks(b) {
   const good = [], bad = [], W = b.wedge, n = (k, one, more) => `${k} ${k === 1 ? one : more}`;
   if (b.biopsyS === null) return [{ ok: false, text: `The scope never settled in ${b.slot}, so no biopsies were taken.` }];
   const say = (ok, text) => (ok ? good : bad).push({ ok, text });
+  if (b.stubborn && !b.stopped) say(false, `It slowed but never settled. Some do not: the clot keeps washing off the raw vessel, and no length of wedging and no further dose will finish it. That is when the next step is tamponade, a balloon blocker in ${b.slot} with senior help, which this version cannot do yet.`);
   if (W.firstS === null) say(false, 'The scope was never wedged in the bleeding segment, so nothing held the blood back.');
   else say(W.firstS <= B('promptS'), W.firstS <= 1 ? 'Already wedged when it began to bleed.' : `Wedged ${Math.round(W.firstS)} s after it began to bleed.`);
   if (W.firstS !== null) say(W.lost === 0, W.lost ? `The wedge was let go ${W.lost === 1 ? 'once' : `${W.lost} times`} before the bleeding had stopped. Each time the clot loosens and the blood runs on.` : `The wedge was held throughout (${clock(W.longestS)}).`);
@@ -132,6 +134,8 @@ export function doseRemarks(treats) {
 /** What to do now, for the practice mode: { id, title, points }. inside: the tip is in the segment. */
 export function bleedNotes(run, inside, care) {
   const { slot, words } = run.case, st = run.stage(inside), S = run.site, given = S ? S.doses.length : 0, min = Math.floor(run.nowS / 60), most = TREATMENTS.adr.most;
+  // held a good while, several doses in, and this one is not going to seal: say so rather than ask for more of the same
+  const stuck = !!(S && S.stubborn && !S.stopped && given >= 3 && run.nowS >= B('stuckS'));
   const plan = `The biopsies are from ${slot}, the ${words}.`;
   const now = {
     go: ['Go to the segment and advance until the tip fits it, lumen in the middle of the view.', 'Put oxygen on before you start.', plan],
@@ -140,9 +144,10 @@ export function bleedNotes(run, inside, care) {
     hold: [
       'Hold the wedge. Red-out is expected, and there is no need to see. Leave the suction off: the clot has to set.',
       given === 0 ? 'Open the Instill Solution menu, set the dose with \u2190 \u2192, and give cold saline, 5 to 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid 100 mg, then adrenaline 100 mcg.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
+      ...(stuck ? ['It is not settling. Hold the wedge all the same, keep the other lung clear and the oxygen on, and get senior help: a bleed that does this needs tamponade, a balloon blocker in the segment, which the simulator cannot do yet.'] : []),
       ...(min ? [`Held for ${min} min so far.`] : []),
     ],
     clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],
   }[st];
-  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: now };
+  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}${stuck ? '-stuck' : ''}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: now };
 }

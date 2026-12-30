@@ -3,6 +3,10 @@
 // does beside it (help, position, the airway) is in the points. refs: keys of BLEED_REFS.
 
 import { SEGMENT_WORDS } from './bal-cases.js';
+import { makeRng } from '../rng.js';
+
+const STUBBORN_SALT = 0x51ed2701; // its own stream off the run's seed, so that adding it left the segment and the rate alone
+const STUBBORN_SHARE = 0.5;       // how many of the seeds need tamponade, with the stubborn mode on
 
 export const BLEED_CASE = {
   name: 'Bleeding after a biopsy',
@@ -34,9 +38,20 @@ export const BLEED_REFS = {
 
 const WORDS = { ...SEGMENT_WORDS, RB8: 'anterior basal segment of the right lower lobe' };
 
-/** The case as one run has it. n: a number from the run's seed. much: how fast it bleeds against the usual rate. */
-export function drawBleed(airway, n = 0) {
+/** How a run's bleeding may be drawn: 'usual' as it has always been, or 'stubborn', where about half the seeds need tamponade. */
+export const BLEED_MODES = ['usual', 'stubborn'];
+
+/**
+ * The case as one run has it. n: a number from the run's seed. much: how fast it bleeds against the usual rate.
+ * mode: 'stubborn' puts the stubborn seeds in play, about half of them, drawn from the seed through a generator of its own so
+ * that the segment and the rate come out as they always did. Stubborn means the wedge and the drugs slow it but never seal it,
+ * and nothing tells the trainee which seed they have.
+ */
+export function drawBleed(airway, n = 0, mode = 'usual') {
   const has = (s) => (airway.slotTops ? (airway.slotTops[s] || []).length > 0 : !!(airway.orifices && airway.orifices[s]));
   const there = BLEED_CASE.from.filter(has), pool = there.length ? there : BLEED_CASE.from, slot = pool[(n >>> 0) % pool.length], words = WORDS[slot];
-  return { name: BLEED_CASE.name, slot, words, story: BLEED_CASE.story.replace('{segment}', words), much: 0.8 + 0.4 * (((n >>> 8) % 101) / 100) };
+  return {
+    name: BLEED_CASE.name, slot, words, story: BLEED_CASE.story.replace('{segment}', words), much: 0.8 + 0.4 * (((n >>> 8) % 101) / 100),
+    stubborn: mode === 'stubborn' && makeRng((n ^ STUBBORN_SALT) >>> 0)() < STUBBORN_SHARE,
+  };
 }

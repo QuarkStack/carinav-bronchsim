@@ -6,16 +6,17 @@ import path from 'node:path';
 import { anatomy, scopes, scoring, SIM } from './helpers.mjs';
 import { ReachDrill, rerunReplay } from '../src/drills/drill-reach.js';
 import { Autopilot } from '../src/drills/autopilot.js';
-import { BLEED_CASE, BLEED_REFS, drawBleed } from '../src/drills/bleed-case.js';
+import { BLEED_CASE, BLEED_REFS, BLEED_MODES, drawBleed } from '../src/drills/bleed-case.js';
 import { bleedNotes, bleedRemarks, doseRemarks, clock } from '../src/drills/bleed.js';
 import { BRISK, TREATMENTS, TREATS, doseMl, doseWorks, holdDose } from '../src/scope/brisk-bleed.js';
 import { Oxygen } from '../src/scope/oxygen.js';
+import { seedNumber } from '../src/scope/lens-care.js';
 
 const { airway, sdf } = anatomy();
 const SOURCES = fs.readFileSync(path.join(SIM, 'docs/sources.md'), 'utf8');
 /** A run whose biopsies have just been taken: run(s, frame) goes on from there, with the scope held still unless frame says otherwise. */
-function biopsied(seed = 'a') {
-  const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed, drill: 'bleed', mode: 'practice', secretions: 'thick', coughs: 'none' });
+function biopsied(seed = 'a', bleedMode = 'usual') {
+  const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed, drill: 'bleed', mode: 'practice', secretions: 'thick', coughs: 'none', bleedMode });
   const p = new Autopilot(airway, d.bleed.case.slot); let f;
   for (let n = 0; n < 9000 && !d.bleed.site; n++) d.tick(f = p.frame(d.rod, sdf.locate(d.rod.tipPos())));
   assert.ok(d.bleed.site, 'biopsies taken');
@@ -36,6 +37,21 @@ test('the case: one of the basal segments by seed, a story and points with sourc
     assert.ok(SOURCES.includes(`### \`${k}\``), `${k} is not in docs/sources.md`);
   }
   assert.equal(clock(65.4), '1:05'); assert.equal(clock(59.7), '1:00');
+  assert.deepEqual(BLEED_MODES, ['usual', 'stubborn']);
+  assert.ok(all.every((c) => c.stubborn === false), 'nothing is stubborn unless the mode asks for it');
+});
+
+test('the stubborn mode flags about half the seeds and leaves the segment and the rate alone', () => {
+  const seeds = []; for (const a of 'abcdefghjkmnpqrstuvwxyz') for (const b of 'abcdefghjkmnpqrstuvwxyz') seeds.push(`${a}${b}qx`);
+  const drawn = seeds.map((s) => [drawBleed(airway, seedNumber(s)), drawBleed(airway, seedNumber(s), 'stubborn')]);
+  for (const [usual, stub] of drawn) { assert.equal(stub.slot, usual.slot); assert.equal(stub.much, usual.much); assert.equal(usual.stubborn, false); }
+  const share = drawn.filter(([, s]) => s.stubborn).length / drawn.length;
+  assert.ok(share > 0.4 && share < 0.6, `${share}`);
+  // and over every basal segment, not just some of them
+  const by = {}; for (const [, s] of drawn) (by[s.slot] ||= [0, 0])[s.stubborn ? 1 : 0]++;
+  assert.equal(Object.keys(by).length, 5);
+  for (const slot of Object.keys(by)) assert.ok(by[slot][1] / (by[slot][0] + by[slot][1]) > 0.3, slot);
+  assert.equal(drawBleed(airway, seedNumber('a'), 'something else').stubborn, false, 'an unknown mode is the usual one');
 });
 
 test('nothing bleeds before the biopsies; left alone it fills the lung, and the run ends for the saturation in 3 to 5 minutes', () => {
@@ -56,6 +72,42 @@ test('the wedge alone stops it in three minutes; letting go too soon loosens the
   const before = S.t; tick(400, C.slice); assert.ok(S.stopped && S.t - before > 120 && S.t - before < 185, `${S.t - before}`);
   const [e, on] = biopsied(); e.bleed.site.seal = 0.98; on(5); assert.ok(e.bleed.site.stopped); assert.match(note(e), /has stopped/); e.finish();
   const b = e.summary.bleed; assert.ok(b.lostMl < 5 && b.wedge.lost === 0 && b.low >= 95); assert.ok(bleedRemarks(b).every((r) => r.ok)); assert.equal(e.summary.lensCare.bleeding.stopped, true);
+});
+
+test('a stubborn seed slows but never seals, however long the wedge is held and whatever is given', () => {
+  // the same seed both ways: 'a' is one of the stubborn ones, so only the mode differs
+  const [ord, ordRun] = biopsied('a'), [d, run] = biopsied('a', 'stubborn');
+  assert.equal(d.bleedMode, 'stubborn'); assert.equal(d.header.bleedMode, 'stubborn'); assert.equal(ord.header.bleedMode, undefined);
+  assert.equal(ord.bleed.case.slot, d.bleed.case.slot); assert.ok(!ord.bleed.site.stubborn && d.bleed.site.stubborn);
+  ordRun(1); run(1); assert.ok(d.care.wedged > 0.9 && ord.care.wedged > 0.9);
+  // the bleeding from here on, held wedged with everything given, as the drill would (the scope does not move)
+  const hold = (D, s) => { const S = D.bleed.site, C = D.care; for (let k = 0; k < s * 20 && !S.stopped; k++) S.step(0.05, C.slice, C.tipR); };
+  for (const D of [ord, d]) for (const [id, dose] of [['cold', 10], ['txa', 100], ['adr', 100]]) D.bleed.site.give(id, D.care.slice, 1, dose);
+  hold(ord, 300); assert.ok(ord.bleed.site.stopped && ord.bleed.site.stoppedS < 180, `the ordinary one seals: ${ord.bleed.site.stoppedS}`);
+  const S = d.bleed.site;
+  hold(d, 300);
+  assert.ok(!S.stopped && S.t > 300, 'the stubborn one is still bleeding after five minutes');
+  assert.ok(S.seal > 0.7 && S.seal <= BRISK.holdsAtMost.value + 1e-9, `it seals only to holdsAtMost: ${S.seal}`);
+  const was = S.lost; hold(d, 60); const wedged = (S.lost - was) / 60;
+  assert.ok(wedged > 0.003 && wedged < 0.05, `slowed to a seep behind the wedge, but it keeps coming: ${(wedged * 60).toFixed(2)} mL a minute`);
+  // let the wedge go and it runs several times faster: the wedge, not the clot, is what is holding it
+  const before = S.lost; for (let k = 0; k < 600; k++) S.step(0.05, -1, 0);
+  const loose = (S.lost - before) / 30;
+  assert.ok(loose > 3 * wedged, `${(loose * 60).toFixed(2)} mL a minute with the wedge let go, against ${(wedged * 60).toFixed(2)} behind it`);
+});
+
+test('a stubborn run says so in the results and in practice mode, and replays the same', () => {
+  const [d, run] = biopsied('a', 'stubborn');
+  run(1); d.act('cold:10'); run(40); d.act('txa:100'); run(40); d.act('adr:100'); run(80);
+  assert.match(note(d), /Hold the wedge/);
+  assert.ok(bleedNotes(d.bleed, inside(d), d.care).points.some((p) => /not settling/.test(p)), 'practice mode stops asking for more of the same');
+  d.finish();
+  const b = d.summary.bleed;
+  assert.ok(b.stubborn && !b.stopped && b.treats.length === 3);
+  assert.ok(bleedRemarks(b).some((r) => !r.ok && /never settled/.test(r.text) && r.text.includes(b.slot)));
+  const again = rerunReplay(d.replay, { buildAirway: () => ({ airway, sdf }), scopes, scoring }).drill;
+  assert.equal(again.bleedMode, 'stubborn');
+  assert.deepEqual(again.summary.bleed, b); assert.equal(again.rod.stateHash(), d.rod.stateHash());
 });
 
 test('cold saline, tranexamic acid and adrenaline into the wedge shorten it; the heart races; three doses at the most; suction on the clot starts it again', () => {

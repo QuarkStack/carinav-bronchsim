@@ -257,6 +257,16 @@ at this share of the first rate
 
 fresh blood in this drill clots where it stands still after this long (2 to 8 minutes in a capillary tube)
 
+### `holdsAtMost`
+
+- Value: `0.78`
+- Basis: `estimate`
+
+the furthest a stubborn site seals, 0 to 1: the clot keeps washing off the raw vessel, so the wedge and the drugs slow it to a
+seep and hold it there, and it starts again as soon as the wedge is let go. Nothing published says how many bleeds behave this
+way or how far they settle; the share (about half the seeds, with `?bleed=stubborn`) and this ceiling are both set to give a
+bleed that needs tamponade, which is why the British guideline and the 2017 review have a balloon as the next step
+
 ### `racesBpm`
 
 - Value: `11`

@@ -61,7 +61,9 @@
   waiting to be tuned by feel. Nothing in the physics has a published bronchoscope source; the twist-to-bending
   stiffness ratio is taken (conservatively) from a colonoscope measurement.
 - The bleeding drill has one case, always from a basal segment, and nothing in it is scored yet. Its rate, the time to seal and the effect of each
-  drug are estimates. The patient cannot be turned onto the bleeding side, there is no balloon or blocker, the drugs have no side effects but a faster or a slower
+  drug are estimates. So is everything about the bleeds that will not settle (`&bleed=stubborn`): nothing published says how many bleeds behave that way
+  or how far they settle, so the share of seeds (about half) and the furthest such a site seals (`holdsAtMost`, 0.78) are both set to give a bleed that
+  needs tamponade. With no balloon in this version yet, such a run cannot be finished: the wedge has to be held until the run is stopped. The patient cannot be turned onto the bleeding side, there is no balloon or blocker, the drugs have no side effects but a faster or a slower
   heart, and there is no blood pressure, no ECG and no arrhythmia, so adrenaline cannot do the harm the learning points describe. The 6 mm therapeutic scope may not reach LB9.
 - The lavage drill has one step order and three cases. The lungs of the cases, the limits for contamination and for time without oxygen, and
   the look of the pots are estimates. The patient does not worsen by themselves, the pots are not sent anywhere, and consent, the coagulation
