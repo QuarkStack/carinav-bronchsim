@@ -264,8 +264,8 @@ fresh blood in this drill clots where it stands still after this long (2 to 8 mi
 
 the furthest a stubborn site seals, 0 to 1: the clot keeps washing off the raw vessel, so the wedge and the drugs slow it to a
 seep and hold it there, and it starts again as soon as the wedge is let go. Nothing published says how many bleeds behave this
-way or how far they settle; the share (about half the seeds, with `?bleed=stubborn`) and this ceiling are both set to give a
-bleed that needs tamponade, which is why the British guideline and the 2017 review have a balloon as the next step
+way or how far they settle; the shares (`BLEED_SHARES`, at the end of this file) and this ceiling are set to give a bleed that
+needs tamponade, which is why the British guideline and the 2017 review have a balloon as the next step
 
 ### `racesBpm`
 
@@ -316,3 +316,20 @@ Source file: `src/scope/brisk-bleed.js`.
 
 100 to 200 mcg of 1:10,000 an aliquot, never more than 200 mcg at once, and about 600 mcg in all (Society for Advanced Bronchoscopy bleeding tool kit 2024; 0.2 mg three times in the trial)
 
+## BLEED_SHARES: how many bleeds will not settle
+
+Source file: `src/drills/bleed-case.js`. The Bleeding line on the start screen (or `&bleed=` in the address) sets how many seeds are stubborn ones, the kind that the wedge and the drugs slow but never seal (`holdsAtMost`, above). Easy is none of them and Always is all of them; the two between are these. One value is drawn for each seed and compared with the share, so a seed that is stubborn in Average is stubborn in Higher risk and in Always too.
+
+### `unsettledAverage`
+
+- Value: `0.169`
+- Basis: `literature`
+
+about 1 in 6. In a randomised trial (PMID 36273651, 130 patients) cold saline was given first, up to three times, and a topical drug after it (tranexamic acid 100 mg or adrenaline 0.2 mg, up to three doses) stopped the bleeding in 83.1% in both arms, so 16.9% were not settled by topical treatment. An approximation for this drill: the trial took bleeds that were not catastrophic only, counted whether it stopped and not what was done next, and only its abstract was read
+
+### `unsettledHigher`
+
+- Value: `0.5`
+- Basis: `estimate`
+
+half the seeds. A practice setting and not a published rate: it gives runs in which a balloon is needed about as often as not

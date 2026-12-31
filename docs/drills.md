@@ -167,12 +167,15 @@ only what the team would, that the biopsies were taken.
   airways is there to be cleared.
 - **The saturation**: in this drill all the fluid below the cords counts, wherever it lies, so blood sucked back lessens the fall. Nothing done at all ends the run after about 4 minutes.
 
-- **A bleed that will not settle** (0.33.0, 30/12/2026, behind `&bleed=stubborn` in the address until the balloon is built). With that switch on, about half the
-  seeds are drawn as stubborn ones: the clot never sets fully, so the wedge and the drugs slow the bleeding to a seep and hold it there, but nothing seals it,
-  however long it is held and however much is given. Let the wedge go and it runs several times faster at once. Nothing on screen says which seed it is; what
-  gives it away is that it does not stop. After two and a half minutes of wedge with three doses given, practice mode says so and names tamponade as the next
-  step. The results say it slowed but never settled. The switch is read from the address only and is never saved, so without it every seed behaves as it did
-  before, and a replay carries its own `bleedMode` and plays back the same either way.
+- **A bleed that will not settle** (0.33.0, 30/12/2026; four modes since 0.34.0, 31/12/2026). Some seeds are drawn as stubborn ones: the clot never sets fully, so the
+  wedge and the drugs slow the bleeding to a seep and hold it there, but nothing seals it, however long it is held and however much is given. Let the wedge go and it
+  runs several times faster at once. Nothing on screen says which seed it is; what gives it away is that it does not stop. After two and a half minutes of wedge with
+  three doses given, practice mode says so and names tamponade as the next step. The results say it slowed but never settled.
+- **Four bleeding modes** (0.34.0), the Bleeding line on the start screen for this drill, or `&bleed=easy|average|higher|always` in the address (an address wins over the
+  kept choice, an unknown name is Easy): Easy has no stubborn seed, as before; Average about 1 in 6; Higher risk about half; Always every seed. One value is drawn for each
+  seed from a generator of its own and compared with the share, so a seed that never settles in Average never settles in Higher risk or in Always, and the segment and the
+  rate are the same in every mode. Easy is the default until the balloon is built. The choice is kept in this browser like Mode. 0.33.0's `&bleed=usual` and
+  `&bleed=stubborn` read as Easy and Higher risk, and a replay carries its own `bleedMode` (its 0.33.0 names too) and plays back the same.
 
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones

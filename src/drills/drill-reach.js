@@ -27,14 +27,14 @@ import { DRILLS, aimCandidates, aimSettings, nameOptions, scoreChecklist, namedL
 import { landmarksOf } from '../anatomy/landmarks.js';
 import { drawCase } from './bal-cases.js';
 import { BalSteps } from './bal.js';
-import { drawBleed, BLEED_MODES } from './bleed-case.js';
+import { drawBleed, bleedModeOf } from './bleed-case.js';
 import { BleedRun } from './bleed.js';
 import { BRISK, TREATS } from '../scope/brisk-bleed.js';
 
 const TREAT_ACT = new RegExp(`^(${TREATS.join('|')})(?::(\\d+))?$`); // 'cold:10'; a bare 'cold' (0.32.0 and its replays) takes the dose of that version
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.33.0-m5';
+export const SIM_VERSION = '0.34.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -103,7 +103,7 @@ export class ReachDrill {
    * @param o.acts           the same for what was chosen at the bedside; null: a run from before there was one (v0.18.0)
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.balCase        the lavage drill's case: 'ild' (default), 'dah' or 'host' (bal-cases.js). It brings its own secretions
-   * @param o.bleedMode      the bleeding drill: 'usual' (default) or 'stubborn', where about half the seeds never seal (bleed-case.js)
+   * @param o.bleedMode      the bleeding drill: 'easy' (default), 'average', 'higher' or 'always': how many seeds never seal (bleed-case.js); 'usual' and 'stubborn', from 0.33.0, read as 'easy' and 'higher'
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
@@ -135,7 +135,7 @@ export class ReachDrill {
     this.drill = DRILLS.includes(o.drill) ? o.drill : 'segment-reach';
     const the = this.drill === 'lavage' ? drawCase(o.balCase, o.airway, seedNumber(o.seed)) : null;
     this.bal = the ? new BalSteps(the, o.airway) : null;
-    this.bleedMode = this.drill === 'bleed' && BLEED_MODES.includes(o.bleedMode) ? o.bleedMode : 'usual';
+    this.bleedMode = this.drill === 'bleed' ? bleedModeOf(o.bleedMode) : 'easy';
     this.bleed = this.drill === 'bleed' ? new BleedRun(drawBleed(o.airway, seedNumber(o.seed), this.bleedMode), o.airway) : null;
     this.secretions = !the && !this.bleed && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
@@ -186,7 +186,7 @@ export class ReachDrill {
       // a private airway file: which one (fingerprint), never its contents
       ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
       ...(the ? { balCase: the.id } : {}),
-      ...(this.bleedMode !== 'usual' ? { bleedMode: this.bleedMode } : {}),
+      ...(this.bleedMode !== 'easy' ? { bleedMode: this.bleedMode } : {}),
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),

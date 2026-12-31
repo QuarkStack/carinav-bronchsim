@@ -121,8 +121,17 @@
           <option value="training">Training: aids hidden until the results</option>
         </select>
       </label>
+      <label id="start-bleed-row" hidden>Bleeding
+        <select id="start-bleed">
+          <option value="easy">Easy: every bleed settles</option>
+          <option value="average">Average: about 1 in 6 will not settle</option>
+          <option value="higher">Higher risk: about half will not settle</option>
+          <option value="always">Always: none settles</option>
+        </select>
+      </label>
     </div>
     <p id="start-mode-note" class="muted"></p>
+    <p id="start-bleed-note" class="muted" hidden>The balloon blocker is not in this version yet. A bleed that will not settle can only be wedged, treated and then finished (Esc, then Finish).</p>
     <p id="start-from" class="muted" hidden></p>
     <h2>Patient</h2>
     <div class="row two">

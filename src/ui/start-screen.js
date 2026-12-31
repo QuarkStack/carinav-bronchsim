@@ -10,6 +10,7 @@ import { fmtTime } from '../render/hud.js';
 import { BAL_IDS, BAL_CASES } from '../drills/bal-cases.js';
 import { caseIntro } from './bal-results.js';
 import { bleedIntro } from './bleed-results.js';
+import { bleedModeOf } from '../drills/bleed-case.js';
 import { $, el } from './dom.js';
 
 /**
@@ -26,8 +27,9 @@ export function buildStart(app, o) {
   }
   sel.value = app.presetId;
   $('start-approach').value = app.approach;
-  const modeSel = $('start-mode'), drillSel = $('start-drill'), sideSel = $('start-side'), tgtSel = $('start-targets'), caseSel = $('start-case');
+  const modeSel = $('start-mode'), drillSel = $('start-drill'), sideSel = $('start-side'), tgtSel = $('start-targets'), caseSel = $('start-case'), bleedSel = $('start-bleed');
   modeSel.value = app.runMode;
+  bleedSel.value = app.bleedMode;
   drillSel.value = app.drillType;
   sideSel.value = app.sideFirst;
   if (tgtSel.options.length === 4) for (const s of SLOTS) tgtSel.append(new Option(`${s} only`, s));
@@ -59,6 +61,8 @@ export function buildStart(app, o) {
     $('start-side-row').hidden = !naming;
     $('start-targets-row').hidden = !target;
     $('start-case-row').hidden = !lavage;
+    $('start-bleed-row').hidden = !bleed;
+    $('start-bleed-note').hidden = !bleed || bleedModeOf(bleedSel.value) === 'easy';
     $('start-secretions-row').hidden = own; // (the case brings its own)
     whereSel.querySelector('option[value="lost"]').disabled = own;
     if (own && whereSel.value === 'lost') whereSel.value = 'trachea';
@@ -95,7 +99,7 @@ export function buildStart(app, o) {
         : 'Practice: every aid on. The run ends by itself when all 18 segments are entered and the tip is back in the trachea.';
   };
   modeSel.onchange = modeNote;
-  drillSel.onchange = caseSel.onchange = modeNote;
+  drillSel.onchange = caseSel.onchange = bleedSel.onchange = modeNote;
   modeNote();
   const ana = $('start-anatomy');
   for (const x of [...ana.options]) if (x.value === 'custom') x.remove();
@@ -152,7 +156,7 @@ export function readStart(hasUpper) {
     presetId: $('start-scope').value, approach: $('start-approach').value,
     runMode: $('start-mode').value === 'training' ? 'training' : 'practice',
     drillType: ['name-as-you-go', 'target', 'lavage', 'bleed'].includes(drill) ? drill : 'segment-reach',
-    sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3', balCase: BAL_IDS.includes($('start-case').value) ? $('start-case').value : BAL_IDS[0],
+    sideFirst: $('start-side').value === 'L' ? 'L' : 'R', targetChoice: $('start-targets').value || 'random3', balCase: BAL_IDS.includes($('start-case').value) ? $('start-case').value : BAL_IDS[0], bleedMode: bleedModeOf($('start-bleed').value),
     startWhere: (where === 'lost' && drill !== 'lavage' && drill !== 'bleed') || (where === 'mouth' && hasUpper) ? where : 'trachea',
     secretions: SECRETIONS.includes(sec) ? sec : 'none', coughs: COUGHS.includes(coughs) ? coughs : 'usual', moves: MOVES.includes(moves) ? moves : 'usual',
     lignocaine: STRENGTHS.includes(strength) ? strength : STRENGTHS[0],

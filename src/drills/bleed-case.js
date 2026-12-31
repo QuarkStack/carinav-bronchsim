@@ -6,7 +6,6 @@ import { SEGMENT_WORDS } from './bal-cases.js';
 import { makeRng } from '../rng.js';
 
 const STUBBORN_SALT = 0x51ed2701; // its own stream off the run's seed, so that adding it left the segment and the rate alone
-const STUBBORN_SHARE = 0.5;       // how many of the seeds need tamponade, with the stubborn mode on
 
 export const BLEED_CASE = {
   name: 'Bleeding after a biopsy',
@@ -38,20 +37,39 @@ export const BLEED_REFS = {
 
 const WORDS = { ...SEGMENT_WORDS, RB8: 'anterior basal segment of the right lower lobe' };
 
-/** How a run's bleeding may be drawn: 'usual' as it has always been, or 'stubborn', where about half the seeds need tamponade. */
-export const BLEED_MODES = ['usual', 'stubborn'];
+/**
+ * How a run's bleeding is drawn, from the start screen or &bleed= in the address: 'easy' (every seed settles), 'average',
+ * 'higher' or 'always' (every seed is a stubborn one). 0.33.0 called the first and the third 'usual' and 'stubborn'; those
+ * names still read, so its addresses and its replays play as before.
+ */
+export const BLEED_MODES = ['easy', 'average', 'higher', 'always'];
+const OLD_NAMES = { usual: 'easy', stubborn: 'higher' };
+/** A mode name as one of BLEED_MODES; anything not known is 'easy'. */
+export const bleedModeOf = (m) => (BLEED_MODES.includes(m) ? m : OLD_NAMES[m] || 'easy');
+
+/** The share of seeds that are stubborn ones in 'average' and 'higher' (what each is and where it comes from: docs/sources.md). 'easy' is 0 and 'always' is 1. */
+export const BLEED_SHARES = {
+  unsettledAverage: { value: 0.169, basis: 'literature' },
+  unsettledHigher: { value: 0.5, basis: 'estimate' },
+};
+/** How many of the seeds are stubborn ones in a mode, 0 to 1. */
+export function stubbornShare(mode) {
+  const m = bleedModeOf(mode);
+  return m === 'always' ? 1 : m === 'higher' ? BLEED_SHARES.unsettledHigher.value : m === 'average' ? BLEED_SHARES.unsettledAverage.value : 0;
+}
 
 /**
  * The case as one run has it. n: a number from the run's seed. much: how fast it bleeds against the usual rate.
- * mode: 'stubborn' puts the stubborn seeds in play, about half of them, drawn from the seed through a generator of its own so
- * that the segment and the rate come out as they always did. Stubborn means the wedge and the drugs slow it but never seal it,
- * and nothing tells the trainee which seed they have.
+ * mode: one of BLEED_MODES. One value is drawn from the seed through a generator of its own, so that the segment and the rate
+ * come out as they always did, and is compared with the mode's share: a seed that is stubborn in 'average' is so in 'higher'
+ * and 'always' too. Stubborn means the wedge and the drugs slow it but never seal it, and nothing tells the trainee which seed
+ * they have.
  */
-export function drawBleed(airway, n = 0, mode = 'usual') {
+export function drawBleed(airway, n = 0, mode = 'easy') {
   const has = (s) => (airway.slotTops ? (airway.slotTops[s] || []).length > 0 : !!(airway.orifices && airway.orifices[s]));
   const there = BLEED_CASE.from.filter(has), pool = there.length ? there : BLEED_CASE.from, slot = pool[(n >>> 0) % pool.length], words = WORDS[slot];
   return {
     name: BLEED_CASE.name, slot, words, story: BLEED_CASE.story.replace('{segment}', words), much: 0.8 + 0.4 * (((n >>> 8) % 101) / 100),
-    stubborn: mode === 'stubborn' && makeRng((n ^ STUBBORN_SALT) >>> 0)() < STUBBORN_SHARE,
+    stubborn: makeRng((n ^ STUBBORN_SALT) >>> 0)() < stubbornShare(mode),
   };
 }
