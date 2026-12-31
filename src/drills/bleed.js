@@ -32,6 +32,9 @@ export class BleedRun {
     this.news = [];      // for the page: 'biopsy', 'stopped', 'again'
   }
 
+  /** The bleeding has started and has not stopped: finishing now ends a scenario that is not over. */
+  get going() { return !!this.site && !this.site.stopped; }
+
   take() { const e = this.news; if (e.length) this.news = []; return e; }
 
   _biopsies(care, lens) {

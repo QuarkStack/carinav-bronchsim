@@ -176,6 +176,12 @@ only what the team would, that the biopsies were taken.
   seed from a generator of its own and compared with the share, so a seed that never settles in Average never settles in Higher risk or in Always, and the segment and the
   rate are the same in every mode. Easy is the default until the balloon is built. The choice is kept in this browser like Mode. 0.33.0's `&bleed=usual` and
   `&bleed=stubborn` read as Easy and Higher risk, and a replay carries its own `bleedMode` (its 0.33.0 names too) and plays back the same.
+- **Controls of the bleeding run** (0.35.0). The lit line of the Instill Solution menu carries the cap of the control that gives it (the key or button set for Instill
+  Solution, as the bottom legend draws it, none on touch). A click or tap on a line that is not lit only lights it; a second click or tap, on the lit line, gives the dose.
+  The number keys, the arrows and the D-pad still only move the light, and the control that opened the menu gives. Finish (from the pause menu, or Finish and save it when leaving)
+  asks "The scenario has not finished. The bleeding is still going. Finish now?" while the bleeding has started and has not stopped (Keep going resumes, and so does Esc); there is no
+  card before the biopsies, once it has stopped, or when the team has ended the run. The results then say the run was finished early. The pulse is shown as a number beside the
+  saturation (HR), from the same delayed reading and with the speed-up of adrenaline and the slowing of cold saline now.
 
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones

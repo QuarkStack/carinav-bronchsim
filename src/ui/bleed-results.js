@@ -28,7 +28,7 @@ function got(t, slot) {
 export function bleedSection(b) {
   const sec = el('section', 'sum-check'), title = (t) => el('h3', null, t);
   if (b.biopsyS === null) { sec.append(title('No biopsies taken'), el('p', null, bleedRemarks(b)[0].text)); return sec; }
-  sec.append(title(b.stopped ? `Bleeding from ${b.slot}: stopped after ${clock(b.stoppedS)}` : `Bleeding from ${b.slot}: still bleeding after ${clock(b.forS)}`));
+  sec.append(title(b.stopped ? `Bleeding from ${b.slot}: stopped after ${clock(b.stoppedS)}` : (b.ends ? `Bleeding from ${b.slot}: still bleeding after ${clock(b.forS)}` : `Bleeding from ${b.slot}: finished early, still bleeding after ${clock(b.forS)}`)));
   const t = el('table', 'sum-table'), row = (k, val) => { const tr = el('tr'); tr.append(el('th', null, k), el('td', null, val)); t.append(tr); }, W = b.wedge;
   row('Biopsies taken', `${fmtTime(b.biopsyS)} into the run. Times below count from then`);
   row('Wedged', W.firstS === null ? 'Never' : `${W.firstS <= 1 ? 'From the start' : `From ${clock(W.firstS)}`}, ${clock(W.heldS)} in all while it bled, longest ${clock(W.longestS)}`);

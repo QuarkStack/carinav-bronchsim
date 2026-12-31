@@ -299,6 +299,8 @@ export class Patient {
 
   // ---------------------------------------------------------------- the lungs and the heart
 
+  /** The pulse the monitor shows for a saturation it shows, in beats a minute, with the speed-up of adrenaline now. */
+  bpmAt(spo2) { return Math.round(beatsAMinute(spo2, this.races)); }
   /** Heart beats so far, or null without a heart. */
   get beats() { return this.heave ? this.beat.n + this.beat.u : null; }
 

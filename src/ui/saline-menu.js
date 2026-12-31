@@ -1,5 +1,6 @@
 // The Instill Solution menu (27/12/2026): its control opens it, and only the same control gives the line that is lit (0.32.1).
-// The number keys, the arrows and the controller move the light and give nothing; a click or a tap on a line gives that line.
+// The number keys, the arrows and the controller move the light and give nothing; a click or a tap on a line that is not lit
+// lights it and gives nothing, and one on the lit line gives it (0.35.0). The lit line carries the cap of the control that gives.
 // It has the usual flush and the aliquots of a lavage; in the bleeding drill, the flush and what is given to stop the bleeding
 // (scope/brisk-bleed.js: TREATMENTS). The line lit first is the one used last in this run, or the flush.
 // The flush and each drug carry a dose, set on one slider under the list: the lit line's, so that only one is ever shown
@@ -8,6 +9,7 @@
 // main.js holds the scope still while it is open and does what is chosen.
 
 import { el } from './dom.js';
+import { capEl } from './legend.js';
 import { LAVAGE } from '../scope/lavage.js';
 import { FLUSH } from '../scope/lens-care.js';
 import { TREATMENTS, TREATS, doseWords, fitDose } from '../scope/brisk-bleed.js';
@@ -24,7 +26,7 @@ export const doseText = (c, d) => (c === 0 ? `${d} mL` : doseWords(c, d));
 export class SalineMenu {
   /** onPick(choice): a line was chosen. */
   constructor(root, onPick) {
-    this.root = root; this.onPick = onPick; this.open = false; this.sel = 0; this.last = 0;
+    this.root = root; this.onPick = onPick; this.open = false; this.sel = 0; this.last = 0; this.caps = []; this.capOn = -1;
     this.dose = Object.fromEntries([[0, FLUSH.was], ...TREATS.map((id) => [id, TREATMENTS[id].min])]); // kept while the page is open
     this.title = el('div', 'namer-title', 'Instill Solution');
     this.keys = el('div', 'saline-keys');
@@ -44,10 +46,10 @@ export class SalineMenu {
   _fill(choices) {
     this.choices = choices;
     this.lines = choices.map((c, i) => {
-      const b = el('button', 'btn namer-opt'), amt = el('span', 'saline-line-dose');
-      b.append(el('span', 'saline-n', String(i + 1)), choiceWords(c), amt);
-      b.amt = amt;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pick(i); });
+      const b = el('button', 'btn namer-opt'), amt = el('span', 'saline-line-dose'), slot = el('span', 'saline-cap');
+      b.append(el('span', 'saline-n', String(i + 1)), choiceWords(c), amt, slot);
+      b.amt = amt; b.capSlot = slot; // (not b.slot: an element already has one)
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (i === this.sel) this.pick(i); else this.choose(i); });
       return b;
     });
     this.box.replaceChildren(...this.lines);
@@ -55,7 +57,10 @@ export class SalineMenu {
   }
   /** A new run, with its lines: nothing has been used yet. The doses stay as they were left. */
   reset(choices = CHOICES) { if (choices !== this.choices) this._fill(choices); this.last = 0; this.close(); }
-  show(keys) { this.open = true; this.sel = this.choices.indexOf(this.last); this.keys.textContent = keys; this.keys.hidden = !keys; this.root.hidden = false; this._light(); }
+  /** hint: the small text under the list; caps: the control that gives the line that is lit, as the legend draws it. */
+  show(hint, caps = []) { this.open = true; this.sel = this.choices.indexOf(this.last); this.setHelp(hint, caps); this.root.hidden = false; this._light(); }
+  /** Change the hint and the cap while the menu is open (another device was used). */
+  setHelp(hint, caps = []) { this.keys.textContent = hint; this.keys.hidden = !hint; this.caps = caps; this.capOn = -1; if (this.open) this._light(); }
   close() { this.open = false; this.root.hidden = true; }
   move(by) { this.sel = (this.sel + by + this.choices.length) % this.choices.length; this._light(); }
   /** Light line i and give nothing: the number keys. */
@@ -70,6 +75,10 @@ export class SalineMenu {
       const c = this.choices[i];
       if (doseSpec(c)) b.amt.textContent = ` ${doseText(c, this.dose[c])}`;
     });
+    if (this.capOn !== this.sel) { // the cap is redrawn only when the light moves
+      this.lines.forEach((b, i) => b.capSlot.replaceChildren(...(i === this.sel ? this.caps.map(capEl) : [])));
+      this.capOn = this.sel;
+    }
     const id = this.choices[this.sel], T = doseSpec(id);
     this.dial.classList.toggle('off', !T); // kept in place, so that the menu does not jump between lines
     if (!T) return;

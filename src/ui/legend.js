@@ -40,6 +40,13 @@ export function menuCaps(settings, kind) {
   return Object.entries(settings.buttons).filter(([, a]) => a === 'pause').map(([b]) => PAD_CAPS[b]).filter(Boolean);
 }
 
+/** The cap of the control that does an action, on the device used last: the first key or button set for it. */
+export function actionCaps(settings, action, kind) {
+  if (kind === 'touch') return [];
+  if (kind !== 'pad') return [keyCap(settings.keys[action])].filter(Boolean);
+  return Object.entries(settings.buttons).filter(([, a]) => a === action).map(([b]) => PAD_CAPS[b]).filter(Boolean).slice(0, 1);
+}
+
 /**
  * The legend's entries for the device used last, in the order they are needed: [{ caps, or, text, held }].
  * caps: { icon, text, cls, title } each; or: a second way of doing it, in words.
@@ -84,7 +91,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-function capEl(c) {
+export function capEl(c) {
   const cap = el('span', `cap${c.cls ? ` ${c.cls}` : ''}`);
   const ic = c.icon && padIcon(c.icon);
   if (ic) cap.append(ic);

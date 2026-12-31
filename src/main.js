@@ -56,7 +56,7 @@ import { $, el, lowerFirst } from './ui/dom.js';
 import { PadMenu } from './ui/pad-menu.js';
 import { SalineMenu, CHOICES, BLEED_CHOICES } from './ui/saline-menu.js';
 import { LAVAGE } from './scope/lavage.js';
-import { Legend } from './ui/legend.js';
+import { Legend, actionCaps } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
 
 const STEP = 1 / 120;
@@ -84,7 +84,7 @@ const app = {
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
   bench: null, // the speed test while it is on: { i, name, run (null while the next preset is made ready), meter, end(stopped) }
-  dialog: null, // 'controls', 'graphics', 'sound' or 'confirm' while one is open: the scope ignores input
+  dialog: null, // 'controls', 'graphics', 'sound', 'confirm' or 'bleed-ask' while one is open: the scope ignores input
 };
 const TUNING_KEY = 'bronchsim.tuning';
 const PACE = 2; // since 0.22.1 fluid runs at its real speed: a pace set before then is not kept
@@ -152,7 +152,7 @@ function controlsFor(action) {
 }
 
 /** The device used last (feedback 20/12/2026): keys and mouse ('keys') and touch here, the controller ('pad') in the tick. */
-function noteInput(kind) { if (app.inputKind !== kind) { app.inputKind = kind; hud.setInputKind(kind); showLegend(); } }
+function noteInput(kind) { if (app.inputKind !== kind) { app.inputKind = kind; hud.setInputKind(kind); showLegend(); if (app.menuInputKind) app.menuInputKind(); } }
 window.addEventListener('keydown', () => noteInput('keys'), true);
 window.addEventListener('wheel', () => noteInput('keys'), { capture: true, passive: true });
 window.addEventListener('pointerdown', (e) => noteInput(e.pointerType === 'touch' ? 'touch' : 'keys'), true);
@@ -251,6 +251,7 @@ window.addEventListener('keydown', (e) => {
   if (app.dialog === 'controls' && !kbm.capture) { controls.hide(); e.preventDefault(); }
   if (app.dialog === 'graphics') { graphics.hide(); e.preventDefault(); }
   if (app.dialog === 'sound') { sound.hide(); e.preventDefault(); }
+  if (app.dialog === 'bleed-ask') { $('bleed-ask-keep').click(); e.preventDefault(); e.stopImmediatePropagation(); }
   if (app.dialog === 'oxygen') { o2win.hide(); e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 kbm.attach(window, canvas);
@@ -624,6 +625,7 @@ function padMenu() {
 function menuContext() {
   if (app.namer) return null;
   const card = (root) => root.querySelector('.card') || root;
+  if (app.dialog === 'bleed-ask') { const root = $('bleed-ask'); return { key: 'bleed-ask', root, scroll: card(root), def: $('bleed-ask-keep'), close: $('bleed-ask-keep') }; }
   if (app.dialog === 'confirm') { const root = $('confirm'); return { key: 'confirm', root, scroll: card(root), def: $('confirm-cancel'), close: $('confirm-cancel') }; }
   if (['controls', 'graphics', 'sound'].includes(app.dialog)) { const root = $(app.dialog); return { key: app.dialog, root, scroll: card(root), close: root.querySelector('.ctl-close') }; }
   if (app.dialog || !app.overlay) return null;
@@ -708,6 +710,7 @@ function cardPress(c, f) {
 
 // ---------------------------------------------------------------- saline, the wall suction and the specimen pots
 const saline = new SalineMenu($('saline'), pushSaline);
+app.menuInputKind = () => { if (saline.open) saline.setHelp(...salineHelp()); }; // the cap follows the device used (set here: the menu does not exist when the page starts)
 const pushes = { was: false }; // the Instill Solution control was down last tick
 
 /** A line of the menu was chosen: the flush, an aliquot or a treatment, each of the dose it was set to, and each goes in to the end. */
@@ -732,8 +735,13 @@ function potKey() {
 function salinePressed(d) {
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
-  const { keys, pads } = controlsFor('flush'), onPad = app.inputKind === 'pad', k = (onPad ? pads : keys)[0] || 'the same control';
-  saline.show(app.inputKind === 'touch' ? '' : `${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, ← → for the dose, then ${k} to give it. ${onPad ? 'Circle' : 'Esc'} to close.`);
+  saline.show(...salineHelp());
+}
+/** The small text under the Instill Solution list and the cap of the control that gives the lit line, for the device used last. */
+function salineHelp() {
+  if (app.inputKind === 'touch') return ['', []];
+  const onPad = app.inputKind === 'pad';
+  return [`${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, ← → for the dose. ${onPad ? 'Circle' : 'Esc'} to close.`, actionCaps(settings, 'flush', app.inputKind)];
 }
 
 /** The suction on the wall, turned down for a lavage and up again: a page control, as the frames keep the pressure at the tip. */
@@ -918,6 +926,22 @@ function unsavedRun() {
   return !!(d && app.mode === 'live' && (d.phase === 'running' || d.phase === 'paused') && d.ticks > 0);
 }
 
+/**
+ * Finish from the menu. In the bleeding drill, with the bleeding still going, ask first: the scenario is not over (a clot can
+ * look settled for a while, and a run that was never watched to its end teaches nothing). Keep going resumes the run.
+ */
+function finishAsked() {
+  const d = app.drill;
+  if (!d || app.mode !== 'live' || !d.bleed || !d.bleed.going || d.phase === 'finished' || app.dialog) { finishRun(); return; }
+  const box = $('bleed-ask');
+  app.dialog = 'bleed-ask';
+  box.hidden = false;
+  const done = () => { box.hidden = true; app.dialog = null; for (const b of ['bleed-ask-keep', 'bleed-ask-finish']) $(b).onclick = null; };
+  $('bleed-ask-finish').onclick = () => { done(); finishRun(); };
+  $('bleed-ask-keep').onclick = () => { done(); if (app.drill.phase === 'paused') togglePause(false); else showOverlay(null); };
+  $('bleed-ask-keep').focus();
+}
+
 /** Ask before discarding a started run. choices: run `discard` on Discard; Finish and save shows the summary. */
 function confirmLeave(discard, what = 'leave') {
   if (!unsavedRun()) { discard(); return; }
@@ -929,7 +953,7 @@ function confirmLeave(discard, what = 'leave') {
   box.hidden = false;
   const done = () => { box.hidden = true; app.dialog = null; for (const b of ['confirm-discard', 'confirm-save', 'confirm-cancel']) $(b).onclick = null; };
   $('confirm-discard').onclick = () => { done(); discard(); };
-  $('confirm-save').onclick = () => { done(); finishRun(); };
+  $('confirm-save').onclick = () => { done(); finishAsked(); };
   $('confirm-cancel').onclick = () => { done(); showOverlay(back === 'start' ? 'pause' : back || 'pause'); };
   $('confirm-cancel').focus();
 }
@@ -961,7 +985,7 @@ function wireOverlays() {
   });
   $('start-connect').addEventListener('click', () => hud.connectBtn.click());
   $('pause-resume').addEventListener('click', () => togglePause(false));
-  $('pause-finish').addEventListener('click', finishRun);
+  $('pause-finish').addEventListener('click', finishAsked);
   $('sum-map-left').addEventListener('click', () => resultsMap.turn(-30));
   $('sum-map-right').addEventListener('click', () => resultsMap.turn(30));
   $('pause-restart').addEventListener('click', () => confirmLeave(() => { newRun(); showOverlay(null); }, 'restart'));

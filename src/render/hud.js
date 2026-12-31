@@ -188,11 +188,13 @@ export class Hud {
     this.nameBtn.hidden = true;
     this.spo2El = el('div', 'hud-spo2');
     this.spo2El.title = 'Oxygen saturation at the finger: it is about 20 seconds late';
+    this.bpmEl = el('div', 'hud-bpm');
+    this.bpmEl.title = 'Pulse from the finger probe, with the same delay as the saturation';
     this.plethEl = el('canvas', 'hud-pleth');
     this.plethEl.setAttribute('role', 'img'); this.plethEl.setAttribute('aria-label', 'Pulse trace of the finger probe');
     this.pleth = new Pleth(this.plethEl);
     const time = el('div', 'hud-time');
-    time.append(this.timer, this.spo2El, this.status, this.plethEl);
+    time.append(this.timer, this.spo2El, this.bpmEl, this.status, this.plethEl);
     // the monitor's alarm (scope/alarm.js): its banner, which stays until it is tapped, and the silence button beside it
     this.alarmEl = el('div', 'hud-alarm');
     this.alarmBtn = el('button', 'alarm-banner');
@@ -409,10 +411,11 @@ export class Hud {
       paused: 'Paused', finished: 'Finished',
     };
     this.status.textContent = phaseText[ro.phase] || ro.phase;
-    this.spo2El.hidden = this.plethEl.hidden = ro.spo2 == null;
+    this.spo2El.hidden = this.bpmEl.hidden = this.plethEl.hidden = ro.spo2 == null;
     if (ro.spo2 != null) {
       const low = ro.spo2 < 85 ? 2 : ro.spo2 < 90 ? 1 : 0;
       const S = drill.patient.spasm;
+      put(this.bpmEl, `HR ${drill.patient.bpmAt(ro.spo2)}`);
       put(this.spo2El, `SpO₂ ${ro.spo2}%`); this.spo2El.dataset.o2 = ro.prongs ? `O₂ ${ro.prongs} L/min` : ''; this.spo2El.dataset.low = low || '';
       this.pleth.draw({ t: ro.t, spo2: ro.spo2, fights: S ? 1 - S.air : 0, beats: drill.patient.beats, races: drill.patient.races, colour: ['#3fd0c9', '#f2b84b', '#ff6b5e'][low] });
     }

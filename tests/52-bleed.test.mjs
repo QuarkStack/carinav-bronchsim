@@ -202,3 +202,18 @@ test('the results judge the doses against the published ones, whatever the sim m
   assert.match(text([at('cold', 20, 5), at('cold', 20, 20), at('cold', 20, 40)]), /There is no agreed ceiling/);
   assert.match(text([at('cold', 5, 1), at('adr', 200, 5), at('adr', 200, 9), at('adr', 200, 14)]), /600 mcg in all, the largest dose 200 mcg/);
 });
+
+test('the bleeding is going from the biopsies until it stops (what the finish card asks about); the pulse shown rises with adrenaline and with a falling saturation', () => {
+  const d = new ReachDrill({ airway, sdf, scopes, scoring, presetId: 'standard', seed: 'b', drill: 'bleed', mode: 'practice', secretions: 'thick', coughs: 'none' });
+  assert.equal(d.bleed.going, false, 'before the biopsies there is nothing to finish early');
+  const [e, run] = biopsied('b');
+  assert.equal(e.bleed.going, true, 'it has started');
+  const rest = e.patient.bpmAt(97), low = e.patient.bpmAt(85);
+  assert.ok(Number.isInteger(rest) && rest >= 70 && rest <= 90, `${rest}`); assert.ok(low > rest + 10, 'a falling saturation speeds it up');
+  assert.ok(e.act('cold')); run(20); const cooled = e.patient.bpmAt(97);
+  assert.ok(cooled < rest, `cold saline slows it: ${cooled} against ${rest}`);
+  e.act('txa'); run(15); assert.ok(e.act('adr:200')); run(60); // it takes up to 45 s to reach its full effect
+  assert.ok(e.patient.bpmAt(97) > cooled + 5, `adrenaline speeds it: ${e.patient.bpmAt(97)} against ${cooled}`);
+  run(120);
+  assert.equal(e.bleed.site.stopped, true); assert.equal(e.bleed.going, false, 'stopped: finishing asks nothing');
+});

@@ -143,8 +143,30 @@ test('the Instill Solution menu: choosing a line gives nothing; only its control
     assert.ok(m.open && m.sel === 1 && given.length === 0);
     m.pick(); assert.deepEqual(given, [CHOICES[1]]); assert.ok(!m.open);
     m.choose(3); m.show(''); assert.equal(m.sel, 1, 'the one used last');
-    m.lines[0].pointerdown({ preventDefault() {} }); assert.equal(given[1], 0, 'a click gives the flush');
+    const click = (i) => m.lines[i].pointerdown({ preventDefault() {} });
+    click(0); assert.ok(m.open && m.sel === 0 && given.length === 1, 'a click on a line that is not lit only lights it');
+    click(0); assert.equal(given[1], 0, 'a second click, on the lit line, gives the flush'); assert.ok(!m.open);
     m.reset(BLEED_CHOICES); m.show(''); m.choose(3); m.pick(); assert.equal(given[2], BLEED_CHOICES[3]);
+  } finally { globalThis.document = had; }
+});
+
+test('the lit line carries the cap of the control that gives it, follows the device used, and is gone on touch', async () => {
+  const doc = fakeDoc(), had = globalThis.document; globalThis.document = doc;
+  try {
+    const { SalineMenu } = await import('../src/ui/saline-menu.js');
+    const { actionCaps } = await import('../src/ui/legend.js');
+    const { defaultSettings } = await import('../src/input/settings.js');
+    const m = new SalineMenu(doc.node(), () => {}), drawn = {};
+    m.lines.forEach((b, i) => { b.capSlot.replaceChildren = (...a) => { drawn[i] = a.length; }; });
+    m.show('hint', [{ text: 'F' }]); assert.deepEqual([drawn[0], drawn[1]], [1, 0], 'only the lit line has it');
+    m.move(1); assert.deepEqual([drawn[0], drawn[1]], [0, 1], 'it moves with the light');
+    m.setHelp('hint', [{ text: 'Cross' }]); assert.equal(drawn[1], 1, 'and is redrawn when the device changes');
+    m.setHelp('', []); assert.equal(drawn[1], 0, 'none on touch');
+    const S = defaultSettings();
+    assert.equal(actionCaps(S, 'flush', 'touch').length, 0);
+    assert.equal(actionCaps(S, 'flush', 'keys').length, 1, 'a key');
+    const pad = actionCaps(S, 'flush', 'pad'); assert.equal(pad.length, 1, 'a button, one only');
+    assert.notDeepEqual(pad, actionCaps(S, 'flush', 'keys'), 'a different cap on the controller');
   } finally { globalThis.document = had; }
 });
 
