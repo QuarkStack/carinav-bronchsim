@@ -34,7 +34,7 @@ import { BRISK, TREATS } from '../scope/brisk-bleed.js';
 const TREAT_ACT = new RegExp(`^(${TREATS.join('|')})(?::(\\d+))?$`); // 'cold:10'; a bare 'cold' (0.32.0 and its replays) takes the dose of that version
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.35.0-m5';
+export const SIM_VERSION = '0.36.0-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -104,6 +104,7 @@ export class ReachDrill {
    * @param o.targets        the target drill's segments, in order (the page draws them; replays pass the header's)
    * @param o.balCase        the lavage drill's case: 'ild' (default), 'dah' or 'host' (bal-cases.js). It brings its own secretions
    * @param o.bleedMode      the bleeding drill: 'easy' (default), 'average', 'higher' or 'always': how many seeds never seal (bleed-case.js); 'usual' and 'stubborn', from 0.33.0, read as 'easy' and 'higher'
+   * @param o.cues           the bleeding drill watches for the severity cues, a stubborn site bleeds with the heartbeat and blood sets off coughing (bleed-cues.js); recorded in the header, so a run without it plays as it always did
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
@@ -136,14 +137,15 @@ export class ReachDrill {
     const the = this.drill === 'lavage' ? drawCase(o.balCase, o.airway, seedNumber(o.seed)) : null;
     this.bal = the ? new BalSteps(the, o.airway) : null;
     this.bleedMode = this.drill === 'bleed' ? bleedModeOf(o.bleedMode) : 'easy';
-    this.bleed = this.drill === 'bleed' ? new BleedRun(drawBleed(o.airway, seedNumber(o.seed), this.bleedMode), o.airway) : null;
+    this.cues = this.drill === 'bleed' && !!o.cues;
+    this.bleed = this.drill === 'bleed' ? new BleedRun(drawBleed(o.airway, seedNumber(o.seed), this.bleedMode), o.airway, this.cues) : null;
     this.secretions = !the && !this.bleed && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
     // the patient first: it brings the cords, which the scope and the lens are measured against, back to rest
     const mouth = this.start === 'mouth';
     this.spasm = mouth && !!o.spasm;
     this.throat = mouth && o.throat === 'relaxed' ? 'relaxed' : 'awake';
-    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, oxygen: this.overrides.oxygen, spasm: this.spasm, relaxed: this.throat === 'relaxed', ill: the ? the.drop : 0 });
+    this.patient = new Patient({ sdf: o.sdf, seed: seedNumber(o.seed), coughs: o.coughs, breathes: mouth, moves: o.moves, motion: this.overrides.motion, oxygen: this.overrides.oxygen, spasm: this.spasm, relaxed: this.throat === 'relaxed', ill: the ? the.drop : 0, cues: this.cues });
     const rodOpts = { approach: this.approach };
     if (this.start === 'mouth') {
       const up = o.sdf.upper, st = up.data.start;
@@ -187,6 +189,7 @@ export class ReachDrill {
       ...(o.anatomyPreset ? { anatomyPreset: o.anatomyPreset } : {}),
       ...(the ? { balCase: the.id } : {}),
       ...(this.bleedMode !== 'easy' ? { bleedMode: this.bleedMode } : {}),
+      ...(this.cues ? { cues: true } : {}),
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),
@@ -418,7 +421,12 @@ export class ReachDrill {
     });
     this.rescue.update(this.dt, this.rod.insertion, q.advance < 0);
     if (this.bal) this.bal.update(this.dt, { care: this.care, tip: this.scorer.live.branch, lensMm: this.lensMm, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask });
-    if (this.bleed) this.bleed.update(this.dt, { care: this.care, lens: this.lens, inside: this.scorer.slots[this.bleed.case.slot].inside, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask });
+    if (this.bleed) {
+      this.bleed.update(this.dt, {
+        care: this.care, lens: this.lens, inside: this.scorer.slots[this.bleed.case.slot].inside, spo2: this.patient.oxygen.spo2, oxygen: this.rescue.prongs > 0 || this.rescue.mask,
+        ...(this.cues ? { start: this.patient.oxygen.start, fits: this.patient.count.by.blood, pulse: this.patient.pulse } : {}),
+      });
+    }
     if (this._scheduled.length) this._applyScheduled();
     if (this.targets) this._targetTick();
     if ((this.ticks - 1) % PATH_EVERY === 0) this._trace();
@@ -601,7 +609,7 @@ export class ReachDrill {
 /** The options that make a run again from its replay's header. */
 export const optionsOf = (h) => ({
   presetId: h.preset, overrides: h.overrides || {}, approach: h.approach, variants: h.variants || [], seed: h.seed, versions: h.versions, mode: h.mode,
-  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, balCase: h.balCase, bleedMode: h.bleedMode, lostStart: h.lostStart,
+  autoFinish: false, drill: h.drill, sideFirst: h.sideFirst, namings: h.summary && h.summary.namings, acts: h.summary && (h.summary.acts || null), targets: h.targets, balCase: h.balCase, bleedMode: h.bleedMode, cues: h.cues, lostStart: h.lostStart,
   start: h.start, secretions: h.secretions, fluidChanges: h.fluidChanges, motionChanges: h.motionChanges, oxygenChanges: h.oxygenChanges, coughs: h.coughs, moves: h.moves, lignocaine: h.lignocaine, spasm: h.spasm, throat: h.throat,
 });
 

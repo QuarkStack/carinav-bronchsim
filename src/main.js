@@ -30,6 +30,7 @@ import { TREATMENTS, doseWords } from './scope/brisk-bleed.js';
 import { balNotes } from './drills/bal.js';
 import { BAL_IDS } from './drills/bal-cases.js';
 import { bleedModeOf } from './drills/bleed-case.js';
+import { CUE_WORDS } from './drills/bleed-cues.js';
 import { ControllerLog } from './debug/gyro-readings.js';
 import { DebugPanel } from './debug/debug-panel.js';
 import { CARE, STRENGTHS } from './scope/lens-care.js';
@@ -458,7 +459,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
-    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode } : {}),
+    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
@@ -1354,8 +1355,8 @@ function advanceRun(d, frame) {
   gateTick(d, frame);
   targetTick(d);
   lensNotes(d);
-  bleedNews(d);
   patientNotes(d);
+  bleedNews(d); // (after the patient's: one toast shows at a time, and a cue to call for help is the one to keep)
   if (d.phase === 'running' && app.aidUse) for (const [name] of AIDS) if (app.ui[name]) app.aidUse[name].s += STEP;
   if (d.phase === 'finished') onFinished();
   else if (d.rescue.ends) { $('toast').hidden = true; finishRun(); } // the anaesthetic or emergency team has taken over
@@ -1537,11 +1538,12 @@ function lensNotes(d) {
   }
 }
 
-/** The biopsies, which the team announces; that it has stopped, or begun again, only in practice. */
+/** The biopsies, which the team announces; that it has stopped, or begun again, or that a cue has come (bleed-cues.js), only in practice. */
 function bleedNews(d) {
   if (!d.bleed) return;
   for (const e of d.bleed.take()) {
     if (e === 'biopsy') toast(`Biopsies taken from ${d.bleed.case.slot}. It is bleeding.`, 5000);
+    else if (e.startsWith('cue-')) { if (d.mode !== 'training') toast(CUE_WORDS[e.slice(4)](d.bleed.cues.at[e.slice(4)].by), 9000); } // (training keeps them for the results)
     else if (d.mode !== 'training') toast(e === 'stopped' ? 'The bleeding has stopped. Leave the clot where it is.' : 'It is bleeding again: the suction pulled the clot off.', 6000);
   }
 }
@@ -1592,6 +1594,7 @@ function patientNotes(d) {
       told.add(by + where);
       toast(by === 'touch' ? `A cough: ${touched}. Lignocaine${how('spray')} numbs it, within about half a minute.`
         : by === 'lignocaine' ? 'A cough: the squirt itself set it off. It numbs this part of the airway within about half a minute.'
+        : by === 'blood' ? 'A cough: blood in the airway set it off. Clear it with suction; lignocaine in the trachea makes it less likely.'
         : 'A cough: the saline set it off. Lignocaine first makes that less likely.', 6000);
     }
   }

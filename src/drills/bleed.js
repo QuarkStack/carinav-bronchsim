@@ -4,6 +4,7 @@
 // The results say what was done and what it did; nothing is scored yet.
 
 import { BriskSite, TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
+import { BleedCues, CUE_WORDS, CUES } from './bleed-cues.js';
 
 export const BLEED = {
   biopsyS: { value: 3, basis: 'estimate', note: 's the tip has to stay in the segment for the biopsies to be taken' },
@@ -17,9 +18,10 @@ const B = (k) => BLEED[k].value, r1 = (x) => Math.round(x * 10) / 10;
 export const clock = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 export class BleedRun {
-  /** the: the case (drawBleed); airway: for which segment an airway belongs to. */
-  constructor(the, airway) {
+  /** the: the case (drawBleed); airway: for which segment an airway belongs to; cues: watch for the severity cues (bleed-cues.js; replay header `cues`). */
+  constructor(the, airway, cues = false) {
     this.case = the; this.airway = airway;
+    this.cues = null; this._cues = !!cues; // (made once the biopsies are taken)
     this.t = 0;
     this.inS = 0;        // s the tip has been in the segment, before the biopsies
     this.biopsyS = null; // s into the run when they were taken
@@ -35,6 +37,9 @@ export class BleedRun {
   /** The bleeding has started and has not stopped: finishing now ends a scenario that is not over. */
   get going() { return !!this.site && !this.site.stopped; }
 
+  /** mL of blood in the airways outside the lobe that bleeds, for the cough it sets off (patient.js); 0 without the cues. */
+  get bloodOut() { return this.cues ? this.cues.outAir : 0; }
+
   take() { const e = this.news; if (e.length) this.news = []; return e; }
 
   _biopsies(care, lens) {
@@ -44,11 +49,15 @@ export class BleedRun {
     if (!of.length) of = ends(cells.map((c) => c.i));
     this.site = care.site = new BriskSite(F, of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much, this.case.stubborn);
     this.biopsyS = this.t;
+    if (this._cues) this.cues = new BleedCues(F, this.site, this.airway.branches, B('slipS'));
     this.news.push('biopsy');
   }
 
-  /** One running tick. o: { care, lens, inside: the tip counts as in the segment, spo2, oxygen: some is being given } */
-  update(dt, { care, lens, inside, spo2, oxygen }) {
+  /**
+   * One running tick. o: { care, lens, inside: the tip counts as in the segment, spo2, oxygen: some is being given }, and with the
+   * cues on also { start: SpO2 at the start, fits: coughing fits that blood set off, pulse: the heart's beat (patient.js) }
+   */
+  update(dt, { care, lens, inside, spo2, oxygen, start = spo2, fits = 0, pulse = null }) {
     this.t += dt;
     if (!this.site) {
       this.inS = inside ? this.inS + dt : 0;
@@ -59,12 +68,20 @@ export class BleedRun {
     const S = this.site;
     if (S.stopped !== !!this._was) this.news.push(S.stopped ? 'stopped' : 'again');
     this._was = S.stopped;
+    if (this.cues) {
+      S.pulse = pulse;
+      this.cues.update(dt, { wedged: S.wedged >= B('wedged'), q: care.q, spo2, start, fits });
+      for (const e of this.cues.take()) this.news.push(`cue-${e}`);
+    }
     if (S.stopped) { this.nowS = 0; return; }
     if (S.wedged >= B('wedged')) {
       if (this.firstS === null) this.firstS = S.t;
       this.heldS += dt; this.nowS += dt + this._off; this._off = 0;
       this.longestS = Math.max(this.longestS, this.nowS);
-    } else if (this.nowS > 0 && (this._off += dt) > B('slipS')) { this.lost++; this.nowS = this._off = 0; }
+    } else if (this.nowS > 0 && (this._off += dt) > B('slipS')) {
+      if (!this.cues || this.nowS < CUES.trialS.value) this.lost++; // (with the cues, easing it after a fair trial is a look, not a wedge let go too soon)
+      this.nowS = this._off = 0;
+    }
   }
 
   /** Where the run has got to, for the practice notes: 'go', 'stay', 'wedge', 'hold', 'clear'. inside: the tip is in the segment. */
@@ -83,6 +100,7 @@ export class BleedRun {
       slot: the.slot, words: the.words, biopsyS: r1(this.biopsyS), stubborn: S.stubborn, stopped: S.stopped, stoppedS: S.stoppedS === null ? null : r1(S.stoppedS), again: S.again, forS: r1(S.t),
       lostMl: r1(S.lost), suckedMl: r1(count.bloodMl), wedge: { firstS: this.firstS === null ? null : r1(this.firstS), heldS: r1(this.heldS), longestS: r1(this.longestS), lost: this.lost },
       treats, low: O.low, start: O.start, oxygenS: O.at, noOxygenS: r1(this.lowS), blocks: count.blocks, ends,
+      ...(this.cues ? { cues: this.cues.summary() } : {}),
     };
   }
 }
@@ -101,6 +119,12 @@ export function bleedRemarks(b) {
   if (missed) say(false, `${n(missed, 'treatment was', 'treatments were')} given where little or nothing could reach ${b.slot}.`);
   if (drawn) say(false, `${n(drawn, 'treatment was', 'treatments were')} sucked straight back up. Leave it for half a minute.`);
   if (b.again) say(false, `Suction on the fresh clot started the bleeding again${b.again > 1 ? ` (${b.again} times)` : ''}.`);
+  const K = b.cues;
+  if (K) {
+    if (K.other) say(false, `Blood reached the other lung (${K.otherMl} mL at most). That is what does the harm, more than the blood lost.`);
+    else if (K.outMl < CUES.otherMl.value) say(true, 'The blood stayed inside the bleeding lobe.');
+    else say(false, `${K.outMl} mL of blood got out of the bleeding lobe, none of it as far as the other lung.`);
+  }
   for (const r of doseRemarks(b.treats)) say(r.ok, r.text);
   if (b.low < 90) say(b.noOxygenS <= 30, b.noOxygenS <= 30 ? 'Oxygen was on in time.' : `SpO₂ was under 90% for ${Math.round(b.noOxygenS)} s with no oxygen on.`);
   return [...good, ...bad];
@@ -152,5 +176,6 @@ export function bleedNotes(run, inside, care) {
     ],
     clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],
   }[st];
-  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}${stuck ? '-stuck' : ''}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: now };
+  const came = run.cues ? run.cues.fired() : [];
+  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}${stuck ? '-stuck' : ''}` : ''}${came.length ? `-${came.map((c) => c.kind[0]).join('')}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: [...came.map((c) => `At ${clock(c.at)}: ${CUE_WORDS[c.kind](c.by)}`), ...now] };
 }

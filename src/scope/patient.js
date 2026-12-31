@@ -55,6 +55,7 @@ export const PATIENT = {
   lubDub: { value: [[0.02, 0.1, 0.3, 1], [0.33, 0.08, 0.22, 0.6]], basis: 'literature', note: 'the two thumps of a beat, one as the heart squeezes and a smaller one as it lets go: when each starts, how long it takes to rise and to fall (s, at 78 a minute), and how big it is. The time between them is a normal systole, 330 of 799 ms (Bachani 2025); their shapes and sizes are estimates' },
   vesselsLate: { value: 0.04, basis: 'estimate', note: 'the great vessels move this long after the heart (s)' },
   onsetS: { value: 12, basis: 'estimate', note: 'most of that within half a minute, so that a run need not wait. In a patient it takes 3 to 5 minutes (British Thoracic Society 2013, appendix 8)' },
+  bloodCough: { value: 2, basis: 'estimate', note: 'blood lying outside the bleeding lobe (bleed-cues.js) irritates the airway as saline does: this much a second for each mL of it, so that about half a mL begins a fit. Only in a run with the cues on' },
 };
 /** How readily the patient coughs: the choice on the start screen. */
 export const COUGHS = ['none', 'usual', 'brisk'];
@@ -78,6 +79,8 @@ const v = (o) => o.value;
 const rise = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** How far a beat has the heart moved, s into it (at 78 a minute): lub-dub, then still. */
 const thumps = (s) => { let x = 0; for (const [at, up, down, size] of v(PATIENT.lubDub)) x += size * (rise((s - at) / up) - rise((s - at - up) / down)); return x; };
+/** One beat at 78 a minute (s), and the mean of thumps over it: the pulse of a bleed is thumps less that, over what is left of its top (so 0 on average, 1 at the top, -0.6 at the least). */
+const BEAT_S = 60 / 78, THUMP_MEAN = v(PATIENT.lubDub).reduce((n, [, up, down, size]) => n + (size * (up + down)) / 2, 0) / BEAT_S;
 const LARYNX = v(SPASM.feels); // the parts a touch of which keeps a spasm going
 
 export class Patient {
@@ -85,7 +88,9 @@ export class Patient {
    * o.sdf: the airway (with o.sdf.upper the cords move); o.seed: a number from the run's seed; o.coughs: one of COUGHS;
    * o.breathes: a mouth start, in which the cords move; o.spasm: laryngospasm can happen; o.relaxed: the throat falls back
    * (both only with o.breathes); o.moves: one of MOVES;
-   * o.motion: how strong those are, { breath, heart } (see MOTION); o.oxygen: any of OXYGEN_TUNING that differ (oxygen.js)
+   * o.motion: how strong those are, { breath, heart } (see MOTION); o.oxygen: any of OXYGEN_TUNING that differ (oxygen.js);
+   * o.cues: the bleeding drill's cues are on (replay header `cues`): blood outside the bleeding lobe sets off coughing, and a
+   * pulse for the bleed is kept even without moves
    */
   constructor(o) {
     this.sdf = o.sdf; this.upper = o.breathes ? o.sdf.upper : null;
@@ -100,7 +105,9 @@ export class Patient {
     this.cough = null;      // { t, more, k: how strong, by }: the one under way
     this.feel = { larynx: 1, trachea: 1, right: 1, left: 1 }; // what each part still feels, now and once the last dose has worked
     this._feels = { ...this.feel };
-    this.count = { coughs: 0, bouts: 0, by: { touch: 0, lignocaine: 0, saline: 0 } };
+    this.cues = !!o.cues;
+    this.count = { coughs: 0, bouts: 0, by: { touch: 0, lignocaine: 0, saline: 0, ...(this.cues ? { blood: 0 } : {}) } };
+    this._pulseU = 0;       // how far through a beat when there is no heart to move (moves 'none'), 0..1: with cues only
     this.jaw = false;       // a jaw thrust is held: how often, and for how long (s), goes in the count
     this.count.jaw = 0; this.count.jawS = 0;
     this._events = [];
@@ -145,10 +152,11 @@ export class Patient {
    * One tick, before the scope moves: rod, the scope as the last tick left it; lens; care, the run's LensCare (what was squirted
    * in the last tick, and the fluid a cough moves); rescue: what is being done for the patient (rescue.js); jaw: a jaw thrust is held.
    */
-  update(dt, { rod, lens, care, rescue = null }, jaw = false) { // (the run itself: drill-reach.js)
+  update(dt, { rod, lens, care, rescue = null, bleed = null }, jaw = false) { // (the run itself: drill-reach.js)
     if (jaw) { this.count.jawS += dt; if (!this.jaw) this.count.jaw++; }
     this.jaw = jaw; this._deep = rescue ? rescue.deep : 0;
     this._squirted(dt, lens, care);
+    if (this.cues) this._bloody(dt, bleed ? bleed.bloodOut : 0);
     const coughs = READY[this.coughs] > 0;
     if ((coughs || this.spasm) && this._n++ % EVERY === 0) this._touched(EVERY * dt, rod);
     if (this.spasm) this._locks(dt, !!rescue && rescue.mask);
@@ -224,10 +232,26 @@ export class Patient {
 
   _irritate(k, zone, by, where) {
     k *= 1 - RESCUE.calms.value * this._deep;
-    if (this.spasm) this.spasm.irritate(k * this.feel[zone], where, by);
+    if (this.spasm && by !== 'blood') this.spasm.irritate(k * this.feel[zone], where, by);
     k *= READY[this.coughs] * this.feel[zone] * (this.rest > 0 || this.cough ? 0.3 : 1);
     this.level += k;
     if (k > 0) this._last = { by, where };
+  }
+
+  /**
+   * Blood in the airways outside the bleeding lobe (ml, from the bleeding drill's cues) sets off coughing as saline does, felt in
+   * the trachea's zone, so that numbing it with lignocaine helps. Also advances the pulse that has no heart to follow.
+   */
+  _bloody(dt, ml) {
+    if (ml > 0) this._irritate(v(PATIENT.bloodCough) * ml * dt, 'trachea', 'blood', 'airway');
+    if (!this.heave) { this._pulseU += (dt * beatsAMinute(this.oxygen.spo2, this.races)) / 60; if (this._pulseU >= 1) this._pulseU -= 1; }
+  }
+
+  /** Where the heart is in its beat as the bleed has it: 0 on average over a beat, 1 at the top (just after the first thump), -0.6 at the least. 0 without the cues. */
+  get pulse() {
+    if (!this.cues) return 0;
+    const u = this.heave ? this.beat.u : this._pulseU;
+    return (thumps(u * BEAT_S - v(PATIENT.vesselsLate)) - THUMP_MEAN) / (1 - THUMP_MEAN);
   }
 
   // ---------------------------------------------------------------- the cough

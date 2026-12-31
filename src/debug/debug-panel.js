@@ -140,7 +140,7 @@ const PATIENT_LIVE = [
   ['pMoved', 'Lung round the tip has moved (mm)', 'To the left, back and up from where it lies at the end of a quiet breath out. The scope stays and the airway slides past it by that much.'],
   ['pLevel', 'Irritation / coughs at', 'Every touch, squirt and mL of saline adds to it, and it settles again within a couple of seconds. Where the next cough starts changes each time.'],
   ['pFeel', `Still felt: ${ZONES.join(' / ')} (%)`, 'What lignocaine has left of the feeling in each part. A dose works mostly where it lands, over about half a minute here (3 to 5 minutes in a patient).'],
-  ['pBouts', 'Bouts set off by touch / lignocaine / saline', 'And how many coughs they made, in brackets.'],
+  ['pBouts', 'Bouts set off by touch / lignocaine / saline (/ blood)', 'And how many coughs they made, in brackets. Blood is counted only in a bleeding run with the cues on.'],
   ['pSqueeze', 'Airways pressed / lungs emptied (%)', 'By the cough under way, and by all of a fit so far: the first narrows the trachea, main and lobar bronchi most, the second those further out. For the picture only.'],
   ['pSpasm', 'Laryngospasm: irritation / shuts at', 'Only the larynx counts, and it settles over about six seconds. Once it is on, how much of its grip is left (it starts near 1): a jaw thrust, the mask and deeper sedation wear it down, quicker with the larynx numbed. Start screen, Laryngospasm.'],
   ['pO2', 'Lung fluid counting (mL) / dwell / fall (%)', 'Fluid left in the lung that the saturation goes by now, how far a lavage going on has built up, and how far that takes SpO2 down on room air. The button below sets it.'],
@@ -596,7 +596,7 @@ export class DebugPanel {
     L.pBreath.textContent = P.upper || H ? `${P.breath.t.toFixed(1)} of ${P.breath.len.toFixed(1)}` : '-';
     L.pLevel.textContent = P.coughs === 'none' ? 'reflex off' : `${P.level.toFixed(2)} / ${P.limit.toFixed(2)}${P.rest > 0 ? ', resting' : ''}`;
     L.pFeel.textContent = ZONES.map((z) => Math.round(100 * P.feel[z])).join(' / ');
-    L.pBouts.textContent = `${by.touch} / ${by.lignocaine} / ${by.saline} (${P.count.coughs})`;
+    L.pBouts.textContent = `${by.touch} / ${by.lignocaine} / ${by.saline}${by.blood === undefined ? '' : ` / ${by.blood}`} (${P.count.coughs})`;
     L.pSqueeze.textContent = `${Math.round(100 * P.look.bulge)} / ${Math.round(100 * P.look.empty)}`;
     const S = P.spasm;
     L.pSpasm.textContent = !S ? 'off' : S.shut ? `${S.closing > 0 ? 'closing' : S.air > 0 ? 'coming apart' : 'shut'}, grip ${S.left.toFixed(2)}` : `${S.load.toFixed(2)} / ${S.limit.toFixed(2)}`;

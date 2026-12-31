@@ -267,6 +267,17 @@ seep and hold it there, and it starts again as soon as the wedge is let go. Noth
 way or how far they settle; the shares (`BLEED_SHARES`, at the end of this file) and this ceiling are set to give a bleed that
 needs tamponade, which is why the British guideline and the 2017 review have a balloon as the next step
 
+### `pulses`
+
+- Value: `0.5`
+- Basis: `estimate`
+
+how far the rate of a stubborn site follows the heartbeat (runs with the cues on only): at the top of the beat, just after the
+first thump, it runs up to this share faster, and between beats it runs slower, to 0.7 of its mean at the least. The mean over a
+beat is unchanged, so the blood lost is the same as without it. Blood welling with the pulse is taken as the sign of a bleed
+from an artery, and is one of the signs this drill uses for a bleed that will not settle (no validated list of such signs was
+found). No source gives how big the swing is: the size only has to show against the steady rate
+
 ### `racesBpm`
 
 - Value: `11`

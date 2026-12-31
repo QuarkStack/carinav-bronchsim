@@ -1,6 +1,7 @@
 // Brisk bleeding from a segment after a biopsy: a BleedingSite subclass with a much higher rate and almost no decay of its own.
 // State per site: t (s since it began), seal 0..1, doses[], calm 0..1, pulled (s of suction on the clot), again, stopped,
-// stoppedS, lost (mL), stubborn (the clot never sets fully). Each step() seeps mL into the fluid grid cell it sits on.
+// stoppedS, lost (mL), stubborn (the clot never sets fully), here (the tip is on the path to the site), pulse (the heartbeat, for
+// the cues). Each step() seeps mL into the fluid grid cell it sits on.
 //
 // Exports: BRISK (tuned values, each with its basis), TREATMENTS (one entry per drug: display name, dose-slider bounds and the
 // terms the model reads) and TREATS, the dose helpers fitDose/holdDose/doseMl/doseWords/doseWorks (all pure), and BriskSite.
@@ -27,6 +28,7 @@ export const BRISK = {
   againShare: { value: 0.5, basis: 'estimate' },
   clotS: { value: 150, basis: 'estimate' },
   holdsAtMost: { value: 0.78, basis: 'estimate' },
+  pulses: { value: 0.5, basis: 'estimate' },
   racesBpm: { value: 11, basis: 'estimate' },
   chillsBpm: { value: 25, basis: 'estimate' },
   slowestBpm: { value: -35, basis: 'estimate' },
@@ -70,6 +72,8 @@ export class BriskSite extends BleedingSite {
     this.stoppedS = null; // s after it began when it last stopped
     this.pulled = 0;      // s that suction has been on the fresh clot
     this.calm = 0;        // how much of it the drugs hold back now, 0..1
+    this.here = false;    // the tip lies on the way to the cell (the last step)
+    this.pulse = null;    // where the heart is in its beat, -0.6 to 1 and 0 on average over a beat (patient.js pulse); null: the rate does not follow it
   }
 
   /** i: a fluid-grid slice index, or < 0. Returns [i, ...slices beyond it] when the bleeding cell lies in that set, else []. Pure. */
@@ -112,9 +116,10 @@ export class BriskSite extends BleedingSite {
     return { calm: 1 - bleeds, clot: 1 - clots };
   }
 
-  /** One tick. dt: s. slice: the slice the lens is in, or -1. tipR: mm. suction: 0..1. Mutates t, doses, wedged, calm, seal, pulled, stopped, stoppedS, again, lost, and seeps mL into the fluid grid. */
+  /** One tick. dt: s. slice: the slice the lens is in, or -1. tipR: mm. suction: 0..1. Mutates t, doses, here, wedged, calm, seal, pulled, stopped, stoppedS, again, lost, and seeps mL into the fluid grid. Reads pulse. */
   step(dt, slice = -1, tipR = 0, suction = 0) {
     const F = this.fluid, here = this._on(slice).length > 0;
+    this.here = here;
     this.t += dt;
     for (const d of this.doses) if (d.left > 0) d.left -= dt;
     this.wedged = here ? smoothstep(0.62, 0.9, tipR / F.grid.cells[slice].r) : 0;
@@ -132,7 +137,9 @@ export class BriskSite extends BleedingSite {
     const top = this.stubborn ? v('holdsAtMost') : 1;
     this.seal = Math.min(top, Math.max(0, this.seal + (W >= SHUT || clot > 0.2 ? (holds * eased * dt) / v('sealsS') : -dt / v('loosensS'))));
     if (this.seal >= 1) { this.stopped = true; this.stoppedS = this.t; return; }
-    const ml = this.mlS * Math.exp(-this.t / v('slowsS')) * (1 - 0.8 * this.seal) * (1 - calm) * (1 - v('held') * W * Math.min(1, this.lost / v('fillsMl'))) * dt;
+    // a site that never settles runs with the beat, by up to half again (0 on average over a beat: the mean rate is the same)
+    const beat = this.stubborn && this.pulse !== null ? 1 + v('pulses') * this.pulse : 1;
+    const ml = this.mlS * Math.exp(-this.t / v('slowsS')) * (1 - 0.8 * this.seal) * (1 - calm) * (1 - v('held') * W * Math.min(1, this.lost / v('fillsMl'))) * beat * dt;
     this.lost += ml;
     F.seep(this.cell, ml);
   }

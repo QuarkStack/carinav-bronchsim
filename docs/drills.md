@@ -182,6 +182,18 @@ only what the team would, that the biopsies were taken.
   asks "The scenario has not finished. The bleeding is still going. Finish now?" while the bleeding has started and has not stopped (Keep going resumes, and so does Esc); there is no
   card before the biopsies, once it has stopped, or when the team has ended the run. The results then say the run was finished early. The pulse is shown as a number beside the
   saturation (HR), from the same delayed reading and with the speed-up of adrenaline and the slowing of cold saline now.
+- **Cues** (0.36.0, 31/12/2026). A run started from the page watches for three signs that the wedge has failed or that the patient is paying for it, and writes `cues` in its replay
+  header (a run without it, such as every earlier replay, plays exactly as it did). In practice a note names a cue when it comes and the panel keeps it; training says nothing. The results
+  list each cue with its time, counted from the biopsies. The first, **the blood comes straight back**, is judged on the blood the site delivers, not on the lens: after the wedge has been
+  held 3 minutes (one wedge, a slip of up to 1 s counted as held) and eased, with suction on and then off, the site has to deliver 0.05 mL within 3 s with the tip on the way to it
+  and the scope not wedged, and it must never have stopped. A look before 3 minutes is recorded as early and fires nothing. At the tuned rates a bleed held down by drugs does not flood the lens
+  within 3 s (the blood runs on down the airway), so a test on the lens would never fire. **Blood outside the bleeding lobe** comes at 0.5 mL in the airways and the distal
+  stores outside the lobe the site lies in (the trachea and main bronchi count, the other lung is told apart, and the results say whether 0.1 mL or more reached it). **The patient getting
+  worse** comes at an SpO₂ 3 points or more under its start, or when a fit of coughing that blood set off begins (blood in the airways outside the lobe irritates the trachea's zone as
+  saline does, so lignocaine there helps; with the cough reflex off only the saturation counts). The heart rate alone never fires it. A stubborn site also bleeds with the heartbeat, by
+  half again at the top of the beat and 30% less between, the mean rate unchanged. Recorded for the scoring of the next parts: the first look (wedge eased, then suction on, how long it
+  had been held, whether blood came back), the seconds of suction while wedged, and the most blood outside the lobe and in the other lung. There is no sign for suction that cannot clear
+  the view in 60 s: suction draws 6 mL/s against under 1 mL/s of bleeding, so it could never fire, and the first sign covers a bleed that comes straight back.
 
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones

@@ -69,7 +69,9 @@ throat are felt by the glossopharyngeal nerve, whose reflex is a gag, not a coug
 that is not simulated.
 
 Pressing harder, staying longer and sliding along the wall add to it. So does saline (each mL in the larynx, the trachea or at the
-carina, a third as much further down, half as much in the throat, from where it runs onto the larynx), and a squirt of lignocaine itself, which stings. In the mouth neither does anything. The start screen's Cough reflex sets how brisk the
+carina, a third as much further down, half as much in the throat, from where it runs onto the larynx), and a squirt of lignocaine itself, which stings. In the mouth neither does anything.
+In a bleeding run with the cues on (0.36.0) blood lying in the airways outside the bleeding lobe does the same, a second at a time (`bloodCough`, 2 for each mL, felt in the trachea's zone,
+so numbing it helps); it never sets off a laryngospasm. The start screen's Cough reflex sets how brisk the
 patient is: usual, brisk or off.
 
 Coughs come in fits: now and then one alone, mostly three to five, six at the most, 0.45 to 1.5 s apart at uneven intervals. Then a rest of 2 to 4

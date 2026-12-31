@@ -2,6 +2,7 @@
 
 import { BLEED_CASE, BLEED_REFS } from '../drills/bleed-case.js';
 import { bleedRemarks, clock } from '../drills/bleed.js';
+import { CUES, CUE_NAMES, cuesOf, cueDetail } from '../drills/bleed-cues.js';
 import { TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
 import { fmtTime } from '../render/hud.js';
 import { el } from './dom.js';
@@ -24,6 +25,21 @@ function got(t, slot) {
   return `${part} reached ${slot}${t.kept < 0.6 ? ', then most was sucked back up' : ''}`;
 }
 
+/** The cues, the look at the clot and where the blood went (runs from 0.36.0 on). t: the table; row: its row(); b: summary.bleed. */
+function cueRows(t, row, b) {
+  const K = b.cues, L = K.look, came = cuesOf(K);
+  row('Looked', L ? `The wedge was eased after ${clock(L.heldS)}${L.early ? ` (under ${CUES.trialS.value / 60} minutes, too early)` : ''} and suction put on at ${clock(L.at)}. ${L.back === null ? '' : L.back ? 'Blood came back.' : 'It stayed clear.'}`
+    : b.wedge.firstS === null ? 'Never wedged' : 'The wedge was never eased with suction on');
+  row('Suction while wedged', K.suckedS ? `${Math.round(K.suckedS)} s` : 'None');
+  row('Cues to call for help', came.length ? '' : 'None came');
+  if (came.length) {
+    const ul = el('ul', 'sum-points');
+    for (const c of came) ul.append(el('li', null, `${clock(c.at)} ${CUE_NAMES[c.kind]}: ${cueDetail(c, clock)}`));
+    t.lastChild.lastChild.append(ul);
+  }
+  row('Blood outside the bleeding lobe', `${K.outMl.toFixed(1)} mL at most. ${K.other ? `It reached the other lung: ${K.otherMl.toFixed(1)} mL at most, from ${clock(K.otherAt)}` : 'None reached the other lung'}`);
+}
+
 /** What happened, one line each, and what helped and what did not. b: summary.bleed. */
 export function bleedSection(b) {
   const sec = el('section', 'sum-check'), title = (t) => el('h3', null, t);
@@ -39,6 +55,7 @@ export function bleedSection(b) {
     t.lastChild.lastChild.append(ul);
   }
   row('Blood', `${b.lostMl.toFixed(0)} mL lost, ${b.suckedMl.toFixed(0)} mL of it sucked back up`);
+  if (b.cues) cueRows(t, row, b);
   if (b.blocks) row('Channel blocked with clot', b.blocks === 1 ? 'Once' : `${b.blocks} times`);
   row('SpO₂', `${b.start}% at the start, ${b.low}% at the lowest. Oxygen ${b.oxygenS === null ? 'never on' : `on at ${fmtTime(b.oxygenS)} into the run`}`);
   const ul = el('ul', 'sum-check-items bleed-remarks');

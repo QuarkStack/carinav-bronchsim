@@ -65,6 +65,9 @@
   they settle, so the furthest such a site seals (`holdsAtMost`, 0.78) is set to give a bleed that needs tamponade, and the share of seeds in Higher risk (half) is a practice setting.
   The share in Average (about 1 in 6) comes from one trial of bleeds that were not catastrophic, and from its abstract only. With no balloon in this version yet, such a run cannot be finished: the wedge has to be held until the run is stopped. The patient cannot be turned onto the bleeding side, there is no balloon or blocker, the drugs have no side effects but a faster or a slower
   heart, and there is no blood pressure, no ECG and no arrhythmia, so adrenaline cannot do the harm the learning points describe. The 6 mm therapeutic scope may not reach LB9.
+  The cues (0.36.0) are estimates too: the blood coming straight back is judged on what the site delivers within 3 s (0.05 mL, about 1 mL a minute), not on whether the lens floods, because at these
+  rates it does not; the 0.5 mL outside the lobe, the 0.1 mL in the other lung and the 3 points of SpO₂ are set by estimate (no validated trigger list was found); the cough that blood sets off needs the
+  cough reflex on, so with it off only the saturation can fire the third cue; blood loss does not change the heart rate (no published figure), and the swing of the bleed with the heartbeat has no source.
 - The lavage drill has one step order and three cases. The lungs of the cases, the limits for contamination and for time without oxygen, and
   the look of the pots are estimates. The patient does not worsen by themselves, the pots are not sent anywhere, and consent, the coagulation
   screen and the care afterwards are not played.

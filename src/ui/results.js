@@ -160,7 +160,7 @@ function lensRows(c, drops, patient, bled) {
 function patientRows(p) {
   if (!p) return [];
   const { mgPerKg, leanKg } = DOSE_LIMIT, times = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
-  const setOff = (by) => `set off by: ${[['touch', 'touching the wall'], ['lignocaine', 'the lignocaine itself'], ['saline', 'saline']].filter(([k]) => by[k]).map(([k, what]) => `${what} ${by[k]}`).join(', ')}`;
+  const setOff = (by) => `set off by: ${[['touch', 'touching the wall'], ['lignocaine', 'the lignocaine itself'], ['saline', 'saline'], ['blood', 'blood in the airway']].filter(([k]) => by[k]).map(([k, what]) => `${what} ${by[k]}`).join(', ')}`;
   const S = p.spasm, relaxed = p.throat === 'relaxed';
   return [
     [`Lignocaine down the scope (limit ${mgPerKg} mg/kg of lean body weight, everything counted: about ${50 * Math.round((mgPerKg * leanKg) / 50)} mg in this 70 kg patient)`,
