@@ -190,10 +190,21 @@ only what the team would, that the biopsies were taken.
   within 3 s (the blood runs on down the airway), so a test on the lens would never fire. **Blood outside the bleeding lobe** comes at 0.5 mL in the airways and the distal
   stores outside the lobe the site lies in (the trachea and main bronchi count, the other lung is told apart, and the results say whether 0.1 mL or more reached it). **The patient getting
   worse** comes at an SpO₂ 3 points or more under its start, or when a fit of coughing that blood set off begins (blood in the airways outside the lobe irritates the trachea's zone as
-  saline does, so lignocaine there helps; with the cough reflex off only the saturation counts). The heart rate alone never fires it. A stubborn site also bleeds with the heartbeat, by
-  half again at the top of the beat and 30% less between, the mean rate unchanged. Recorded for the scoring of the next parts: the first look (wedge eased, then suction on, how long it
+  saline does, so lignocaine there helps; with the cough reflex off only the saturation counts). The heart rate alone never fires it. In 0.36.0 a stubborn site also bled with the heartbeat, by
+  half again at the top of the beat and 30% less between, the mean rate unchanged; runs of 0.36.1 (`bleedRev` 2, below) show the beat as a jet instead. Recorded for the scoring of the next parts: the first look (wedge eased, then suction on, how long it
   had been held, whether blood came back), the seconds of suction while wedged, and the most blood outside the lobe and in the other lung. There is no sign for suction that cannot clear
   the view in 60 s: suction draws 6 mL/s against under 1 mL/s of bleeding, so it could never fire, and the first sign covers a bleed that comes straight back.
+- **Where the blood comes from** (0.36.1, 01/01/2027; replay header `bleedRev` 2, written with the cues; a run without it plays as 0.36.0 did). The biopsy is taken at one point of
+  the wall, 5 to 14 mm ahead of the scope (two rings of rays tilted off its axis find it: the roof or the side of the bleeding segment, about 8 mm off, not far from the middle of the
+  picture, chosen from the seed), and the blood seeps into the slice of the fluid that point lies in. In 0.36.0 it came from the end of the segment, 25 to 35 mm away, where nothing
+  could be shown. The wound is drawn there, dark red on the wall, and with each heartbeat a jet leaves it (`render/spurt-view.js`): a stream near the wound that thins and breaks into
+  drops as it falls, then a splash where it meets the wall. The jet is as strong as the beat (only the first, larger thump makes one) and as the bleed is, so it is thin while the
+  wedge holds the blood back, has nothing behind it when the bleeding has stopped (the wound then shows set), and is hidden once the fluid in the slice stands over the wound. Six
+  paths per spot are worked out at the biopsy (`drills/bleed-spot.js`: 320 mm/s off the wall, falling under gravity until they meet the wall) and the beats take them in turn. It is
+  drawing only: the blood that the site delivers does not depend on it. That blood is now steady, with no swing with the beat (the pool of a stubborn bleed no longer changes colour
+  with each beat), and for a stubborn site the drugs together hold back at most 60% of the flow (`calmsAtMost`) and the site does not fade by itself, so doses stacked to the
+  limit leave a bleed of about 0.1 mL/s when the wedge is eased (0.36.0: 0.01 mL/s, and it looked as if medicine alone had stopped it). While the wedge holds, the flow behind it is
+  about 0.015 mL/s, as before. Ordinary bleeds are unchanged apart from where they come from.
 
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones

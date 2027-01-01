@@ -6,6 +6,7 @@ import { SEGMENT_WORDS } from './bal-cases.js';
 import { makeRng } from '../rng.js';
 
 const STUBBORN_SALT = 0x51ed2701; // its own stream off the run's seed, so that adding it left the segment and the rate alone
+const SPOT_SALT = 0x2b7e1516;     // and another for where the biopsy was taken (bleed-spot.js)
 
 export const BLEED_CASE = {
   name: 'Bleeding after a biopsy',
@@ -71,5 +72,6 @@ export function drawBleed(airway, n = 0, mode = 'easy') {
   return {
     name: BLEED_CASE.name, slot, words, story: BLEED_CASE.story.replace('{segment}', words), much: 0.8 + 0.4 * (((n >>> 8) % 101) / 100),
     stubborn: makeRng((n ^ STUBBORN_SALT) >>> 0)() < stubbornShare(mode),
+    draw: makeRng((n ^ SPOT_SALT) >>> 0)(),
   };
 }

@@ -178,7 +178,8 @@ about 40 mL a minute at first, a fifth more or less from one run to the next. No
 - Value: `900`
 - Basis: `estimate`
 
-left alone, it falls to a third over this long: too slow to wait for
+left alone, it falls to a third over this long: too slow to wait for. A stubborn site with `bleedRev` 2 (0.36.1) does not fall at
+all, so that what it loses is steady and does not fade while the team waits
 
 ### `held`
 
@@ -276,7 +277,21 @@ how far the rate of a stubborn site follows the heartbeat (runs with the cues on
 first thump, it runs up to this share faster, and between beats it runs slower, to 0.7 of its mean at the least. The mean over a
 beat is unchanged, so the blood lost is the same as without it. Blood welling with the pulse is taken as the sign of a bleed
 from an artery, and is one of the signs this drill uses for a bleed that will not settle (no validated list of such signs was
-found). No source gives how big the swing is: the size only has to show against the steady rate
+found). No source gives how big the swing is: the size only has to show against the steady rate. Only runs with the replay header
+`bleedRev` 1 (0.36.0) use it: from 0.36.1 (`bleedRev` 2) the rate is steady and the heartbeat shows as a jet from one point of the
+wall instead, so that the pool does not flicker with each beat
+
+### `calmsAtMost`
+
+- Value: `0.6`
+- Basis: `estimate`
+
+the most that the drugs together take off the flow of a stubborn site, 0 to 1 (runs with `bleedRev` 2 only). The seal of such a
+site is capped (`holdsAtMost`) because the clot keeps washing off the raw vessel; the effect of the drugs on the flow has to be
+capped for the same reason, or stacked doses (cold saline up to 9, tranexamic acid 3, adrenaline 3) took the flow down by 93 to
+97% and the bleed looked as if it had stopped with medicine alone. With this cap a bleed that needs a balloon still runs at about
+0.1 mL/s when the wedge is let go after a full trial (the flush and suction that clear the view do not change that). Nothing
+published says how far drugs slow a bleed that keeps restarting; the figure only has to leave a bleed that medicine does not stop
 
 ### `racesBpm`
 

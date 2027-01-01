@@ -63,8 +63,8 @@ const READY = { none: 0, usual: 1, brisk: 1.8 };
 /** How much breathing and the heartbeat move the airways: the choice on the start screen, and how much of the published sizes each is. */
 export const MOVES = ['none', 'small', 'usual'];
 const MUCH = { small: 0.5, usual: 1 };
-/** The strength of each with "usual": breath, as a share of the published distances (0.75 since 0.23.1); heart, of heave.js's BEATS. Two sliders in the debug panel. */
-export const MOTION = { breath: 0.75, heart: 1 };
+/** The strength of each with "usual": breath, as a share of the published distances (0.75 from 0.23.1 to 0.36.0, 0.5 since 0.36.1; a replay carries its own); heart, of heave.js's BEATS. Two sliders in the debug panel. */
+export const MOTION = { breath: 0.5, heart: 1 };
 /** The parts lignocaine numbs one by one. */
 export const ZONES = ['larynx', 'trachea', 'right', 'left'];
 

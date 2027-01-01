@@ -11,7 +11,7 @@ import { Autopilot } from '../src/drills/autopilot.js';
 import { AirwaySDF } from '../src/anatomy/sdf.js';
 import { buildAirwayMesh } from '../src/anatomy/mesh.js';
 import { BREATH, BEATS, HEAVE, heaveAt, still } from '../src/anatomy/heave.js';
-import { Patient, PATIENT, MOVES } from '../src/scope/patient.js';
+import { Patient, PATIENT, MOVES, MOTION } from '../src/scope/patient.js';
 import { readReplay } from '../src/debug/replay.js';
 
 const DT = 1 / 120, { airway, sdf } = anatomy();
@@ -83,9 +83,9 @@ test('each breath goes in and out once, about 78 beats a minute, half as much wh
   const full = run('usual'), half = run('small');
   assert.equal(run('none').beats, null);
   assert.deepEqual(MOVES, ['none', 'small', 'usual']);
-  let breaths = 0; for (let i = 1; i < full.breath.length; i++) if (full.breath[i - 1] < 0.5 && full.breath[i] >= 0.5) breaths++;
+  let breaths = 0; for (let i = 1; i < full.breath.length; i++) if (full.breath[i - 1] < 0.67 * MOTION.breath && full.breath[i] >= 0.67 * MOTION.breath) breaths++;
   between(breaths, 13, 18, 'breaths a minute'); between(full.beats, 74, 82, 'beats a minute');
-  between(Math.max(...full.breath), 0.75 * 0.9, 0.75 * 1.2, 'full: three quarters of the published size'); between(Math.min(...full.breath), -0.01, 0.05, 'empty');
+  between(Math.max(...full.breath), MOTION.breath * 0.9, MOTION.breath * 1.2, 'full: the share of the published size that MOTION gives'); between(Math.min(...full.breath), -0.01, 0.05, 'empty');
   full.breath.forEach((x, i) => assert.ok(Math.abs(x / 2 - half.breath[i]) < 1e-9));
   for (const x of full.heart) assert.ok(x >= -1e-9 && x <= 1 + 1e-9);
   assert.ok(full.breath.every((x, i) => !i || Math.abs(x - full.breath[i - 1]) < 0.034), 'no jump from one tick to the next');
@@ -115,13 +115,13 @@ test('each has its own strength, which a run can be given, which can be changed 
   const next = randomDriver('strength'), d = drill({ moves: 'usual', overrides: { motion: { heart: 0 } } });
   const step = (n) => { let b = 0, h = 0; for (let k = 0; k < n; k++) { d.tick({ suction: 0, buttons: 0, ...next(d.rod) }); b = Math.max(b, d.patient.heave.breath); h = Math.max(h, d.patient.heave.heart); } return [b, h]; };
   const [b0, h0] = step(120 * 6);
-  assert.ok(b0 > 0.6 && b0 < 0.9 && h0 === 0, `${b0} ${h0}`);
-  d.tuneMotion({ breath: 1.5 }); d.tuneMotion({ heart: 2 });
+  assert.ok(b0 > 0.8 * MOTION.breath && b0 < 1.2 * MOTION.breath && h0 === 0, `${b0} ${h0}`);
+  d.tuneMotion({ breath: 2 * MOTION.breath }); d.tuneMotion({ heart: 2 });
   step(120); const [b1, h1] = step(120 * 6);
   between(b1 / b0, 1.8, 2.3, 'twice the breath'); between(h1, 1.9, 2.01, 'and the beat');
   d.finish();
   const h = readReplay(d.replay).header;
-  assert.deepEqual(h.overrides.motion, { breath: 0.75, heart: 0 }); assert.equal(h.motionChanges.length, 2);
+  assert.deepEqual(h.overrides.motion, { breath: MOTION.breath, heart: 0 }); assert.equal(h.motionChanges.length, 2);
   const again = rerunReplay(d.replay, { buildAirway: (v) => anatomy(v), scopes, scoring }).drill;
   assert.equal(again.rod.stateHash(), d.rod.stateHash());
   const off = drill({ moves: 'none', overrides: { motion: { breath: 2 } } }); off.tuneMotion({ breath: 1 });
@@ -142,7 +142,7 @@ test('the tip, held still, slides along the airway with the breath, while in the
     const z = [], room = [];
     for (let k = 0; k < 120 * 8; k++) { d.tick(hands()); const p = d.rod.tipPos(); z.push(p[2]); room.push(p[2] + (d.patient.heave ? heaveAt(d.patient.heave, ...p, [0, 0, 0])[2] : 0)); }
     const span = (a) => Math.max(...a) - Math.min(...a);
-    return { lung: span(z), room: span(room), expect: 0.75 * Math.abs(at({ breath: 1 }, d.rod.tipPos())[2]), z: d.rod.tipPos()[2] };
+    return { lung: span(z), room: span(room), expect: MOTION.breath * Math.abs(at({ breath: 1 }, d.rod.tipPos())[2]), z: d.rod.tipPos()[2] };
   };
   const off = slides('none'), on = slides('usual'), half = slides('small');
   assert.ok(off.lung < 0.1, `${off.lung}`);

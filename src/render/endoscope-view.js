@@ -19,6 +19,7 @@ import { WaterSurface } from './water-surface.js';
 import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
 import { DrawUpView } from './draw-up-view.js';
+import { SpurtView } from './spurt-view.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { cross, dot, norm, smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
@@ -343,8 +344,9 @@ export class EndoscopeView {
     this.froth = new BubbleView(this.material);
     this.debris = new Debris(this.material);
     this.drawn = new DrawUpView(this.material);  // what suction draws up out of the small airways
+    this.spurt = new SpurtView(this.material);   // where the biopsy was taken, and what comes out of it with each beat
     this.mucus = this.water.mucus;                // and the thick mucus
-    this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh]; // what lies in the airway
+    this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh, this.spurt.mesh]; // what lies in the airway
     this.scene.add(...this.inside);
     this.bedside = new Bedside(this.scene, this.material.uniforms.uHalf, this.material.uniforms.uPx);
     this.mouth = false; // the airway drawn begins with the mouth
@@ -578,7 +580,7 @@ export class EndoscopeView {
     this._markerFrame(dt);
     this.bedside.draw(this.exposure, this.mouth);
     const ran = this._ran(dt);
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);

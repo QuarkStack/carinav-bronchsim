@@ -152,6 +152,7 @@ test('a run with the cues writes them in its header and plays again to the same 
     const bleed = { ...x.summary.bleed }; return crypto.createHash('md5').update(JSON.stringify([bleed, x.summary.patient, x.summary.lensCare, x.rod.stateHash()])).digest('hex');
   };
   assert.equal(plain('a', 'higher', {}, (x, go) => { trial(x, go, 191); look(go); go(8); }), 'cf9c3ef02cb3eafdfc38590a0ddf9a01');
-  assert.equal(plain('b', 'easy', { moves: 'usual', coughs: 'usual' }, (x, go) => { go(1); x.act('cold'); go(20); x.act('txa'); go(15); x.act('adr'); go(90); go(5, { suction: 1 }); go(10); }), '54f4e035b0e323e083cd7cebb20857f7');
-  assert.equal(plain('a', 'always', { moves: 'usual', coughs: 'usual' }, (x, go) => { go(60, { advance: -1 }); }), '0fa519a33882e4191f06db036d1050ee');
+  const old = { overrides: { motion: { breath: 0.75 } } }; // (breathing was at 0.75 of the published size until 0.36.1)
+  assert.equal(plain('b', 'easy', { moves: 'usual', coughs: 'usual', ...old }, (x, go) => { go(1); x.act('cold'); go(20); x.act('txa'); go(15); x.act('adr'); go(90); go(5, { suction: 1 }); go(10); }), '54f4e035b0e323e083cd7cebb20857f7');
+  assert.equal(plain('a', 'always', { moves: 'usual', coughs: 'usual', ...old }, (x, go) => { go(60, { advance: -1 }); }), '0fa519a33882e4191f06db036d1050ee');
 });

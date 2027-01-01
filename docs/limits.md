@@ -17,7 +17,7 @@
   bronchus wall at up to about 11 N while the tip stays under 8 N.
 - The airway walls are firm to the scope. They move with the breath and the heartbeat, but not when the scope pushes on them. In a patient the bronchi give and the lobes move with the scope,
   so a fully flexed tip in a narrow upper-lobe bronchus turns and slides more easily than it does here.
-- The lungs move by three quarters of the averages of published scans, the same in every run and with the same strength on every breath. How the movement grows from the neck
+- The lungs move by half of the averages of published scans (three quarters before 0.36.1), the same in every run and with the same strength on every breath. How the movement grows from the neck
   to the diaphragm, how far each part next to the heart moves, and how much the airways narrow with a quiet breath out are estimates between
   those figures. Because the walls do not give, a flexed tip held against one while the lung slides past is pressed harder than it would be in a
   patient (up to about 5 N held still in RB4), and can slip out of a side branch at once instead of slowly. Fluid does not feel the movement.
@@ -68,6 +68,9 @@
   The cues (0.36.0) are estimates too: the blood coming straight back is judged on what the site delivers within 3 s (0.05 mL, about 1 mL a minute), not on whether the lens floods, because at these
   rates it does not; the 0.5 mL outside the lobe, the 0.1 mL in the other lung and the 3 points of SpO₂ are set by estimate (no validated trigger list was found); the cough that blood sets off needs the
   cough reflex on, so with it off only the saturation can fire the third cue; blood loss does not change the heart rate (no published figure), and the swing of the bleed with the heartbeat has no source.
+  The jet (0.36.1) is drawn, not simulated as a fluid: six paths are worked out for the spot and the beats take them in turn, so the jet does not bend with the lung's movement beyond what the wall does,
+  it does not wet the wall or spread on it, and the splash is a small bead. Its speed, its width and the 60% most that the drugs hold back are estimates (`docs/sources.md`), and no source says how
+  often a biopsy bleed spurts: all bleeding runs spurt with each beat while the site bleeds.
 - The lavage drill has one step order and three cases. The lungs of the cases, the limits for contamination and for time without oxygen, and
   the look of the pots are estimates. The patient does not worsen by themselves, the pots are not sent anywhere, and consent, the coagulation
   screen and the care afterwards are not played.

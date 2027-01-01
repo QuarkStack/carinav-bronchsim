@@ -459,7 +459,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
-    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true } : {}),
+    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true, bleedRev: 2 } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,

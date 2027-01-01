@@ -5,6 +5,7 @@
 
 import { BriskSite, TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
 import { BleedCues, CUE_WORDS, CUES } from './bleed-cues.js';
+import { biopsySpot } from './bleed-spot.js';
 
 export const BLEED = {
   biopsyS: { value: 3, basis: 'estimate', note: 's the tip has to stay in the segment for the biopsies to be taken' },
@@ -18,10 +19,11 @@ const B = (k) => BLEED[k].value, r1 = (x) => Math.round(x * 10) / 10;
 export const clock = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 export class BleedRun {
-  /** the: the case (drawBleed); airway: for which segment an airway belongs to; cues: watch for the severity cues (bleed-cues.js; replay header `cues`). */
-  constructor(the, airway, cues = false) {
+  /** the: the case (drawBleed); airway: for which segment an airway belongs to; cues: watch for the severity cues (bleed-cues.js; replay header `cues`); rev: 2 for replay header `bleedRev` 2 (brisk-bleed.js, bleed-spot.js). */
+  constructor(the, airway, cues = false, rev = 1) {
     this.case = the; this.airway = airway;
     this.cues = null; this._cues = !!cues; // (made once the biopsies are taken)
+    this.rev = rev >= 2 ? 2 : 1;
     this.t = 0;
     this.inS = 0;        // s the tip has been in the segment, before the biopsies
     this.biopsyS = null; // s into the run when they were taken
@@ -45,9 +47,12 @@ export class BleedRun {
   _biopsies(care, lens) {
     const F = care.fluid, { cells } = F.grid, slotOf = (i) => { const b = this.airway.branches[cells[i].branch]; return (b && b.slot) || null; };
     const at = F.at(lens.pos), ends = (list) => list.filter((j) => cells[j].store >= 0 && slotOf(j) === this.case.slot);
+    // rev 2: the biopsy was taken from the wall a few mm ahead of the scope, and the blood comes out there; else from the end of one of the small airways
+    const spot = this.rev >= 2 && lens.fwd ? biopsySpot({ lens, fluid: F, sdf: care.sdf, slotOf, slot: this.case.slot, draw: this.case.draw }) : null;
     let of = at >= 0 ? ends([at, ...F._beyond(at)]) : [];
     if (!of.length) of = ends(cells.map((c) => c.i));
-    this.site = care.site = new BriskSite(F, of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much, this.case.stubborn);
+    this.site = care.site = new BriskSite(F, spot ? spot.cell : of[Math.floor(of.length / 2)], this.case.slot, slotOf, this.case.much, this.case.stubborn, this.rev);
+    this.site.spot = spot;
     this.biopsyS = this.t;
     if (this._cues) this.cues = new BleedCues(F, this.site, this.airway.branches, B('slipS'));
     this.news.push('biopsy');
