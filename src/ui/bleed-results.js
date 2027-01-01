@@ -66,7 +66,11 @@ export function bleedSection(b) {
 
 export function bleedLearning() {
   const sec = el('section', 'sum-check'), ul = el('ul', 'sum-points');
-  for (const p of BLEED_CASE.points) ul.append(el('li', null, p));
+  for (const p of BLEED_CASE.points) { // a point with lines in it (the doses) shows its first line in bold and the rest beneath it
+    const [lead, ...lines] = p.split('\n'), li = el('li', null, lines.length ? null : lead);
+    if (lines.length) { li.append(el('strong', null, lead)); for (const t of lines) li.append(el('div', 'pt-line', t)); }
+    ul.append(li);
+  }
   sec.append(el('h3', null, 'Learning points'), ul, el('p', 'sum-note', `Sources: ${BLEED_CASE.refs.map((r) => BLEED_REFS[r]).join('; ')}. For teaching: local protocols come first.`));
   return sec;
 }

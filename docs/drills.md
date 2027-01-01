@@ -223,6 +223,14 @@ estimates). The results judge the doses against what is published, whatever the 
 in all, tranexamic acid over 100 mg, adrenaline over 600 mcg in all or 200 mcg at once, adrenaline before tranexamic acid, and adrenaline with no
 cold saline first.
 
+**Learning points (0.37.0, 02/01/2027; text only).** The results end with twelve points. The first is the doses, a line for each drug (cold saline, tranexamic acid, adrenaline), the 90 seconds
+between doses (one trial of 50 patients that gave much larger doses, so it is named and not scored) and a line that a flush behind a dose carries it on, because the channel holds about 1.9 mL
+(2.0 mm) or 3.7 mL (2.8 mm) over 600 mm and a dose is 1 to 2 mL; that line is worked out from the channel and the drill does not model it. The others say: hold the wedge with the suction off for at
+least 3 minutes; then ease off and look, where suction for over a minute or a second wedge already makes it Nashville grade 2, and the wedge has failed if the blood comes straight back, leaves the lobe or
+the patient gets worse; the order of treatment; the tube of 8.5 mm or larger (it said 8.0); intravenous tranexamic acid is weak; minimise sedatives in a patient who is not intubated; the blood lost cannot be
+judged in life; and the Nashville grades as the paper words them (grade 1 is under a minute of suction or one wedge with the bleeding stopping by itself). What stands behind each claim, and what was read,
+is in `docs/sources.md`. A point with lines in it shows its first line in bold. `sealsS` is now marked `literature`: the 3 minutes is the lowest published figure.
+
 ## Lost-scope start
 
 Any drill can start lost (start screen, Start: Lost). The scope begins a few mm short of the far carina of a random

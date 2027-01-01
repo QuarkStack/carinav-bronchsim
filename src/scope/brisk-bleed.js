@@ -19,7 +19,7 @@ export const BRISK = {
   slowsS: { value: 900, basis: 'estimate' },
   held: { value: 0.85, basis: 'estimate' },
   fillsMl: { value: 5, basis: 'estimate' },
-  sealsS: { value: 180, basis: 'estimate' },
+  sealsS: { value: 180, basis: 'literature' },
   loosensS: { value: 25, basis: 'estimate' },
   drugsSeal: { value: 0.8, basis: 'estimate' },
   suckSlows: { value: 0.5, basis: 'estimate' },

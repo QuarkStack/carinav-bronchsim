@@ -198,9 +198,9 @@ mL that wells up first, as the segment fills: only then does the wedge hold back
 ### `sealsS`
 
 - Value: `180`
-- Basis: `estimate`
+- Basis: `literature`
 
-of holding the wedge with nothing else given. Teaching runs from 2 to 5 minutes up to 10 to 15 (British Thoracic Society 2013)
+of holding the wedge with nothing else given: the lowest of the published figures. A review of massive haemoptysis says to keep the bronchoscope wedged for at least 3 to 5 minutes (Radchenko et al, Journal of Thoracic Disease 2017, PMC5696556), another applies suction only 2 to 3 minutes after the biopsy to let the clot form (Bernasconi et al, ERJ Open Research 2017, PMC5478796), and the British Thoracic Society guideline of 2013 says 10 to 15 minutes, ungraded. The basis was `estimate` up to 0.36.1. How long a clot takes to hold in this simulator is still a tuned figure, and the time to seal also depends on the drugs given
 
 ### `loosensS`
 
@@ -359,3 +359,33 @@ about 1 in 6. In a randomised trial (PMID 36273651, 130 patients) cold saline wa
 - Basis: `estimate`
 
 half the seeds. A practice setting and not a published rate: it gives runs in which a balloon is needed about as often as not
+
+## Learning points of the bleeding drill
+
+Source file: `src/drills/bleed-case.js` (`BLEED_CASE.points`, `BLEED_REFS`), shown in the results. They are teaching text and nothing in a run reads them. Each claim is marked by what stands behind it: `guideline`, `trial`, `review`, `consensus` (an expert panel), `calculated`, or `none` (nothing published: the drill's own teaching). The pages named were read unless it says otherwise. Local protocols come first.
+
+### Doses
+
+- **Cold saline** 5 to 10 mL at 4 °C, repeated, with no agreed ceiling (series run from 5 mL to over 500 mL) and bradycardia or heart block with large volumes: `guideline` (British Thoracic Society 2013, appendix 6) and case series. The wording is unchanged from 0.32.0 and was not read again in 0.37.0.
+- **Tranexamic acid** 100 mg, up to 3 doses, after cold saline has failed: `trial` (PMID 36273651, 130 patients; after cold saline failed, topical tranexamic acid and topical adrenaline each stopped the bleeding in 83.1%; only its abstract was read) and the Society for Advanced Bronchoscopy tool kit of 2024 (quoted from a physician's summary; the document itself was not read). Doses in the literature run from 100 to 1500 mg and none was found to do better than 100 mg.
+- **Adrenaline** 100 to 200 mcg a dose, never over 200 mcg at once, about 600 mcg in all: the same tool kit and the trial (0.2 mg up to three times). Ventricular fibrillation after adrenaline down the scope: `case report` (PMC11390090).
+- **90 seconds between doses:** `trial`, Fekri et al, Iranian Journal of Medical Sciences 2017 (PMC5366360): 50 patients, tranexamic acid 500 mg or adrenaline 1 mg, each in 20 mL of saline, repeated up to 3 times at 90 second intervals, with no difference in the time to control (about 134 and 137 seconds). Its doses are far above the ones taught here, it is one small trial and not a guideline, so the text says so and the drill does not mark it.
+- **A flush behind a dose carries it on:** `calculated`. The channel is a cylinder, area times length: a 2.0 mm channel over 600 mm holds π × 1.0² × 600 = 1885 mm³ (1.9 mL) and a 2.8 mm channel π × 1.4² × 600 = 3695 mm³ (3.7 mL), against a dose of 1 to 2 mL (100 mcg of adrenaline is 1 mL of 1:10,000). No bleeding study was found on it, so it is a teaching point only and the drill does not model it.
+
+### The wait, the look and the grades
+
+- **Wedge with the suction off for at least 3 minutes:** `review`. Radchenko et al, Journal of Thoracic Disease 2017 (PMC5696556): wedge for at least 3 to 5 minutes. Bernasconi et al, ERJ Open Research 2017 (PMC5478796): suction only 2 to 3 minutes after the biopsy. The British guideline says 10 to 15 minutes, ungraded. `sealsS` (above) uses the lowest.
+- **Suction for more than a minute, or a second wedge, is grade 2:** `consensus`. Folch et al, Chest 2020 (PMC7403751), the Nashville scale, as worded there: grade 1 "less than 1 min of suctioning or wedging of the bronchoscope resulting in spontaneous cessation of bleeding"; grade 2 "suctioning more than 1 min or need for rewedging" or instillation of cold saline, vasoactive or thrombogenic agents; grade 3 selective intubation or a balloon or bronchial blocker for less than 20 minutes, or premature interruption of the procedure; grade 4 selective intubation for more than 20 minutes, a new ICU admission, red cell transfusion, bronchial artery embolisation or resuscitation. The 20 minutes only divides grades 3 and 4 and is not used as a deadline anywhere. Before 0.37.0 the text gave grade 2 as "more than that, cold saline or a drug", and grade 1 is now stated as the paper words it.
+- **When the wedge has failed** (the blood comes straight back once suction stops, blood outside the bleeding lobe, the patient getting worse): `none`. Standard practice, and no validated list of triggers was found. The drill's thresholds for them are estimates (`CUES` in `src/drills/bleed-cues.js`).
+- **Order** (wedge with the suction off, cold saline, a topical drug, a balloon): `guideline` (British Thoracic Society 2013, appendix 6, ungraded) and reviews. Before 0.37.0 the text said tranexamic acid moved ahead of adrenaline and had fewer side effects; the trial's abstract shows the same 83.1% for each, and the side effect claim was not found again, so it was taken out.
+
+### Airway, drugs and sedation
+
+- **Tracheal tube of 8.5 mm or larger:** `review`. Radchenko et al: an internal diameter of 8.5 mm and above is "ideal and necessary", larger lumens let a blocker sit beside the scope, and lumens under 8 mm make clot extraction difficult. Before 0.37.0 the text said 8.0.
+- **Intravenous tranexamic acid:** `review`. Cochrane Database of Systematic Reviews 2016 (CD008711), antifibrinolytic therapy for haemoptysis from any cause: two trials, 70 participants (one oral, one intravenous), "insufficient evidence to judge whether antifibrinolytics should be used", with limited evidence that they may shorten the bleeding. Only the abstract was read.
+- **Minimise sedatives in a patient who is not intubated:** `review`. Radchenko et al list "minimization of sedatives to ensure preservation of the cough reflex" as a management principle. The drill has no sedation. Only the first 100,000 of the page's 120,000 characters were read.
+- **Blood lost cannot be judged at the bedside:** `consensus`. Folch et al: only 22% of the panel said they could accurately quantify the blood suctioned, so volume was left out of the scale. The British guideline of 2013 calls subjective estimates unreliable (as that paper cites it), and Bernasconi et al say a volume graded this way is affected by measurement variability and by dilution of the blood. The results still list the mL that the drill measured, for the debrief.
+
+### Not stated as rules
+
+Nothing published was found for 3 to 5 minutes between adrenaline doses, a 10 minute cap, or balloon times of 5 to 10 and then 10 to 15 minutes, so no text here gives them. Reports on balloon times run from 1 minute and 3 to 5 minutes (cryobiopsy) to 12 to 48 hours with periodic deflation (haemoptysis).
