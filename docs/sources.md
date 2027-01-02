@@ -383,7 +383,7 @@ Source file: `src/scope/balloon.js`. One 4 Fr Fogarty catheter with a balloon on
 - Value: `1.33`
 - Basis: `literature`
 
-the outside diameter of the 4 Fr catheter, mm: the instructions for use of the Edwards Fogarty catheter (DOC-0251994A) give 4 Fr as 1.33 mm (1 Fr is a third of a millimetre). The 2017 review by Bernasconi et al (ERJ Open Research, PMC5478796, figure 3) gives 1.35 mm for the same size. Used only in the words said when the channel is too narrow
+the outside diameter of the 4 Fr catheter, mm: the instructions for use of the Edwards Fogarty catheter (DOC-0251994A) give 4 Fr as 1.33 mm (1 Fr is a third of a millimetre). The 2017 review by Bernasconi et al (ERJ Open Research, PMC5478796, figure 3) gives 1.35 mm for the same size. Used in the words said when the channel is too narrow and, from 0.38.1, in the share of the suction that gets past it (`eccentric`)
 
 ### `needsMm`
 
@@ -488,7 +488,14 @@ see `stretchFrom`
 - Value: `0.3`
 - Basis: `estimate`
 
-how much of the suction is left with the catheter in the channel, 0 to 1: the plan says suction is weaker (estimate). A 1.33 mm catheter in a 2.0 mm channel leaves a ring of about 1.75 mm² against 3.14 mm² open, and laminar flow through a ring that narrow is a small part of the flow through the open channel (about 4% with the catheter in the middle, more where it lies against the wall), so 0.3 is on the generous side and leaves enough suction to clear the view. The calculation is not used in the model
+how much of the suction is left with the catheter in the channel, 0 to 1: the plan says suction is weaker (estimate). A 1.33 mm catheter in a 2.0 mm channel leaves a ring of about 1.75 mm² against 3.14 mm² open, and laminar flow through a ring that narrow is a small part of the flow through the open channel (about 4% with the catheter in the middle, more where it lies against the wall), so 0.3 is on the generous side for the standard channel and about right for the therapeutic one. It is the flat share of runs of 0.38.0 (header `balloon: true`) and of those runs only: from 0.38.1 (`balloon: 2`) the share is worked out from the channel and the catheter (`eccentric`)
+
+### `eccentric`
+
+- Value: `2`
+- Basis: `estimate`
+
+how much more flows past a catheter that lies against the wall of the channel than past one in the middle, a multiplier. From 0.38.1 (`balloon: 2`) the share of the suction that gets past the catheter is the laminar flow through the ring left round it over the flow through the open channel (`annulusShare` in `balloon.js`): 1 - k^4 - (1 - k^2)^2 / ln(1 / k), with k the catheter's diameter over the channel's (textbook Poiseuille flow in a concentric annulus; checked in test 54 against a direct sum of the velocity over the ring), times `eccentric`, held to 1 at most. With k = 1.33 mm over 2.0 mm (standard diagnostic scope) the ring passes 4.2% of the open flow, and 14.4% with k = 1.33 mm over 2.8 mm (therapeutic scope). A catheter in a channel that bends lies against its inner wall; for a narrow ring the flow rises with the offset (e, as a fraction of the gap) as 1 + 1.5 e^2, which is 2.5 at contact, and 2 (e about 0.8) is taken: 8.4% in the standard channel and 28.7% in the therapeutic one (the ultrathin scope's 1.2 mm channel does not take the catheter at all). Three things make it an estimate: the offset is not known, the flow in an open channel of 2.8 mm at several mL/s is close to turbulent (so the ring, being slower, is likely to pass a little more than the laminar share), and no measurement of suction through a channel with a catheter in it was found. A web search on 02/01/2027 found none, and the Lamb 2022 paper that the open-channel rates come from tests bare scopes only. The open-channel rates per scope are unchanged (`CARE.suctionMlS`, `lens-care.js`: 6, 10 and 2 mL/s for the standard, therapeutic and ultrathin scopes at about 150 mmHg, from the 8 to 14, 13 to 20 and 2 to 4 mL/s that Lamb et al, BMC Pulm Med 2022, doi 10.1186/s12890-022-01982-4, drew at about 360 mmHg); the share multiplies them, and it multiplies the thick fluids too (blood and mucus already come up the channel at a fraction of the speed of saline),, so they are throttled twice. Nothing can be instilled or sprayed with the catheter in the channel (an act of the flush, cold saline, tranexamic acid or adrenaline is refused, and a held lignocaine control gives nothing): a modelling rule, not a measurement: the catheter fills the channel, and a Fogarty catheter has no lumen to give fluid through (its one lumen inflates the balloon)
 
 ## Learning points of the bleeding drill
 

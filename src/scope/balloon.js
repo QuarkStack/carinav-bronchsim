@@ -5,13 +5,15 @@
 // covers (it lies on the way out of the bleeding segment), blocks (other segments that lie beyond it), plug (what the bleeding
 // site reads, 0..1), behindMm (straight line from the lens to it), events and log (for the results).
 //
-// Exports: BALLOON (tuned values, each with its basis), STEP_ML, fitMl, BALLOON_ACT, whyNot, balloonWords, Balloon. What each tuned value
+// Exports: BALLOON (tuned values, each with its basis), STEP_ML, fitMl, BALLOON_ACT, annulusShare, channelLeft, whyNot, balloonWords, Balloon. What each tuned value
 // is and where it comes from: docs/sources.md.
 //
 // Replay determinism: the only state is on the instance, every term is driven by dt and the frames, and nothing reads a clock,
-// Math.random or any global. It is switched on by `balloon: true` in a replay's header (drill-reach.js); a run without that
-// field has no instance, so it plays as it did. Acts: 'balloon:pass', 'balloon:0.3' (a volume, 0 to 0.5 in steps of 0.1),
-// 'balloon:out'.
+// Math.random or any global. It is switched on by `balloon` in a replay's header (drill-reach.js); a run without that
+// field has no instance, so it plays as it did. `balloon: true` (0.38.0) is revision 1: the channel passes 30 % of the suction
+// and fluid can still be instilled. `balloon: 2` (0.38.1) is revision 2: the share of the suction comes from the channel and the
+// catheter (channelLeft), and nothing can be instilled while the catheter is in the channel (drill-reach.js act and tick).
+// Acts: 'balloon:pass', 'balloon:0.3' (a volume, 0 to 0.5 in steps of 0.1), 'balloon:out'.
 
 import { smoothstep, clamp } from '../math.js';
 import { dexp } from '../dmath.js';
@@ -33,6 +35,7 @@ export const BALLOON = {
   stretchFrom: { value: 1.5, basis: 'estimate' },
   stretchTo: { value: 1.8, basis: 'estimate' },
   suckLeft: { value: 0.3, basis: 'estimate' },
+  eccentric: { value: 2, basis: 'estimate' },
 };
 const v = (k) => BALLOON[k].value;
 export const STEP_ML = 0.1;
@@ -40,6 +43,28 @@ export const STEP_ML = 0.1;
 export const fitMl = (ml) => Math.round(clamp(Number(ml) || 0, 0, v('maxMl')) * 10) / 10;
 /** The act strings: 'balloon:pass', 'balloon:out' or 'balloon:' and a volume. */
 export const BALLOON_ACT = /^balloon:(pass|out|\d(?:\.\d)?)$/;
+
+/** x > 0. Returns its natural logarithm by the series 2 (z + z^3/3 + z^5/5 ...), z = (x - 1) / (x + 1), with arithmetic only. Pure. */
+function ln(x) {
+  const z = (x - 1) / (x + 1), z2 = z * z;
+  let term = z, sum = 0;
+  for (let k = 0; k < 120; k++) { sum += term / (2 * k + 1); term *= z2; }
+  return 2 * sum;
+}
+/**
+ * toolMm, channelMm: diameters, mm. Returns the share (0..1) of the flow of an open channel that gets through the ring left
+ * round a tool lying along its axis: the laminar flow through a concentric annulus over that through the bare tube,
+ * 1 - k^4 - (1 - k^2)^2 / ln(1 / k) with k = toolMm / channelMm. Pure.
+ */
+export function annulusShare(toolMm, channelMm) {
+  const k = toolMm / channelMm;
+  if (!(k > 0)) return 1;
+  if (!(k < 1)) return 0;
+  const k2 = k * k;
+  return Math.max(0, 1 - k2 * k2 - (1 - k2) * (1 - k2) / -ln(k));
+}
+/** channelMm: the scope's working channel, mm. Returns the share of the suction that gets through with the catheter lying against one side of it: the ring's share times eccentric (at most 1). Pure. */
+export const channelLeft = (channelMm) => Math.min(1, annulusShare(v('catheterMm'), channelMm) * v('eccentric'));
 
 /** x in 0..1. Returns its cube root by Newton steps, with arithmetic only. Pure. */
 function cbrt01(x) {
@@ -57,6 +82,7 @@ export function whyNot(code, channelMm = 0) {
     site: 'Nothing is bleeding yet.',
     wedge: 'Pass the balloon while the scope is wedged in the segment that bleeds.',
     already: 'The balloon is in the channel already.',
+    fluid: 'Fluid is still going in down the channel. Wait until it has finished.',
     gone: 'There is no balloon in the channel.',
     same: 'The balloon is at that volume already.',
     place: 'The scope is not in an airway the balloon can be passed into.',
@@ -80,14 +106,17 @@ export function balloonWords(b, teach = true) {
     }
   }
   if (teach && b.blocks.length) bits.push(`also blocks ${b.blocks.join(', ')}`);
+  if (b.shut) bits.push(teach ? `nothing can be instilled, suction down to ${Math.round(100 * b.left)}%` : 'nothing can be instilled');
   if (b.behindMm > 0.85 * b.reachMm) bits.push(`the scope is ${Math.round(b.behindMm)} mm back and ${b.reachMm} mm is the most`);
   return `Balloon: ${bits.join(', ')}`;
 }
 
 export class Balloon {
-  /** care: the LensCare of the run (its fluid grid, its bleeding site); slotOf(i): the segment slice i lies in, or null; channelMm: the scope's working channel, mm. */
-  constructor(care, slotOf, channelMm) {
+  /** care: the LensCare of the run (its fluid grid, its bleeding site); slotOf(i): the segment slice i lies in, or null; channelMm: the scope's working channel, mm; rev: 1 (0.38.0) or 2 (see the top). */
+  constructor(care, slotOf, channelMm, rev = 1) {
     this.care = care; this.fluid = care.fluid; this.slotOf = slotOf; this.channelMm = channelMm;
+    this.rev = rev >= 2 ? 2 : 1;
+    this.left = this.rev === 2 ? channelLeft(channelMm) : v('suckLeft'); // share of the suction that gets through with the catheter in the channel
     this.state = 'out';
     this.target = 0; this.ml = 0;
     this.slice = -1; this.at = null; this.refMm = 0;
@@ -104,6 +133,7 @@ export class Balloon {
     if (this.state !== 'out') return 'already';
     if (!this.care.site) return 'site';
     if (!lens || this.care.slice < 0 || !(this.care.wedged >= 0.5)) return 'wedge';
+    if (this.rev === 2 && this.care.going) return 'fluid';
     return '';
   }
 
@@ -226,7 +256,7 @@ export class Balloon {
     this._sortOut();
     this.plug = this.covers ? this.hold : 0;
     this.fluid.plugAt(this.hold > 0.01 ? this.slice : -1, 1 - this.hold);
-    care.plug = this.plug; care.suckLeft = v('suckLeft');
+    care.plug = this.plug; care.suckLeft = this.left;
     if (this.hold >= 0.5) for (const s of this.blocks) this.everBlocked.add(s);
     if (this.ml > 0.02) this.log.heldS += dt;
     if (this.plug >= 0.9) this.log.sealedS += dt;
@@ -238,6 +268,7 @@ export class Balloon {
     return {
       state: this.state, ml: this.ml, target: this.target, mm: this.mm, at: this.at, seal: this.seal, grip: this.grip, stretch: this.stretch,
       hold: this.hold, covers: this.covers, blocks: this.blocks, behindMm: this.behindMm, reachMm: v('reachMm'), refMm: this.refMm,
+      left: this.left, shut: this.rev === 2 && this.state !== 'out',
     };
   }
 

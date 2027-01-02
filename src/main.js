@@ -143,7 +143,7 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm), lavage: potsOn(), balloon: !!(app.drill && app.drill.balloon && app.mode === 'live') })) fitLegend(); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm), lavage: potsOn(), balloon: !!(app.drill && app.drill.balloon && app.mode === 'live'), shut: !!(app.drill && app.mode === 'live' && app.drill.channelFull) })) fitLegend(); }
 /** A lavage has begun in this live run: there are specimen pots. */
 const potsOn = () => !!(app.drill && app.mode === 'live' && app.drill.care.trap.on);
 
@@ -467,7 +467,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
-    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true, bleedRev: 2, balloon: true } : {}),
+    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true, bleedRev: 2, balloon: 2 } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
@@ -720,10 +720,12 @@ function cardPress(c, f) {
 // ---------------------------------------------------------------- saline, the wall suction and the specimen pots
 const saline = new SalineMenu($('saline'), pushSaline);
 app.menuInputKind = () => { if (saline.open) saline.setHelp(...salineHelp()); if (balloonMenu.open) balloonMenu.setHelp(...balloonHelp()); }; // the cap follows the device used (set here: the menu does not exist when the page starts)
-const pushes = { was: false }; // the Instill Solution control was down last tick
+const pushes = { was: false, spray: false }; // the Instill Solution control, and the lignocaine control, were down last tick
+const CHANNEL_FULL = 'The balloon catheter is in the working channel, so nothing can be instilled or sprayed through it. Take the balloon out first.';
 
 /** A line of the menu was chosen: the flush, an aliquot or a treatment, each of the dose it was set to, and each goes in to the end. */
 function pushSaline(ml) {
+  if (app.drill.channelFull) { toast(CHANNEL_FULL, 4500); return; }
   if (TREATMENTS[ml]) {
     const d = app.drill, T = TREATMENTS[ml], n = d.care.treated[ml], dose = saline.dose[ml];
     if (d.act(`${ml}:${dose}`)) toast(`${T.name}, ${doseWords(ml, dose)}${T.most < 5 ? `: dose ${n + 1} of ${T.most}` : ''}.`, 2500);
@@ -742,6 +744,7 @@ function potKey() {
 
 /** The Instill Solution control: it opens the menu, or stops the aliquot going in. */
 function salinePressed(d) {
+  if (d.channelFull) { toast(CHANNEL_FULL, 4500); return; }
   if (d.care.pushing && d.act('saline:0')) { toast(`Stopped: ${Math.round(d.care.pushedMl)} mL went in.`, 2500); return; }
   if (d.care.pushing || !(d.phase === 'running' || d.phase === 'ready')) return;
   saline.show(...salineHelp());
@@ -1294,6 +1297,11 @@ function tick() {
   if (app.wallMmHg) f.suction = quant((f.suction * app.wallMmHg) / LAVAGE.fullMmHg.value);
   const salineHeld = (f.buttons & BTN.flush) !== 0, salinePress = salineHeld && !pushes.was;
   pushes.was = salineHeld;
+  const sprayHeld = (f.buttons & BTN.spray) !== 0;
+  if (sprayHeld && !pushes.spray && d && app.mode === 'live' && d.channelFull) toast(CHANNEL_FULL, 4500);
+  pushes.spray = sprayHeld;
+  const shut = !!(d && app.mode === 'live' && d.channelFull);
+  if (shut !== app.shut) { app.shut = shut; showLegend(); } // the legend dims the flush and the lignocaine while the catheter is in
   if ((ds.connected && ds.active()) || (pad.connected && pad.active())) noteInput('pad');
   // a menu or overlay is open: the controller works it (D-pad or left stick, Cross, Circle, right stick to scroll)
   // and nothing reaches the scope; Options or Esc still resumes from the pause menu
