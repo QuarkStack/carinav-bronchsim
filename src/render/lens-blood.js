@@ -13,7 +13,7 @@ const NEAR_MM = 1.5;   // from this far off, blood close by begins to show
 const NEAR = 0.40;     // and how much of it at the most, short of touching
 const STRUCK_MM = 0.9; // a jet whose middle passes this close strikes the lens
 const COMES_S = 0.10;  // how fast the film comes
-const WIPES_MM = 2;    // slid over a clean wall for this far, a third of it is left (as drops: lens-fx.js)
+const WIPES_MM = 8;    // slid over a clean wall for this far, a third of it is left: the same as LensCare.blood, which a wipe takes down by exp(-mm / 8) (lens-care.js)
 const RINSES_S = 0.5;  // held in clear, moving fluid for this long, the same
 const FILM = 0.45;     // of LensCare.blood, as much as a dip in undiluted blood leaves (lens-care.js)
 

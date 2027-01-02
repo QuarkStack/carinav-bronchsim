@@ -55,16 +55,19 @@ test('a jet that strikes the lens leaves a film at once, one that only passes cl
   assert.ok(weak.level < struck.level, 'a weak jet leaves less');
 });
 
-test('sliding over a clean wall takes a film down (a third is left after 2 mm), over a bloody wall it takes little', () => {
-  const left = (wall) => {
+test('sliding over a clean wall takes a film down as slowly as the lens care takes its blood (a third is left after 8 mm), over a bloody wall it takes little', () => {
+  const left = (wall, mm) => {
     const { lb, c } = dipped(), before = lb.film;
-    run(lb, c, 0.2, (k, t) => { lifted(k); k.fx._wiped = 2 * Math.min(1, t / 0.2); }, null, wall);
+    run(lb, c, 0.2, (k, t) => { lifted(k); k.fx._wiped = mm * Math.min(1, t / 0.2); }, null, wall);
     return lb.film / before;
   };
-  const clean = left(0), bloody = left(1);
-  assert.ok(Math.abs(clean - Math.exp(-1)) < 0.05, `2 mm on a clean wall: ${clean}`);
-  assert.ok(bloody > 0.7, `2 mm on a bloody wall: ${bloody}`);
+  const clean = left(0, 8), bloody = left(1, 8), short = left(0, 2);
+  assert.ok(Math.abs(clean - Math.exp(-1)) < 0.05, `8 mm on a clean wall: ${clean}`);
+  assert.ok(short > 0.7, `2 mm on a clean wall takes little: ${short}`);
+  assert.ok(bloody > 0.8, `8 mm on a bloody wall: ${bloody}`);
   assert.ok(bloody > clean);
+  // the lens care's own number: blood goes down by exp(-mm / 8) for a slide over a wall
+  assert.ok(Math.abs(left(0, 8) - Math.exp(-8 / 8)) < 0.05);
 });
 
 test('held in clear fluid a film goes in a few seconds, in fluid that is bloody itself it stays', () => {
