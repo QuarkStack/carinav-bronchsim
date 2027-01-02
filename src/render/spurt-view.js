@@ -171,6 +171,7 @@ export class SpurtView {
     this._to = { pos: g.attributes.position.array, side: g.attributes.aSide.array, look: g.attributes.aLook.array };
     this.beat = 0;      // beats seen so far at this site: each is a different one of the site's jets
     this._was = 0;      // the site's pulse last frame
+    this.near = null;   // { mm, k }: how close the jet passes the lens now, and how strong it is there
     this.jet = 0;       // how strong the jet is now, 0..1 (for the tests and the debug panel)
     this.n = 0;         // shapes drawn: the bead on the wound, each ring of the stream, each drop
     this._clear(null);
@@ -188,7 +189,7 @@ export class SpurtView {
    */
   update(care, { pos: e, right, up }) {
     const S = care && care.site, sp = S && S.spot;
-    this.jet = 0; this.n = 0; this.nv = 0; this.ni = 0;
+    this.jet = 0; this.n = 0; this.nv = 0; this.ni = 0; this.near = null; this._eye = e;
     if (!sp || !sp.jets || !sp.jets.length || len(sub(sp.p, e)) > SEEN) { this.mesh.visible = false; if (this._of) this._clear(null); return; }
     // the run's own time: nothing moves while it is paused, and a jump (another run, a replay wound on) starts afresh
     const now = care.t, jumps = this._of !== sp || (this._t !== null && !(now >= this._t && now - this._t < 1));
@@ -215,7 +216,7 @@ export class SpurtView {
       this._cap(addScaled(sp.p, sp.in, 0.02), sp.in, high, r, { fresh: bleeding ? 1 : 0.15, thick: 0.30, ripple: 0.12 });
       this.n = 1;
     }
-    this._lands = null; this._r = JET_MM * Math.min(1.12, Math.max(0.8, Math.sqrt(Math.sqrt(S.rate / FLOW))));
+    this._lands = null; this.near = null; this._r = JET_MM * Math.min(1.12, Math.max(0.8, Math.sqrt(Math.sqrt(S.rate / FLOW))));
     if (past.some(([, k]) => k >= STARTS)) this._stream(J, care, T); // (the last of a beat is still in the air when its flow has gone)
     this._settles(sp, care, dt, flow, dry);
     this._wall(sp, { fresh: bleeding ? 1 : 0, full: bleeding ? 0.25 + 0.55 * seeps * swells : 0.25 });
@@ -237,6 +238,8 @@ export class SpurtView {
     if (N < 2) return;
     // how far along each point lies, from the wound; the jet is drawn from `near` to `far`
     const at = [len(sub(fl.pts[0], J.pts[0]))]; for (let i = 1; i < N; i++) at.push(at[i - 1] + len(sub(fl.pts[i], fl.pts[i - 1])));
+    // how close it passes the lens, and how strong it is there (lens-blood.js)
+    for (let i = 0; i < N; i++) { const mm = Math.max(0, len(sub(fl.pts[i], this._eye)) - this._r); if (!this.near || mm < this.near.mm) this.near = { mm, k: fl.ks[i] }; }
     const near = at[0], far = at[N - 1], top = Math.max(...fl.ks), L = Math.max(far, 1);
     if (far - near < 0.12) return;
     let i0 = 0;

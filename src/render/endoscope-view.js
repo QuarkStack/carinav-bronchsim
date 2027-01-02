@@ -20,6 +20,7 @@ import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
 import { DrawUpView } from './draw-up-view.js';
 import { SpurtView } from './spurt-view.js';
+import { LensBlood } from './lens-blood.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { cross, dot, norm, smoothstep } from '../math.js';
 import { FLUID } from '../scope/fluid.js';
@@ -57,6 +58,7 @@ uniform vec4 uDrops[${LENS_MAX_DROPS}];
 uniform int uDropN;
 uniform vec4 uMucus;   // how much, on which side, and whether the lens is in it
 uniform vec4 uBlood;   // how much, on which side, how much of it has set
+uniform float uStained; // a thin film of blood over all of the lens, 0..1 (lens-blood.js)
 uniform float uFog;
 // saline
 uniform vec4 uWater;   // the lens under water, how cloudy, the jet's white-out, how pale the cloud is (0 tan to 1.6 cream)
@@ -72,10 +74,14 @@ vec3 tinted(vec3 c) { return c * uTint + vec3(0.30, 0.012, 0.010) * (1.0 - uTint
 varying vec2 vUv;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// for whole numbers, in whole numbers: a compiler may work out a sum inside h21 in another order, and then the two sides of a
+// cell's edge get two different values for the same corner, which drew straight seams across whatever lies on the lens
+float h2i(ivec2 p) { uvec2 u = uvec2(p) * uvec2(1597334677u, 3812015801u); uint n = (u.x ^ u.y) * 1597334677u; return float(n >> 8) / 16777216.0; }
 float n2(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
+  vec2 i = floor(p), f = p - i;
+  ivec2 c = ivec2(i);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+  return mix(mix(h2i(c), h2i(c + ivec2(1, 0)), f.x), mix(h2i(c + ivec2(0, 1)), h2i(c + ivec2(1, 1)), f.x), f.y);
 }
 
 vec3 aces(vec3 x) {
@@ -139,6 +145,7 @@ void main() {
   }
   float mucus = max(uMucus.w, uMucus.x > 0.02 ? film(q, uMucus.yz, uMucus.x, 7.0) : 0.0);
   float blood = uBlood.x > 0.02 ? film(q, uBlood.yz, uBlood.x, 31.0) : 0.0;
+  float stained = uStained > 0.01 ? uStained * (0.70 + 0.35 * n2(q * 1.6 + 23.0) + 0.25 * n2(q * 4.3 + 57.0)) : 0.0; // thicker in places
   // cloudy water: thickest over the depth of the view, clearing from the rim inward, in slow clouds
   float murk = 0.0;
   if (uWater.y > 0.01) {
@@ -146,7 +153,7 @@ void main() {
     murk = min(1.0, murk * (0.7 + 0.6 * n2(q * 2.6 + vec2(0.35, -0.2) * uTime)));
   }
   // one blur for whatever lies on the lens or before it
-  float soft = max(max(0.055 * mucus, 0.045 * blood), max(0.03 * uFog, max(0.010 * uWater.x, 0.05 * murk)));
+  float soft = max(max(0.055 * mucus, max(0.045 * blood, 0.020 * uStained)), max(0.03 * uFog, max(0.010 * uWater.x, 0.05 * murk)));
   if (soft > 0.003) {
     vec2 u = vec2(soft, 0.0), v = vec2(0.0, soft), w = vec2(0.6 * soft), z = vec2(0.6 * soft, -0.6 * soft);
     float l = log2(max(1.0, 0.36 * uFill * float(textureSize(tScene, 0).x) * soft)); // (each from a copy as coarse as they lie apart, or a small, bright light would be seen nine times over)
@@ -212,7 +219,9 @@ void main() {
   }
   // drops catch the scope's own light: milky discs with a brighter rim, plainest on a dark background
   c = min(c + vec3(0.9, 0.9, 0.93) * dropGlow * 0.55 * (1.0 - smoothstep(0.55, 1.0, on)), vec3(1.0));
-  // blood: it stains what shows through it red, browner once it has set, and hides it where it is thick
+  // a film of blood: whatever is paler than it is brought down to its red, and what is dark stays as it was
+  if (stained > 0.0) c = mix(c, min(c, mix(vec3(0.43, 0.040, 0.027), vec3(0.20, 0.024, 0.014), 0.7 * uBlood.w)), min(0.64 * stained, 0.85));
+  // more blood than that, on one side: it stains what shows through it red, browner once it has set, and hides it where it is thick
   if (blood > 0.0) {
     c = mix(c, c * mix(vec3(0.80, 0.20, 0.15), vec3(0.55, 0.22, 0.12), uBlood.w) + vec3(0.06, 0.005, 0.003), blood);
     c = mix(c, mix(vec3(0.30, 0.018, 0.014), vec3(0.11, 0.022, 0.012), uBlood.w), 0.75 * blood * smoothstep(0.25, 0.9, uBlood.x));
@@ -324,7 +333,7 @@ export class EndoscopeView {
         uRed: { value: 0 }, uBlanch: { value: 0 }, uSlid: { value: new THREE.Vector2() },
         uNear: { value: new THREE.Vector3(0.35, 0.1, 0) }, uBulge: { value: new THREE.Vector3(1, 0, 0) }, uCrease: { value: new THREE.Vector2(0, 1) },
         uDrops: { value: Array.from({ length: LENS_MAX_DROPS }, () => new THREE.Vector4()) }, uDropN: { value: 0 },
-        uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uFog: { value: 0 },
+        uMucus: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlood: { value: new THREE.Vector4(0, 1, 0, 0) }, uStained: { value: 0 }, uFog: { value: 0 },
         uWater: { value: new THREE.Vector4() }, uSwirl: { value: new THREE.Vector4(0, 1, 0, 0) },
         uArc: { value: new THREE.Vector4(1, 0, 1, 0) }, uRush: { value: new THREE.Vector2() }, uMilk: { value: 0 }, uFoam: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uClot: { value: 0 },
         uCough: { value: new THREE.Vector3() },
@@ -344,6 +353,7 @@ export class EndoscopeView {
     this.froth = new BubbleView(this.material);
     this.debris = new Debris(this.material);
     this.drawn = new DrawUpView(this.material);  // what suction draws up out of the small airways
+    this.bled = new LensBlood(); this.film = true; // blood on the lens
     this.spurt = new SpurtView(this.material);   // where the biopsy was taken, and what comes out of it with each beat
     this.mucus = this.water.mucus;                // and the thick mucus
     this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh, this.spurt.mesh]; // what lies in the airway
@@ -485,9 +495,9 @@ export class EndoscopeView {
     for (let i = 0; i < n; i++) u.uDrops.value[i].set(fx.drops[i].x, fx.drops[i].y, fx.drops[i].r, fx.drops[i].a);
     u.uDropN.value = n;
     u.uMucus.value.set(film ? fx.smear : 0, fx.smearDir[0], fx.smearDir[1], film ? care.inGel : 0);
-    u.uBlood.value.set(film ? care.blood : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
+    u.uBlood.value.set(film ? Math.max(0, (care.blood - 0.45) / 0.55) : 0, care.bloodDir[0], care.bloodDir[1], care.blood > 0 ? Math.min(1, (1.6 * care.stuck.blood) / care.blood) : 0);
     u.uFog.value = film ? care.fog * (1 - care.under) : 0;
-    this.care = care;
+    this.care = care; this.film = film;
     // saline
     const seen = 1 - 0.85 * this.debris.near * Math.min(1, care.under * 2); // with debris in the water it is that which shows how it whirls
     u.uWater.value.set(care.under, care.murk * seen, care.white, care.tone);
@@ -581,7 +591,7 @@ export class EndoscopeView {
     this.bedside.draw(this.exposure, this.mouth);
     const ran = this._ran(dt);
     this.material.uniforms.uShown.value = this.exposure;
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); this._bled(); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);
@@ -602,6 +612,14 @@ export class EndoscopeView {
     r.render(this.postScene, this.postCam);
     r.setViewport(0, 0, r.domElement.width / dpr, r.domElement.height / dpr);
     r.setClearColor(0x000000, 1);
+  }
+
+  /** Blood on the lens, now that it is known where the jet and the blood on the wall are; and what is left of the drops of water. */
+  _bled() {
+    const c = this.care, W = this.water, B = this.bled, u = this.postMat.uniforms, i = c.slice, n = u.uDropN.value;
+    B.update(c, this.spurt.near, i >= 0 && W.stain ? W.stain[i] * W.trail[i] : 0, this.bedside.k > 0.5);
+    u.uStained.value = this.film ? B.level : 0;
+    for (let k = 0; k < n; k++) u.uDrops.value[k].w = c.fx.drops[k].a * B.clear(c.fx.drops[k]);
   }
 
   /**
