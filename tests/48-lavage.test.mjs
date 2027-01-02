@@ -122,7 +122,7 @@ test('a lavage is part of the replay: the same pots again, and the scope goes th
 test('the controls: E seals the pot and V turns the wall suction down; on a controller Name does it outside the naming drill', () => {
   const d = defaultSettings(); assert.deepEqual([d.keys.pot, d.keys.vacuum], [['KeyE'], ['KeyV']]);
   const old = (keys) => { const s = defaultSettings(); s.version = 10; delete s.keys.pot; delete s.keys.vacuum; Object.assign(s.keys, keys); return mergeSettings(s); };
-  assert.deepEqual([old({}).keys.pot, old({}).version], [['KeyE'], 11]); assert.deepEqual(old({ recentre: ['KeyE'] }).keys.pot, [], 'a key already in use stays where it was');
+  assert.deepEqual([old({}).keys.pot, old({}).version], [['KeyE'], 12]); assert.deepEqual(old({ recentre: ['KeyE'] }).keys.pot, [], 'a key already in use stays where it was');
   d.buttons.mute = 'pot'; assert.ok(mapButtons(d, { mute: true }, {}, BTN).pressed & BTN.pot); d.buttons.mute = 'none';
   const has = (o) => legendItems(d, o).find((x) => x.text === 'Seal pot');
   assert.equal(has({}), undefined); assert.equal(has({ lavage: true }).caps[0].text, 'E'); assert.equal(has({ kind: 'pad', lavage: true }).caps[0].title, 'Square');

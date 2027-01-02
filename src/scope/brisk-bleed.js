@@ -1,8 +1,9 @@
 // Brisk bleeding from a segment after a biopsy: a BleedingSite subclass with a much higher rate and almost no decay of its own.
 // State per site: t (s since it began), seal 0..1, doses[], calm 0..1, pulled (s of suction on the clot), again, stopped,
 // stoppedS, lost (mL), stubborn (the clot never sets fully), here (the tip is on the path to the site), pulse (the heartbeat),
-// rate (mL/s this tick), spot (where the biopsy was taken, for the drawing), rev (1: as in 0.36.0, 2: see step()). Each step()
-// seeps mL into the fluid grid cell it sits on.
+// rate (mL/s this tick), spot (where the biopsy was taken, for the drawing), rev (1: as in 0.36.0, 2: see step()), tamponS (s a
+// balloon has held it, balloon.js), undone (times a balloon let go before the clot had set). Each step() seeps mL into the fluid
+// grid cell it sits on.
 //
 // Exports: BRISK (tuned values, each with its basis), TREATMENTS (one entry per drug: display name, dose-slider bounds and the
 // terms the model reads) and TREATS, the dose helpers fitDose/holdDose/doseMl/doseWords/doseWorks (all pure), and BriskSite.
@@ -34,6 +35,8 @@ export const BRISK = {
   racesBpm: { value: 11, basis: 'estimate' },
   chillsBpm: { value: 25, basis: 'estimate' },
   slowestBpm: { value: -35, basis: 'estimate' },
+  plugHolds: { value: 0.9, basis: 'estimate' },
+  setsS: { value: 180, basis: 'estimate' },
 };
 /**
  * What can be given. The dose is chosen in the menu: min to max in steps of step, starting at min, and it works in full from
@@ -80,6 +83,8 @@ export class BriskSite extends BleedingSite {
     this.pulled = 0;      // s that suction has been on the fresh clot
     this.calm = 0;        // how much of it the drugs hold back now, 0..1
     this.here = false;    // the tip lies on the way to the cell (the last step)
+    this.tamponS = 0;     // s that a balloon has held it (plug at or over plugHolds)
+    this.undone = 0;      // times a stubborn site opened again because the balloon let go before setsS
     this.pulse = null;    // where the heart is in its beat, -0.6 to 1 and 0 on average over a beat (patient.js pulse); rev 1: the rate of a stubborn site follows it; rev 2: only the drawing does; null: without the cues
   }
 
@@ -123,28 +128,37 @@ export class BriskSite extends BleedingSite {
     return { calm: 1 - bleeds, clot: 1 - clots };
   }
 
-  /** One tick. dt: s. slice: the slice the lens is in, or -1. tipR: mm. suction: 0..1. Mutates t, doses, here, wedged, calm, seal, pulled, stopped, stoppedS, again, lost, rate, and seeps mL into the fluid grid. Reads pulse (rev 1). */
-  step(dt, slice = -1, tipR = 0, suction = 0) {
+  /**
+   * One tick. dt: s. slice: the slice the lens is in, or -1. tipR: mm. suction: 0..1. plug: 0..1, how well a balloon closes the way
+   * out of the bleeding segment (balloon.js; 0 is none, and then every term is as it was without one). Mutates t, doses, here,
+   * wedged, calm, seal, pulled, stopped, stoppedS, again, undone, tamponS, lost, rate, and seeps mL into the fluid grid. Reads pulse (rev 1).
+   */
+  step(dt, slice = -1, tipR = 0, suction = 0, plug = 0) {
     const F = this.fluid, here = this._on(slice).length > 0;
     this.here = here;
     this.rate = 0;
     this.t += dt;
+    if (plug >= v('plugHolds')) this.tamponS += dt;
     for (const d of this.doses) if (d.left > 0) d.left -= dt;
     this.wedged = here ? smoothstep(0.62, 0.9, tipR / F.grid.cells[slice].r) : 0;
     const near = here && this.slotOf(slice) === this.slot; // in the segment itself
-    if (this.stopped) {
+    if (this.stopped && this.stubborn && this.tamponS > 0 && this.tamponS < v('setsS') && plug < v('plugHolds')) {
+      // stopped by a balloon that has let go before the clot has set
+      this.stopped = false; this.pulled = 0; this.undone++;
+      this.seal = v('holdsAtMost');
+    } else if (this.stopped) {
       this.pulled = near && suction > 0.4 ? this.pulled + dt : Math.max(0, this.pulled - dt);
       if (this.pulled < v('pullsS')) return;
       this.stopped = false; this.pulled = 0; this.again++;
       this.seal = 1 - v('againShare');
     }
-    const drugs = this._drugs(), clot = drugs.clot, W = this.wedged, holds = W + v('drugsSeal') * clot;
+    const drugs = this._drugs(), clot = drugs.clot, W = Math.max(this.wedged, plug), holds = W + v('drugsSeal') * clot; // (a balloon holds it as the wedge does)
     // rev 2: a site that never settles is one the drugs do not settle either, so stacking doses takes off no more than calmsAtMost of it
     const calm = this.rev >= 2 && this.stubborn ? Math.min(drugs.calm, v('calmsAtMost')) : drugs.calm;
     this.calm = calm;
     const eased = near && suction > 0.2 ? 1 - v('suckSlows') : 1;
-    // a stubborn site seals only to holdsAtMost, so it slows and stays: holding on and giving more never finishes it
-    const top = this.stubborn ? v('holdsAtMost') : 1;
+    // a stubborn site seals only to holdsAtMost, so it slows and stays: holding on and giving more never finishes it; a balloon lifts that cap by its plug
+    const top = this.stubborn ? v('holdsAtMost') + (1 - v('holdsAtMost')) * plug : 1;
     this.seal = Math.min(top, Math.max(0, this.seal + (W >= SHUT || clot > 0.2 ? (holds * eased * dt) / v('sealsS') : -dt / v('loosensS'))));
     if (this.seal >= 1) { this.stopped = true; this.stoppedS = this.t; return; }
     // rev 1: a site that never settles runs with the beat, by up to half again (0 on average over a beat: the mean rate is the same).

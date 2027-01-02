@@ -28,7 +28,7 @@ export class TouchControls {
       <div class="tc-advance" aria-label="Advance and withdraw"><div class="tc-track"></div><div class="tc-thumb"></div><span>Advance</span></div>
       <div class="tc-dial" aria-label="Rotate scope"><div class="tc-dial-mark"></div><span>Rotate</span></div>
       <div class="tc-buttons tc-hold">
-        <button data-hold="suction">Suction</button><button data-hold="flush">Instill Solution</button><button data-b="pot" hidden>Seal pot</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button><button data-b="help" hidden>Help</button><button data-b="oxygen">Oxygen</button>
+        <button data-hold="suction">Suction</button><button data-hold="flush">Instill Solution</button><button data-b="pot" hidden>Seal pot</button><button data-b="balloon" hidden>Balloon</button><button data-b="spray">Lignocaine</button><button data-b="jaw" hidden>Jaw thrust</button><button data-b="help" hidden>Help</button><button data-b="oxygen">Oxygen</button>
       </div>
       <div class="tc-buttons">
         <button data-b="recentre">Recentre</button><button data-b="fine">Fine</button>
@@ -121,12 +121,13 @@ export class TouchControls {
 
   show(on) { if (this.el) this.el.style.display = on ? '' : 'none'; }
 
-  /** The buttons for the jaw thrust and the call for help: for each, null where it does nothing, or whether it is on; the prongs, L/min; and pot, whether there is one to seal. */
+  /** The buttons for the jaw thrust and the call for help: for each, null where it does nothing, or whether it is on; the prongs, L/min; pot, whether there is one to seal; and balloon, whether the run has one. */
   setRescue(o) {
     const now = JSON.stringify(o);
     if (!this.el || this._rescue === now) return;
     this._rescue = now;
     this.el.querySelector('[data-b="pot"]').hidden = !o.pot;
+    this.el.querySelector('[data-b="balloon"]').hidden = !o.balloon;
     for (const k of ['jaw', 'help']) { const b = this.el.querySelector(`[data-b="${k}"]`); b.hidden = o[k] === null; b.classList.toggle('on', !!o[k]); }
     const ox = this.el.querySelector('[data-b="oxygen"]');
     ox.textContent = o.oxygen ? `O\u2082 ${o.oxygen}` : 'Oxygen'; ox.classList.toggle('on', !!o.oxygen);

@@ -62,7 +62,6 @@ export function buildStart(app, o) {
     $('start-targets-row').hidden = !target;
     $('start-case-row').hidden = !lavage;
     $('start-bleed-row').hidden = !bleed;
-    $('start-bleed-note').hidden = !bleed || bleedModeOf(bleedSel.value) === 'easy';
     $('start-secretions-row').hidden = own; // (the case brings its own)
     whereSel.querySelector('option[value="lost"]').disabled = own;
     if (own && whereSel.value === 'lost') whereSel.value = 'trachea';

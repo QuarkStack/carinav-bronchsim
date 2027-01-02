@@ -3,7 +3,7 @@
 // watches: when the scope was wedged and for how long, what was given and whether it got there, and how the patient was.
 // The results say what was done and what it did; nothing is scored yet.
 
-import { BriskSite, TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
+import { BriskSite, BRISK, TREATMENTS, doseWords } from '../scope/brisk-bleed.js';
 import { BleedCues, CUE_WORDS, CUES } from './bleed-cues.js';
 import { biopsySpot } from './bleed-spot.js';
 
@@ -79,7 +79,7 @@ export class BleedRun {
       for (const e of this.cues.take()) this.news.push(`cue-${e}`);
     }
     if (S.stopped) { this.nowS = 0; return; }
-    if (S.wedged >= B('wedged')) {
+    if (S.wedged >= B('wedged') || care.plug >= BRISK.plugHolds.value) { // (a balloon that closes the way out holds it as the wedge does)
       if (this.firstS === null) this.firstS = S.t;
       this.heldS += dt; this.nowS += dt + this._off; this._off = 0;
       this.longestS = Math.max(this.longestS, this.nowS);
@@ -89,11 +89,11 @@ export class BleedRun {
     }
   }
 
-  /** Where the run has got to, for the practice notes: 'go', 'stay', 'wedge', 'hold', 'clear'. inside: the tip is in the segment. */
-  stage(inside) {
+  /** Where the run has got to, for the practice notes: 'go', 'stay', 'wedge', 'hold', 'clear'. inside: the tip is in the segment; plug: what a balloon closes (care.plug). */
+  stage(inside, plug = 0) {
     if (!this.site) return inside ? 'stay' : 'go';
     if (this.site.stopped) return 'clear';
-    return this.site.wedged >= B('wedged') ? 'hold' : 'wedge';
+    return this.site.wedged >= B('wedged') || plug >= BRISK.plugHolds.value ? 'hold' : 'wedge';
   }
 
   /** For the results. count: care.count; O: the patient's oxygen in the summary; ends: what ended the run, or null. */
@@ -115,7 +115,7 @@ export function bleedRemarks(b) {
   const good = [], bad = [], W = b.wedge, n = (k, one, more) => `${k} ${k === 1 ? one : more}`;
   if (b.biopsyS === null) return [{ ok: false, text: `The scope never settled in ${b.slot}, so no biopsies were taken.` }];
   const say = (ok, text) => (ok ? good : bad).push({ ok, text });
-  if (b.stubborn && !b.stopped) say(false, `It slowed but never settled. Some do not: the clot keeps washing off the raw vessel, and no length of wedging and no further dose will finish it. That is when the next step is tamponade, a balloon blocker in ${b.slot} with senior help, which this version cannot do yet.`);
+  if (b.stubborn && !b.stopped) say(false, `It slowed but never settled. Some do not: the clot keeps washing off the raw vessel, and no length of wedging and no further dose will finish it. That is when the next step is tamponade, a balloon blocker in ${b.slot} with senior help${b.balloon ? (b.balloon.passes ? '.' : '. The balloon was not used.') : ', which this run did not have.'}`);
   if (W.firstS === null) say(false, 'The scope was never wedged in the bleeding segment, so nothing held the blood back.');
   else say(W.firstS <= B('promptS'), W.firstS <= 1 ? 'Already wedged when it began to bleed.' : `Wedged ${Math.round(W.firstS)} s after it began to bleed.`);
   if (W.firstS !== null) say(W.lost === 0, W.lost ? `The wedge was let go ${W.lost === 1 ? 'once' : `${W.lost} times`} before the bleeding had stopped. Each time the clot loosens and the blood runs on.` : `The wedge was held throughout (${clock(W.longestS)}).`);
@@ -131,8 +131,51 @@ export function bleedRemarks(b) {
     else say(false, `${K.outMl} mL of blood got out of the bleeding lobe, none of it as far as the other lung.`);
   }
   for (const r of doseRemarks(b.treats)) say(r.ok, r.text);
+  for (const r of balloonRemarks(b)) say(r.ok, r.text);
   if (b.low < 90) say(b.noOxygenS <= 30, b.noOxygenS <= 30 ? 'Oxygen was on in time.' : `SpO₂ was under 90% for ${Math.round(b.noOxygenS)} s with no oxygen on.`);
   return [...good, ...bad];
+}
+
+/**
+ * What the balloon did, in sentences, good first; none when the run had no balloon or it was not passed. b: summary.bleed. The
+ * seconds it held it (tamponS) and the times it let go too soon (undone) come from the bleeding site.
+ */
+export function balloonRemarks(b) {
+  const L = b.balloon, out = [];
+  if (!L || !L.passes) return out;
+  const say = (ok, text) => out.push({ ok, text }), times = (k) => (k === 1 ? 'once' : `${k} times`);
+  if (L.sealedS > 0) say(true, `The balloon closed the way out of ${b.slot} for ${clock(L.sealedS)}.`);
+  else if (!L.inflations) say(false, 'The balloon was passed but never inflated.');
+  else if (L.maxMl < 0.2) say(false, `The balloon never held: ${L.maxMl.toFixed(1)} mL is too small for a segment this size, where about 0.2 to 0.3 mL seals it.`);
+  else say(false, `The balloon never closed the way out of ${b.slot}: it sat in an airway that does not lead there, or was let down at once.`);
+  if (L.tamponS >= BRISK.setsS.value) say(true, `It was kept up for ${clock(L.tamponS)} with the seal on, long enough for the clot to set.`);
+  if (L.undone) say(false, `The balloon was let down before the clot had set (${times(L.undone)}), and the bleeding came back. In this drill it needs about 3 minutes up, then deflate it and look.`);
+  if (L.overS > 0) say(false, `The balloon was overstretched for ${Math.round(L.overS)} s: it was bigger than the airway it sat in. About 0.2 to 0.3 mL is enough in a segment this size.`);
+  if (L.blocked && L.blocked.length) say(false, `It also shut off ${L.blocked.join(', ')}, which were not bleeding. The nearer the bleeding segment it sits, the fewer healthy segments it blocks.`);
+  if (L.dragged) say(false, `The scope was drawn back too far and took the balloon with it (${times(L.dragged)}).`);
+  if (L.pushed) say(false, `The scope ran on into the balloon and pushed it out of place (${times(L.pushed)}).`);
+  return out;
+}
+
+/**
+ * What to do with the balloon now, for the practice notes: { code, points }, or null when there is nothing to say. b: the
+ * balloon's readout (scope/balloon.js), in the channel; S: the bleeding site; slot: the segment that bleeds.
+ */
+function balloonNotes(b, S, slot) {
+  const long = S.tamponS >= BRISK.setsS.value, up = b.ml > 0.02 || b.target > 0.02;
+  if (!up) {
+    if (S.stopped && long) return { code: 'd', points: ['It has stayed dry with the balloon down. Take the balloon out of the channel, clear the blood out of the other airways, then Esc and Finish.'] };
+    if (!S.stopped && S.undone) return { code: 'r', points: ['The bleeding came back when the balloon was let down. Inflate it again and leave it up for longer.'] };
+    if (!S.stopped) return { code: 'i', points: ['The balloon is in the channel. Inflate it: about 0.2 to 0.3 mL fills a segment 5 mm across. Less leaks past, and more overstretches it.'] };
+    return null;
+  }
+  if (b.stretch >= 0.5) return { code: 'x', points: ['The balloon is overstretched. Let some out: about 0.2 to 0.3 mL is enough for a segment this size.'] };
+  if (b.grip < 0.5) return { code: 's', points: ['The balloon is too small to hold here. Add volume, 0.1 mL at a time.'] };
+  if (b.hold < 0.9) return { code: 'l', points: ['The balloon is leaking past. Add a little more volume.'] };
+  if (!b.covers) return { code: 'n', points: [`The balloon is sealed in an airway that does not lead to ${slot}. Let it down, take it out, and pass it again while the scope is wedged in ${slot}.`] };
+  if (!S.stopped) return { code: 'h', points: ['The balloon is holding. Give it a few seconds, with the scope where it is.'] };
+  if (!long) return { code: 'u', points: ['The bleeding has stopped with the balloon up. In this drill, leave it up for about 3 minutes, then deflate it and look.', 'Keep the other lung clear and the oxygen on.'] };
+  return { code: 'k', points: ['It has been up long enough. Deflate the balloon and look at the segment for fresh blood.', 'If it comes back, inflate the balloon again and leave it up for longer.'] };
 }
 
 /**
@@ -163,9 +206,9 @@ export function doseRemarks(treats) {
   return out;
 }
 
-/** What to do now, for the practice mode: { id, title, points }. inside: the tip is in the segment. */
-export function bleedNotes(run, inside, care) {
-  const { slot, words } = run.case, st = run.stage(inside), S = run.site, given = S ? S.doses.length : 0, min = Math.floor(run.nowS / 60), most = TREATMENTS.adr.most;
+/** What to do now, for the practice mode: { id, title, points }. inside: the tip is in the segment; balloon: the balloon's readout, or null when this run has none. */
+export function bleedNotes(run, inside, care, balloon = null) {
+  const { slot, words } = run.case, st = run.stage(inside, care.plug), S = run.site, given = S ? S.doses.length : 0, min = Math.floor(run.nowS / 60), most = TREATMENTS.adr.most;
   // held a good while, several doses in, and this one is not going to seal: say so rather than ask for more of the same
   const stuck = !!(S && S.stubborn && !S.stopped && given >= 3 && run.nowS >= B('stuckS'));
   const plan = `The biopsies are from ${slot}, the ${words}.`;
@@ -176,11 +219,14 @@ export function bleedNotes(run, inside, care) {
     hold: [
       'Hold the wedge. Red-out is expected, and there is no need to see. Leave the suction off: the clot has to set.',
       given === 0 ? 'Open the Instill Solution menu, set the dose with \u2190 \u2192, and give cold saline, 5 to 10 mL. Let it lie there.' : given < 3 ? 'Repeat the cold saline. If it goes on, tranexamic acid 100 mg, then adrenaline 100 mcg.' : `Give each treatment time to work. Adrenaline: ${care.treated.adr} of ${most} doses given.`,
-      ...(stuck ? ['It is not settling. Hold the wedge all the same, keep the other lung clear and the oxygen on, and get senior help: a bleed that does this needs tamponade, a balloon blocker in the segment, which the simulator cannot do yet.'] : []),
+      ...(stuck ? [`It is not settling. Hold the wedge all the same, keep the other lung clear and the oxygen on, and get senior help: a bleed that does this needs tamponade, a balloon blocker in the segment. ${balloon ? `Open the balloon card and pass the balloon down the channel while the scope is wedged in ${slot}.` : 'This run was recorded without one.'}`] : []),
       ...(min ? [`Held for ${min} min so far.`] : []),
     ],
     clear: ['Draw back slowly and watch the segment for fresh blood.', `Leave the clot in ${slot} alone. Clear the blood out of the other airways, right and left, with short suction and small flushes.`, 'Then Esc and Finish for the results.'],
   }[st];
   const came = run.cues ? run.cues.fired() : [];
-  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}${stuck ? '-stuck' : ''}` : ''}${came.length ? `-${came.map((c) => c.kind[0]).join('')}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: [...came.map((c) => `At ${clock(c.at)}: ${CUE_WORDS[c.kind](c.by)}`), ...now] };
+  // with the balloon in the channel its notes come first and stand for the stage's (the wedge is not what holds it now)
+  const bn = balloon && balloon.state !== 'out' && S && ['wedge', 'hold', 'clear'].includes(st) ? balloonNotes(balloon, S, slot) : null;
+  if (bn) now.splice(0, now.length, ...bn.points, ...(st === 'hold' && min ? [`Held for ${min} min so far.`] : []));
+  return { id: `bleed-${st}-${st === 'hold' ? `${Math.min(given, 3)}-${min}${stuck ? '-stuck' : ''}` : ''}${bn ? `-b${bn.code}` : ''}${came.length ? `-${came.map((c) => c.kind[0]).join('')}` : ''}`, title: { go: `Biopsy: go to ${slot}`, stay: `Biopsy: ${slot}`, wedge: 'It is bleeding: wedge the scope', hold: 'Hold the wedge', clear: S && S.again ? 'The bleeding has stopped again' : 'The bleeding has stopped' }[st], points: [...came.map((c) => `At ${clock(c.at)}: ${CUE_WORDS[c.kind](c.by)}`), ...now] };
 }

@@ -4,7 +4,7 @@
 // dialog edits it. Settings are not recorded in replays: they shape the control frames, and the frames are.
 
 export const SETTINGS_KEY = 'bronchsim.controls';
-export const SETTINGS_VERSION = 11;
+export const SETTINGS_VERSION = 12;
 
 /** Actions a controller button or a key can be given. Held actions act while down; the rest act on the press. */
 export const ACTIONS = {
@@ -25,6 +25,7 @@ export const ACTIONS = {
   suction: { label: 'Suction', held: true },
   flush: { label: 'Instill Solution: opens the menu, then gives the choice', held: true },
   pot: { label: 'Seal the specimen pot (lavage)' },
+  balloon: { label: 'Balloon blocker (bleeding drill): opens the card, then gives the choice' },
   vacuum: { label: 'Wall suction: 150 or 80 mmHg' },
   spray: { label: 'Lignocaine: one 2 mL dose' },
   jaw: { label: "Jaw thrust with Larson's manoeuvre: tap for on and off, or hold" },
@@ -48,7 +49,7 @@ export const PAD_BUTTONS = [
 
 /** Keyboard actions, in the order the dialog lists them. */
 export const KEY_ACTIONS = ['advance', 'withdraw', 'rollLeft', 'rollRight', 'tipUp', 'tipDown', 'leverNeutral', 'fine',
-  'suction', 'vacuum', 'flush', 'pot', 'spray', 'jaw', 'help', 'oxygen', 'recentre', 'labels', 'overview', 'pause', 'name'];
+  'suction', 'vacuum', 'flush', 'pot', 'balloon', 'spray', 'jaw', 'help', 'oxygen', 'recentre', 'labels', 'overview', 'pause', 'name'];
 
 /** Keys the page keeps for itself (the aids that have a key of their own, sound, the outside view, the debug panel, start). */
 export const RESERVED_KEYS = {
@@ -219,7 +220,7 @@ export function defaultSettings() {
     keys: {
       advance: ['ArrowUp'], withdraw: ['ArrowDown'], rollLeft: ['ArrowLeft'], rollRight: ['ArrowRight'],
       tipUp: ['KeyW'], tipDown: ['KeyS'], leverNeutral: ['Space'], fine: ['ShiftLeft', 'ShiftRight'],
-      suction: ['KeyQ'], vacuum: ['KeyV'], flush: ['KeyF'], pot: ['KeyE'], spray: ['KeyG'], jaw: ['KeyJ'], help: ['KeyH'], oxygen: ['KeyX'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
+      suction: ['KeyQ'], vacuum: ['KeyV'], flush: ['KeyF'], pot: ['KeyE'], balloon: ['KeyB'], spray: ['KeyG'], jaw: ['KeyJ'], help: ['KeyH'], oxygen: ['KeyX'], recentre: ['KeyR'], labels: ['KeyL'], overview: ['KeyO'], pause: ['Escape'], name: ['KeyN'],
     },
     // controller sticks: response curve, dead zone, and the stick lever's mode. Hold (the lever stays where the
     // stick leaves it, like the real lever) is the default since feedback of 08/12/2026; L3 switches to spring-back
@@ -276,10 +277,10 @@ export function mergeSettings(saved) {
   // version 6 (22/12/2026) added the saline flush, on R2 and F, version 7 (23/12/2026) lignocaine, on Create and G, and
   // versions 8 and 9 (24/12/2026) the jaw thrust, on D-pad left and J, and the call for help, on D-pad right and H, and version 10
   // (25/12/2026) oxygen by nasal prongs, on R3 and X, and version 11 (27/12/2026) sealing a specimen pot, on E, and the wall
-  // suction, on V (keys alone: the controller has no button left, so Name, which does nothing in the other drills, seals the pot): a button
+  // suction, on V (keys alone: the controller has no button left, so Name, which does nothing in the other drills, seals the pot), and version 12 (02/01/2027) the balloon blocker of the bleeding drill, on B (keys alone: Name opens its card there): a button
   // that was still free gets it, and the key does unless it had been given to something else (then the action has no key
   // until one is chosen)
-  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ'], [9, 'help', 'dpadRight', 'KeyH'], [10, 'oxygen', 'r3', 'KeyX'], [11, 'pot', null, 'KeyE'], [11, 'vacuum', null, 'KeyV']]) {
+  for (const [from, action, button, key] of [[6, 'flush', 'r2', 'KeyF'], [7, 'spray', 'create', 'KeyG'], [8, 'jaw', 'dpadLeft', 'KeyJ'], [9, 'help', 'dpadRight', 'KeyH'], [10, 'oxygen', 'r3', 'KeyX'], [11, 'pot', null, 'KeyE'], [11, 'vacuum', null, 'KeyV'], [12, 'balloon', null, 'KeyB']]) {
     if (!isObj(saved) || (saved.version ?? 1) >= from) continue;
     if (s.buttons[button] === 'none' && !Object.values(s.buttons).includes(action)) s.buttons[button] = action;
     if (KEY_ACTIONS.some((a) => a !== action && (s.keys[a] || []).includes(key))) s.keys[action] = [];

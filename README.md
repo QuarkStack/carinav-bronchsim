@@ -1,12 +1,12 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.37.4-m5) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.38.0-m5) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
 frequencies, a private airway file option read on your own computer, and five drills: enter all 18 bronchopulmonary
 segments and come back to the trachea, name each opening on the way down (scored on the steps of a published
-inspection checklist), drive to a target segment, do a bronchoalveolar lavage in one of three cases (scored on seven steps), or stop the bleeding after a biopsy (choosing the dose of each drug), in practice mode or training mode (every aid hidden until the
+inspection checklist), drive to a target segment, do a bronchoalveolar lavage in one of three cases (scored on seven steps), or stop the bleeding after a biopsy (choosing the dose of each drug, and passing a balloon blocker if it will not settle), in practice mode or training mode (every aid hidden until the
 results). A run can start in the trachea or at the mouth. Water, mucus, blood and fog collect on the lens and can be
 cleared with a wipe on the wall, a saline flush, suction or gauze. Saline and lignocaine run down the airways with gravity, pool and have to be sucked out, in the throat and the larynx too. A run can start with dilute or mucoid secretions, thick mucus, a mix of them, blood, or a segment that bleeds. For a lavage, saline goes in as aliquots of 20, 30 or 60 mL, suction reads in mmHg, and what comes back collects in up to five specimen pots. From the
 mouth, the vocal cords open and close with each breath; the patient coughs when the airway is touched, which is heard and narrows the airways, and lignocaine down the scope
@@ -66,7 +66,7 @@ One file per subject, in `docs/`:
   stepping, readouts; `rod-solve.js` solves the whole chain at once, block tridiagonal, so the shaft has the stiffness
   that is set; `rod-contact.js` holds clearance, contact, friction anchors and the hard limit; both are mixed into
   `ScopeRod.prototype`; `rod-units.js` has the force unit). `lens-care.js` is the lens, the flush and the suction, `lavage.js` the aliquots' limits and the specimen pots, `fluid.js`
-  the fluid in the airways, `alveoli.js` what a lavage washes out of the lung, `secretions.js` and `bleeding.js` what else is in it, `brisk-bleed.js` the bleeding after a biopsy and what stops it, `draw-up.js` and `bubbles.js` what
+  the fluid in the airways, `alveoli.js` what a lavage washes out of the lung, `secretions.js` and `bleeding.js` what else is in it, `brisk-bleed.js` the bleeding after a biopsy and what stops it, `balloon.js` the balloon blocker passed down the channel, `draw-up.js` and `bubbles.js` what
   suction brings up, `patient.js` the breathing, the cough and what lignocaine numbs, `spasm.js` laryngospasm, `oxygen.js`
   the oxygen level, `alarm.js` the monitor's alarms, `rescue.js` what can be done at the bedside and `throat.js` a relaxed throat
 - `src/audio`, `audio`: the sounds of a run: the recordings of the patient, and the monitor, suction and room, which are made as they go

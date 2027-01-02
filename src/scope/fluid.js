@@ -276,6 +276,7 @@ export class AirwayFluid {
     this.wet = false;
     this.shut = false; // nothing runs on into the small airways (while old secretions settle)
     this.block = -1; this.blockBy = 1; // the slice the tip is in, and how much of it the scope leaves open
+    this.plugLink = -1; this.plugOpen = 1; // the link a balloon plugs (into its slice), and the share of it left open (balloon.js)
     this.version = 0;
     this.resets = 0;   // places emptied because their numbers went wrong; should stay 0
   }
@@ -447,6 +448,13 @@ export class AirwayFluid {
     this.blockBy = i < 0 ? 1 : Math.max(0.02, 1 - (r / this.grid.cells[i].r) ** 2);
   }
 
+  /** A plug in the airway at slice i, leaving open share of the link into it (0..1); i < 0 takes it out. */
+  plugAt(i, open = 0) {
+    const { cells, links } = this.grid;
+    this.plugLink = i < 0 ? -1 : cells[i].links.find((l) => links[l].b === i) ?? -1;
+    this.plugOpen = this.plugLink < 0 ? 1 : clamp(open, 0, 1);
+  }
+
   step(dt) {
     if (!this.wet) return;
     const { cells, links, stores } = this.grid, v = this.v, gel = this.gel, lv = this.lv, C = this.set.runMmS;
@@ -469,6 +477,7 @@ export class AirwayFluid {
         const x = Math.min(1, over / (2 * r));
         let area = Math.PI * r * r * Math.min(1, 1.3 * x * Math.sqrt(x));
         if (from === this.block || to === this.block) if (l === this._behind()) area *= this.blockBy * Math.sqrt(this.blockBy);
+        if (l === this.plugLink) area *= this.plugOpen;
         if (this._pull > 0 && to === b && this._pulled[b]) area *= 1 - this._pull; // suction holds it up
         const s = Math.min(FASTEST, C * Math.sqrt(drop / mm) * Math.min(1, Math.pow(over / 2, 2 / 3))) * this._ease(from);
         const even = drop / (1 / this._area(from) + 1 / this._area(to));
@@ -526,13 +535,13 @@ export class AirwayFluid {
     for (let i = 0; i < v.length; i++) {
       let left = Math.min(v[i] - DRY, v[i] + gel[i] - TOPS * cells[i].full);
       if (!(left > 0)) continue;
-      const seen = this._seen, mark = ++this._mark, shut = this.blockBy < 0.1 ? this._behind() : -1, q = (this._queue ||= []), ends = [];
+      const seen = this._seen, mark = ++this._mark, shut = this.blockBy < 0.1 ? this._behind() : -1, plugged = this.plugOpen < 0.1 ? this.plugLink : -1, q = (this._queue ||= []), ends = [];
       q.length = 0; q.push(i); seen[i] = mark;
       for (let a = 0; a < q.length && left > 0; a++) {
         if (cells[q[a]].store >= 0) ends.push(cells[q[a]].store);
         for (const l of cells[q[a]].links) {
           const j = links[l].a === q[a] ? links[l].b : links[l].a;
-          if (l === shut || seen[j] === mark) continue;
+          if (l === shut || l === plugged || seen[j] === mark) continue;
           seen[j] = mark;
           if (gel[j] > 0.95 * cells[j].full) continue; // a plug
           q.push(j);
@@ -672,7 +681,7 @@ export class AirwayFluid {
     for (let l = notch; l < links.length; l++) { // from the top down, so that nothing goes further than one slice at a time
       const { a, b } = links[l];
       if (v[b] < DRY) continue;
-      this._pass(b, a, v[b] * share(b) * (l === stop ? this.blockBy : 1));
+      this._pass(b, a, v[b] * share(b) * (l === stop ? this.blockBy : 1) * (l === this.plugLink ? this.plugOpen : 1));
       this.stir[a] = Math.max(this.stir[a], k); this.stir[b] = Math.max(this.stir[b], k);
     }
     this.version++;

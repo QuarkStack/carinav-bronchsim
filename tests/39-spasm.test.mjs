@@ -117,11 +117,11 @@ test('the jaw thrust: a tap keeps it on until the next, a longer press only whil
 });
 
 test('its key is J and its button D-pad left, H and D-pad right call for help, and X and R3 give oxygen; saves from before gain them unless they were in use', () => {
-  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 11);
+  const d = defaultSettings(); assert.equal(SETTINGS_VERSION, 12);
   for (const [action, button, key, before, text, always] of [['jaw', 'dpadLeft', 'KeyJ', 7, 'Jaw thrust'], ['help', 'dpadRight', 'KeyH', 8, 'Call for help'], ['oxygen', 'r3', 'KeyX', 9, 'Oxygen', true]]) {
     assert.deepEqual([d.keys[action], d.buttons[button]], [[key], action]); assert.ok(ACTIONS[action] && KEY_ACTIONS.includes(action));
     const old = (change) => { const s = defaultSettings(); s.version = before; delete s.keys[action]; s.buttons[button] = 'none'; change(s); return mergeSettings(s); };
-    const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys[action], plain.buttons[button]], [11, [key], action]);
+    const plain = old(() => {}); assert.deepEqual([plain.version, plain.keys[action], plain.buttons[button]], [12, [key], action]);
     const used = old((s) => { s.buttons[button] = 'clock'; s.keys.recentre = [key]; }); assert.deepEqual([used.buttons[button], used.keys[action], used.keys.recentre], ['clock', [], [key]]);
     for (const kind of ['keys', 'pad']) { const has = (on) => legendItems(d, { kind, [action]: on }).some((x) => x.text === text); assert.equal(has(true), true); assert.equal(has(false), !!always, always ? 'oxygen can be given in any run' : 'only in a run it matters in'); }
   }

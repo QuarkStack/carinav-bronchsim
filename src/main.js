@@ -56,6 +56,8 @@ import { loading } from './ui/loading.js';
 import { $, el, lowerFirst } from './ui/dom.js';
 import { PadMenu } from './ui/pad-menu.js';
 import { SalineMenu, CHOICES, BLEED_CHOICES } from './ui/saline-menu.js';
+import { BalloonMenu, BALLOON_LINES } from './ui/balloon-menu.js';
+import { whyNot } from './scope/balloon.js';
 import { LAVAGE } from './scope/lavage.js';
 import { Legend, actionCaps } from './ui/legend.js';
 import { newSeedString, makeRng } from './rng.js';
@@ -81,7 +83,7 @@ const app = {
   // drill: 'segment-reach' or 'name-as-you-go' (aim at an opening and name it; scored on checklist steps 4 to 10);
   // sideFirst: the lung the trainee plans to do first; namer: the open choices card { branch, options, sel }
   // or 'target', or 'lavage' (one of three cases, balCase: drills/bal-cases.js)
-  drillType: 'segment-reach', balCase: BAL_IDS[0], bleedMode: 'easy', sideFirst: 'R', namer: null,
+  drillType: 'segment-reach', balCase: BAL_IDS[0], bleedMode: 'average', sideFirst: 'R', namer: null,
   aidUse: null, // per aid while a live run is on: { s: seconds shown while running, on: times switched on }
   last: null, // { buffer, summary, header, hash }
   bench: null, // the speed test while it is on: { i, name, run (null while the next preset is made ready), meter, end(stopped) }
@@ -141,7 +143,7 @@ function applySettings() {
 /** The naming drill is on: its Name control is worth showing. */
 const namingOn = () => (app.drill ? !!(app.drill.naming && app.mode === 'live') : app.drillType === 'name-as-you-go');
 /** The legend along the bottom: the keys or buttons of the device used last, as they are set now. */
-function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm), lavage: potsOn() })) fitLegend(); }
+function showLegend() { if (legend.show(settings, { kind: app.inputKind, naming: namingOn(), gyro: ds.connected && !ds.stale && ds.gyroEnabled, jaw: !!(app.drill && app.drill.jawMatters), help: !!(app.drill && app.drill.spasm), lavage: potsOn(), balloon: !!(app.drill && app.drill.balloon && app.mode === 'live') })) fitLegend(); }
 /** A lavage has begun in this live run: there are specimen pots. */
 const potsOn = () => !!(app.drill && app.mode === 'live' && app.drill.care.trap.on);
 
@@ -271,6 +273,12 @@ window.addEventListener('keydown', (e) => {
     const n = /^Digit([1-9])$/.exec(e.code);
     if (n) { saline.choose(Number(n[1]) - 1); return; } // it only lights the line: the control that opened the menu gives it
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); saline.nudge(e.code === 'ArrowRight' ? 1 : -1); return; }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); return; }
+  }
+  if (balloonMenu.open && !app.overlay && !app.dialog) { // the same keys as the Instill Solution menu: they light a line or set the volume, and the control that opened the card gives
+    const n = /^Digit([1-9])$/.exec(e.code);
+    if (n) { balloonMenu.choose(Number(n[1]) - 1); return; }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); balloonMenu.nudge(e.code === 'ArrowRight' ? 1 : -1); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); return; }
   }
   if (app.namer && /^Digit[1-4]$/.test(e.code)) { commitName(Number(e.code.slice(5)) - 1); return; }
@@ -459,7 +467,7 @@ function newRun() {
     mode: app.runMode, drill: app.drillType, sideFirst: app.sideFirst, markers: { ...settings.markers },
     ...(app.drillType === 'target' ? { targets: drawTargets(app.targetChoice) } : {}),
     ...(app.drillType === 'lavage' ? { balCase: app.balCase } : {}),
-    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true, bleedRev: 2 } : {}),
+    ...(app.drillType === 'bleed' ? { bleedMode: app.bleedMode, cues: true, bleedRev: 2, balloon: true } : {}),
     ...(lostStart ? { lostStart } : {}),
     ...(app.startWhere === 'mouth' && app.upper ? { start: 'mouth' } : {}), secretions: app.secretions, coughs: app.coughs, moves: app.moves,
     lignocaine: app.lignocaine, spasm: app.spasm, throat: app.throat,
@@ -479,7 +487,7 @@ function newRun() {
   app.shownTarget = undefined;
   hud.setTarget(planLine(app.drill, app.runMode === 'training'));
   app.mode = 'live';
-  closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); app.wallMmHg = LAVAGE.fullMmHg.value;
+  closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); balloonMenu.reset(); app.wallMmHg = LAVAGE.fullMmHg.value;
   rumbleGate.reset();
   bumps.reset(); pushBumps.reset();
   // training and the naming drill start every run with all aids hidden; practice reach turns them back on after
@@ -522,7 +530,7 @@ function planLine(d, training) { return d.bal ? caseLine(d.bal.case, training) :
 
 /** A case's notes: what to do now, in the learning points' place. */
 function caseNotes(d, live) {
-  if (d.bleed) return bleedNotes(d.bleed, d.scorer.slots[d.bleed.case.slot].inside, d.care);
+  if (d.bleed) return bleedNotes(d.bleed, d.scorer.slots[d.bleed.case.slot].inside, d.care, d.balloon ? d.balloon.readout() : null);
   if (!d.bal) return null;
   const b = live && app.airway.byId[live.branch];
   return balNotes(d.bal, d.care, (b && b.slot) || null);
@@ -711,7 +719,7 @@ function cardPress(c, f) {
 
 // ---------------------------------------------------------------- saline, the wall suction and the specimen pots
 const saline = new SalineMenu($('saline'), pushSaline);
-app.menuInputKind = () => { if (saline.open) saline.setHelp(...salineHelp()); }; // the cap follows the device used (set here: the menu does not exist when the page starts)
+app.menuInputKind = () => { if (saline.open) saline.setHelp(...salineHelp()); if (balloonMenu.open) balloonMenu.setHelp(...balloonHelp()); }; // the cap follows the device used (set here: the menu does not exist when the page starts)
 const pushes = { was: false }; // the Instill Solution control was down last tick
 
 /** A line of the menu was chosen: the flush, an aliquot or a treatment, each of the dose it was set to, and each goes in to the end. */
@@ -743,6 +751,38 @@ function salineHelp() {
   if (app.inputKind === 'touch') return ['', []];
   const onPad = app.inputKind === 'pad';
   return [`${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${saline.choices.length}`} to choose, ← → for the dose. ${onPad ? 'Circle' : 'Esc'} to close.`, actionCaps(settings, 'flush', app.inputKind)];
+}
+
+// ---------------------------------------------------------------- the balloon blocker of the bleeding drill (scope/balloon.js)
+const balloonMenu = new BalloonMenu($('balloon'), pickBalloon);
+const balloonCard = {}; // what the controls last did on the balloon card
+
+/** The balloon control (B, Name, the Balloon button): it opens the card. f: this tick's frame. */
+function balloonPressed(d, f) {
+  if (!d || !d.balloon || app.mode !== 'live' || d.rescue.out) return;
+  if (d.phase !== 'running') { toast('Nothing is bleeding yet.', 3000); return; }
+  Object.assign(balloonCard, { prevAdv: f.advance, prevPad: padMenu() });
+  balloonMenu.sync(d.balloon.readout(), d.mode !== 'training');
+  balloonMenu.show(...balloonHelp());
+}
+/** The small text under the balloon card and the cap of the control that gives the lit line, for the device used last. */
+function balloonHelp() {
+  if (app.inputKind === 'touch') return ['', []];
+  const onPad = app.inputKind === 'pad', own = actionCaps(settings, 'balloon', app.inputKind);
+  const caps = onPad && !own.length ? actionCaps(settings, 'name', 'pad') : own; // (Name opens it on a controller that has no button of its own for it)
+  return [`${onPad ? '↑ ↓' : `↑ ↓ or 1 to ${BALLOON_LINES.length}`} to choose, ← → for the volume. ${onPad ? 'Circle' : 'Esc'} to close.`, caps];
+}
+/** A line of the balloon card was chosen, as the act it gives: do it, and say what happened or why it could not be done. */
+function pickBalloon(act) {
+  const d = app.drill;
+  if (!d || !d.balloon || app.mode !== 'live') return;
+  d.balloonWhy = '';
+  if (d.act(act)) {
+    toast(act === 'balloon:pass' ? 'The balloon is passed down the channel.' : act === 'balloon:out' ? 'The balloon is out of the channel.'
+      : act === 'balloon:0' ? 'Deflating the balloon.' : `Inflating the balloon to ${act.slice(8)} mL.`, 3000);
+    return;
+  }
+  toast(whyNot(d.balloonWhy, d.balloon.channelMm) || 'That cannot be done now.', 5000);
 }
 
 /** The suction on the wall, turned down for a lavage and up again: a page control, as the frames keep the pressure at the tip. */
@@ -792,7 +832,7 @@ function startReplay(buffer) {
     app.drill = new ReachDrill({ airway: app.airway, sdf: app.sdf, scopes: app.data.scopes, scoring: app.data.scoring, ...optionsOf(h) });
     app.shownTarget = undefined;
     hud.setTarget(planLine(app.drill, false));
-    closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES);
+    closeNamer(); saline.reset(app.drill.bleed ? BLEED_CHOICES : CHOICES); balloonMenu.reset();
     beginView(app.drill);
     app.mode = 'replay';
     setAllAids(true); // a replay is for review: every aid on (the next run sets them for its mode again)
@@ -1277,6 +1317,18 @@ function tick() {
     if (d.phase === 'running') advanceRun(d, { ...holding(snap), suction: f.suction });
     return;
   }
+  if (balloonMenu.open) {
+    // the same as the Instill Solution menu, suction on: the control that opened the card gives the line that is lit, and nothing else does
+    composer.restore(snap); composer.cancelNeutral();
+    if (!d || app.mode !== 'live' || d.rescue.out || !d.balloon || d.phase !== 'running') { balloonMenu.close(); return; }
+    const k = cardPress(balloonCard, f);
+    if (f.buttons & BTN.pause || k === 'close') balloonMenu.close();
+    else if (f.buttons & (BTN.balloon | BTN.name)) balloonMenu.pick();
+    else if (k === 'up' || k === 'down') balloonMenu.move(k === 'up' ? -1 : 1);
+    else if (k === 'left' || k === 'right') balloonMenu.nudge(k === 'right' ? 1 : -1);
+    if (d.phase === 'running') { balloonMenu.sync(d.balloon.readout(), d.mode !== 'training'); advanceRun(d, { ...holding(snap), suction: f.suction }); }
+    return;
+  }
   if (app.namer) {
     // the choices card is open: the scope holds still (the clock runs on), and the controls choose instead; a
     // mapped button pressed on the card does nothing to the scope (Circle is lever to neutral by default: its ease
@@ -1298,7 +1350,8 @@ function tick() {
     return;
   }
   const b = f.buttons;
-  if (b & BTN.name) { if (potsOn() && !d.naming) sealPot(); else openNamer(); }
+  if (b & BTN.name) { if (d && d.balloon) balloonPressed(d, f); else if (potsOn() && !d.naming) sealPot(); else openNamer(); }
+  else if (b & BTN.balloon) balloonPressed(d, f);
   if (b & BTN.pot) sealPot();
   if (b & BTN.vacuum) turnWall();
   if (b & BTN.labels) setAid('labels', !app.ui.labels);
@@ -1438,7 +1491,8 @@ function draw(dt) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov, d.patient.heave);
-  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs, pot: potsOn() });
+  if (inside && ro.balloon) hud.drawBalloon(octx, ro.balloon, app.sdf, lens, L.circle, scopeView.halfFov, d.patient.heave, d.mode !== 'training');
+  touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs, pot: potsOn(), balloon: !!d.balloon && app.mode === 'live' });
   const bed = app.mode === 'live' ? cardOf(d) : null, last = bed ? Math.max(...bed.lines.map((l) => l.n || 0)) : 0;
   care.show(bed, { pad: '↑ ↓ to choose, Cross to do it', keys: `1 to ${last}, or ↑ ↓ and Enter`, touch: '' }[app.inputKind]);
   document.body.classList.toggle('caring', care.shown); // (in the learning points' place)
@@ -1588,7 +1642,7 @@ function patientNotes(d) {
   for (const { type, by, where } of d.patient.take()) {
     if (d.mode === 'training') continue;
     const touched = `the scope touched ${COUGHED_AT[where] || 'the wall'}`;
-    if (type === 'spasm') { closeNamer(); saline.close(); toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. The card lists what the patient needs.`, 7000); }
+    if (type === 'spasm') { closeNamer(); saline.close(); balloonMenu.close(); toast(`Laryngospasm: ${by === 'touch' ? touched : by === 'lignocaine' ? 'the squirt set it off' : 'the saline set it off'}. The card lists what the patient needs.`, 7000); }
     else if (type === 'spasm-over') toast(`The cords are open again. Keep the oxygen on until SpO₂ is back, then numb the larynx${how('spray')} and wait half a minute before you pass it.`, 9000);
     else if (!told.has(by + where)) {
       told.add(by + where);
@@ -1732,7 +1786,7 @@ async function main() {
   const casePref = params.get('case') || prefs.balCase;
   app.balCase = BAL_IDS.includes(casePref) ? casePref : BAL_IDS[0];
   // the bleeding drill's mode: &bleed= in the address, else the one kept from the last start; a name not known is 'easy'
-  app.bleedMode = bleedModeOf(params.get('bleed') || prefs.bleed);
+  app.bleedMode = bleedModeOf(params.get('bleed') || prefs.bleed || 'average'); // Average until a choice has been made here (an older run, and a replay, go by their own header)
   // '+' in a query string reads as a space (LB1+2, LB7+8); Bubblesheet's CT atlas calls LB7+8 'LB8'
   const tq = params.get('targets');
   app.targetChoice = (tq && (tq.replace(/ /g, '+') === 'LB8' ? 'LB7+8' : tq.replace(/ /g, '+'))) || prefs.targets || 'random3';

@@ -173,6 +173,8 @@ export class LensCare {
     this._aliquot = 0;    // mL of the aliquot going in, 0 for a flush
     this._treat = null;   // cold saline or a drug going in instead (brisk-bleed.js: TREATMENTS)
     this.treated = { cold: 0, txa: 0, adr: 0 }; // times each was given
+    this.plug = 0;        // 0..1, how well a balloon closes the way out of the bleeding segment (set by balloon.js, read by the site)
+    this.suckLeft = 1;    // share of the suction that gets through the channel: under 1 with a catheter in it (set by balloon.js)
     this.gaveMl = 0;      // mL of saline that went in in this tick
     this.tug = 0;         // 0..1, thick mucus being drawn into the channel
     this.inGel = 0;       // 0..1, the lens in thick mucus
@@ -437,7 +439,10 @@ export class LensCare {
   }
 
   /** How hard suction pulls at the tip: the control, less what mucus in the channel holds back. */
-  _open() { return this.blocked ? 0 : this.clog > 0 ? this.q * (1 - 0.7 * this.clog * this.clog) : this.q; }
+  _open() {
+    const open = this.blocked ? 0 : this.clog > 0 ? this.q * (1 - 0.7 * this.clog * this.clog) : this.q;
+    return this.suckLeft === 1 ? open : open * this.suckLeft;
+  }
 
   /** How well the wall closes the channel's mouth from here (0..1), and how it would fold. */
   _sealed({ pos: p, fwd: f, up: u }) {
@@ -480,7 +485,7 @@ export class LensCare {
   _water(dt, lens) {
     const F = this.fluid, want = this.drawMlS * this._open() * (1 - clamp(this.fold, 0, 1)) * dt;
     let got = 0, inAirway = false;
-    if (this.site) this.site.step(dt, this.slice, this.tipR, this.q);
+    if (this.site) this.site.step(dt, this.slice, this.tipR, this.q, this.plug);
     if (this.alveoli) this.alveoli.step(dt);
     F.step(dt);
     const port = lens && this.slice >= 0 ? move(lens.pos, cross(lens.fwd, lens.up), PORT * this.tipR) : null;

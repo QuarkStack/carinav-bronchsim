@@ -19,7 +19,7 @@ const PAD_CAPS = {
 
 /** What each action is called here (short; Controls has the full names). */
 const WORDS = {
-  fine: 'Fine', suction: 'Suction', flush: 'Instill Solution', pot: 'Seal pot', vacuum: 'Wall suction', spray: 'Lignocaine', jaw: 'Jaw thrust', help: 'Call for help', oxygen: 'Oxygen', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
+  fine: 'Fine', suction: 'Suction', flush: 'Instill Solution', pot: 'Seal pot', balloon: 'Balloon', vacuum: 'Wall suction', spray: 'Lignocaine', jaw: 'Jaw thrust', help: 'Call for help', oxygen: 'Oxygen', name: 'Name', leverNeutral: 'Tip straight', recentre: 'Recentre',
   labels: 'Labels', clock: 'Clock', overview: 'Outside view', tracker: 'Segments', where: 'Tip position',
   leverHold: 'Lever hold', advance: 'Advance', withdraw: 'Withdraw', rollLeft: 'Rotate left', rollRight: 'Rotate right',
   tipUp: 'Tip up', tipDown: 'Tip down',
@@ -53,9 +53,9 @@ export function actionCaps(settings, action, kind) {
  * o.kind: 'keys', 'pad' or 'touch' (no entries: the controls on the screen carry their own names); o.naming: the
  * name-as-you-go drill is on (the aids that show names stay off in it and are left out); o.gyro: tilting the controller
  * rotates the scope; o.jaw, o.help: a jaw thrust, a call for help matters in this run; oxygen by nasal prongs always does;
- * o.lavage: a specimen pot is on.
+ * o.lavage: a specimen pot is on; o.balloon: the bleeding drill has the balloon blocker.
  */
-export function legendItems(settings, { kind = 'keys', naming = false, gyro = false, jaw = false, help = false, lavage = false } = {}) {
+export function legendItems(settings, { kind = 'keys', naming = false, gyro = false, jaw = false, help = false, lavage = false, balloon = false } = {}) {
   const out = [];
   if (kind === 'touch') return out;
   const put = (caps, text, more = {}) => { const c = caps.filter(Boolean); if (c.length) out.push({ caps: c, text, ...more }); };
@@ -65,7 +65,7 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
     put([k('advance'), k('withdraw')], 'Advance', { or: 'wheel' });
     put([k('rollLeft'), k('rollRight')], 'Rotate', { or: 'drag' });
     put(flip ? [k('tipDown'), k('tipUp')] : [k('tipUp'), k('tipDown')], 'Tip up, down', { or: 'right drag' });
-    for (const a of ['suction', 'flush', ...(lavage ? ['pot', 'vacuum'] : []), 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'oxygen', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
+    for (const a of ['suction', 'flush', ...(lavage ? ['pot', 'vacuum'] : []), ...(balloon ? ['balloon'] : []), 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'oxygen', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre']) put([k(a)], WORDS[a], { held: HELD.has(a) });
     if (!naming) put([k('labels')], WORDS.labels);
     put([{ text: 'C' }], WORDS.clock);
     put([k('overview')], WORDS.overview);
@@ -85,7 +85,8 @@ export function legendItems(settings, { kind = 'keys', naming = false, gyro = fa
   if (gyro) put(caps('clutch'), settings.clutchMode === 'steer' ? 'Rotate while held' : 'Freeze rotation', { held: settings.clutchMode !== 'steer' });
   const aids = naming ? ['clock', 'overview'] : ['labels', 'clock', 'overview', 'tracker', 'where'];
   if (lavage && !on.pot && !naming) on.pot = on.name; // (Name has nothing else to do there)
-  for (const a of ['suction', 'flush', ...(lavage ? ['pot', 'vacuum'] : []), 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'oxygen', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
+  if (balloon && !on.balloon && !naming) on.balloon = on.name; // (nor in the bleeding drill)
+  for (const a of ['suction', 'flush', ...(lavage ? ['pot', 'vacuum'] : []), ...(balloon ? ['balloon'] : []), 'spray', ...(jaw ? ['jaw'] : []), ...(help ? ['help'] : []), 'oxygen', 'fine', ...(naming ? ['name'] : []), 'leverNeutral', 'recentre', ...aids, 'leverHold']) put(caps(a), WORDS[a], { held: HELD.has(a) });
   return out;
 }
 

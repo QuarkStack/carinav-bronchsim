@@ -1,6 +1,6 @@
 # Sources for the tuned values
 
-Where each tuned value in the oxygen and brisk-bleeding models comes from. These notes used to sit in the
+Where each tuned value in the oxygen, brisk-bleeding and balloon models comes from. These notes used to sit in the
 `note` field of each entry in the source files; they were moved here on 29/12/2026 so the source files hold
 only the values and their basis. The values, their basis and every parameter field are unchanged, and nothing
 in the simulator reads this file.
@@ -314,6 +314,20 @@ and 50 mL of cold saline in one dose slows it this much: transient sinus bradyca
 
 as far as the heart is let slow for cold saline, however much is given
 
+### `plugHolds`
+
+- Value: `0.9`
+- Basis: `estimate`
+
+how closed a balloon has to hold the way out of the bleeding segment (0 to 1, balloon.js) before the site counts it as holding, as it counts a wedge: from here on the seconds are added up (`tamponS`), and a stubborn site is no longer held at `holdsAtMost`. A balloon below it slows the site a little (its plug raises the cap in proportion) and counts for no seconds. Only a choice of the drill: nothing published gives a degree of seal
+
+### `setsS`
+
+- Value: `180`
+- Basis: `estimate`
+
+seconds that a balloon has to hold a bleed that will not settle before the clot stays set when the balloon is let down. A stubborn site that is stopped by a balloon which lets go before this opens again (the results count it), and from this long it stays stopped. Set to about 3 minutes, the figure the plan gives for letting the balloon down to look. No guideline gives a time. Reports on balloon times run from 1 minute and 3 to 5 minutes (cryobiopsy), through at least 3 minutes before it is inflated again, to 12 to 48 hours with periodic deflation for haemoptysis (PMC8411133). It is the same figure as the wedge's own 3 minutes (`sealsS`)
+
 ## TREATMENTS: what can be given down the scope
 
 Source file: `src/scope/brisk-bleed.js`.
@@ -359,6 +373,122 @@ about 1 in 6. In a randomised trial (PMID 36273651, 130 patients) cold saline wa
 - Basis: `estimate`
 
 half the seeds. A practice setting and not a published rate: it gives runs in which a balloon is needed about as often as not
+
+## BALLOON: the balloon blocker
+
+Source file: `src/scope/balloon.js`. One 4 Fr Fogarty catheter with a balloon on its tip, passed down the working channel of a wedged scope in the bleeding drill (from 0.38.0; replay header `balloon`). The sizes are published; how well a balloon of a given size closes an airway, and how long it takes to do so, are not, and are set here to give the figures in the plan: 0.2 to 0.3 mL seals a segment about 5 mm across, and less than that leaks. The diameter of the balloon is taken as the cube root of its volume (a sphere; real balloons are compliant and not quite round). It is compared with the airway the scope was wedged in when the balloon was passed, about 4.9 mm across in the standard scope, and not with the narrower airway (about 3.7 mm across) that the balloon itself lies in, 15 mm on, so that the plan's figure comes out: 0.1 mL is 5.3 mm across, 0.2 mL 6.6 mm, 0.3 mL 7.6 mm, 0.4 mL 8.4 mm and 0.5 mL 9 mm.
+
+### `catheterMm`
+
+- Value: `1.33`
+- Basis: `literature`
+
+the outside diameter of the 4 Fr catheter, mm: the instructions for use of the Edwards Fogarty catheter (DOC-0251994A) give 4 Fr as 1.33 mm (1 Fr is a third of a millimetre). The 2017 review by Bernasconi et al (ERJ Open Research, PMC5478796, figure 3) gives 1.35 mm for the same size. Used only in the words said when the channel is too narrow
+
+### `needsMm`
+
+- Value: `2`
+- Basis: `literature`
+
+the narrowest working channel that the catheter passes down, mm. Bernasconi et al (PMC5478796, figure 3): "Fogarty arterial embolectomy catheter (size 4 French (1.35 mm), minimum working channel size 2 mm)". The standard scope (channel 2.0 mm) and the therapeutic scope (2.8 mm) accept it; the ultrathin scope (1.2 mm) refuses it. The channel sizes are in `data/scopes.json`
+
+### `maxMl`
+
+- Value: `0.5`
+- Basis: `literature`
+
+the most liquid the balloon takes, mL: the instructions for use of the 4 Fr catheter (DOC-0251994A). The card sets it in steps of 0.1 mL, which is a choice of the drill
+
+### `fullMm`
+
+- Value: `9`
+- Basis: `literature`
+
+the diameter of the balloon at the most it takes, mm (DOC-0251994A). The instructions give no other point, so the diameter at a smaller volume is taken as the cube root of the volume (see above)
+
+### `aheadMm`
+
+- Value: `15`
+- Basis: `estimate`
+
+how far in front of the lens the balloon sits once it is passed, mm, measured along the airway: far enough to be seen beyond the tip, near enough to lie in the segment the scope is wedged in. No distance is published
+
+### `reachMm`
+
+- Value: `80`
+- Basis: `estimate`
+
+how far back the scope can be drawn over the catheter before the catheter comes with it, mm, in a straight line from the lens to the balloon. The plan says about 8 cm: the scope can clear the same side but cannot come out, because the hub of the catheter does not pass the channel. When it is drawn further the balloon is pulled out of place, let down and left at the lens (a 'dragged' event in the results). The length of the catheter is not modelled
+
+### `pastMm`
+
+- Value: `2`
+- Basis: `estimate`
+
+how far the lens may go past the balloon, mm, before it runs into the catheter and pushes it on, out of place and empty (a 'pushed' event)
+
+### `riseS`
+
+- Value: `0.4`
+- Basis: `estimate`
+
+how quickly the balloon fills, as the time constant in seconds with which its volume follows the volume asked for, so that it is almost full in a second. Not published; it only has to keep the seal from changing in one tick
+
+### `fallS`
+
+- Value: `0.3`
+- Basis: `estimate`
+
+the same for letting it down
+
+### `sealFrom`
+
+- Value: `1`
+- Basis: `estimate`
+
+the seal of the balloon rises from none to full as its diameter goes from `sealFrom` to `sealTo` times the diameter of the airway it was passed in (a smooth step): a balloon smaller than the airway leaves a gap that seeps, and one a little larger closes it. Set to give 0.2 to 0.3 mL sealing a segment about 5 mm across and 0.1 mL not (the plan; the fluid is then held back in proportion to the seal, and a gap seeps past). Nothing published relates volume to seal
+
+### `sealTo`
+
+- Value: `1.3`
+- Basis: `estimate`
+
+see `sealFrom`
+
+### `gripFrom`
+
+- Value: `0.9`
+- Basis: `estimate`
+
+whether the balloon holds its place as well as seals: a balloon much smaller than the airway slips. The grip rises from none to full as the diameter goes from `gripFrom` to `gripTo` times that of the airway. The plan says less than 0.2 to 0.3 mL leaks or slips
+
+### `gripTo`
+
+- Value: `1.1`
+- Basis: `estimate`
+
+see `gripFrom`
+
+### `stretchFrom`
+
+- Value: `1.5`
+- Basis: `estimate`
+
+overstretching: the balloon is flagged as overstretched (the flag counts from 0.5) as its diameter goes from 1.5 to 1.8 times that of the airway, which is from 0.4 mL in a segment about 5 mm across (0.74), and fully at 0.5 mL. The plan says more than 0.3 mL is flagged. Nothing published gives the size at which an airway is harmed, and nothing here says one is
+
+### `stretchTo`
+
+- Value: `1.8`
+- Basis: `estimate`
+
+see `stretchFrom`
+
+### `suckLeft`
+
+- Value: `0.3`
+- Basis: `estimate`
+
+how much of the suction is left with the catheter in the channel, 0 to 1: the plan says suction is weaker (estimate). A 1.33 mm catheter in a 2.0 mm channel leaves a ring of about 1.75 mm² against 3.14 mm² open, and laminar flow through a ring that narrow is a small part of the flow through the open channel (about 4% with the catheter in the middle, more where it lies against the wall), so 0.3 is on the generous side and leaves enough suction to clear the view. The calculation is not used in the model
 
 ## Learning points of the bleeding drill
 

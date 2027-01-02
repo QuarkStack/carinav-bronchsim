@@ -15,6 +15,7 @@ import { CARE } from '../scope/lens-care.js';
 import { Pleth } from './pleth.js';
 import { LAVAGE, mmHgOf } from '../scope/lavage.js';
 import { Pots } from '../ui/pots.js';
+import { balloonWords } from '../scope/balloon.js';
 import { heaveAt } from '../anatomy/heave.js';
 
 /** The silence button's sign, as on a monitor: an alarm sounding, and a tick for "seen". */
@@ -351,8 +352,10 @@ export class Hud {
     this.pots = new Pots(potRow);
     this.potBtn = el('button', 'btn small', 'Seal this pot');
     this.potsEl.append(el('div', 'gauge-title', 'Specimen pots'), potRow, this.potBtn);
+    // the balloon blocker of the bleeding drill: a status line, while it is in the channel
+    this.balloonEl = el('div', 'balloon-line'); this.balloonEl.hidden = true;
     const main = el('div', 'hud-main');
-    main.append(run, g, this.potsEl);
+    main.append(run, g, this.balloonEl, this.potsEl);
     this.foldEls.segments.box.append(slots);
     this.foldEls.aids.box.append(aids);
     this.foldEls.data.box.append(met, forces);
@@ -465,6 +468,9 @@ export class Hud {
     this.suckGauge.classList.toggle('blocked', !!ro.blocked || (!!T && teach && mmHg > LAVAGE.hardMmHg.value[0]));
     this.suckGauge.classList.toggle('aim', !!T && teach);
     put(this.wallBtn, `Wall ${ui.wallMmHg ?? LAVAGE.fullMmHg.value}${ui.wallKey ? ` (${ui.wallKey})` : ''}`);
+    const B = ro.balloon, inB = !!B && B.state !== 'out';
+    if (this.balloonEl.hidden === inB) { this.balloonEl.hidden = !inB; this.fitted = false; }
+    if (inB) { put(this.balloonEl, balloonWords(B, teach)); this.balloonEl.dataset.hold = !teach ? '' : B.stretch >= 0.5 ? 'over' : B.hold >= 0.9 ? 'sealed' : B.ml > 0.02 ? 'leak' : ''; }
     if (this.potsEl.hidden !== !T) { this.potsEl.hidden = !T; this.fitted = false; }
     if (T) {
       this.pots.show(T.pots);
@@ -500,6 +506,36 @@ export class Hud {
     const pad = list.find((d) => /DualSense|Gamepad/.test(d.name) && d.state !== 'off');
     put(this.foldEls.controls.info, pad ? pad.name : list.some((d) => d.name === 'Touch') ? 'Touch' : 'Keyboard and mouse');
     this.foldEls.controls.info.classList.toggle('amber', !!pad && pad.state === 'warn');
+  }
+
+  /**
+   * The balloon's marker over the view (the bleeding drill): a ring where the balloon lies, as large as it is seen from here, drawn
+   * whatever aids are on; dashed while a wall hides it. Practice colours it by what it does (teal sealed, amber leaking, red
+   * overstretched); training leaves it white. b: the balloon's readout; the other arguments as drawOverlay.
+   */
+  drawBalloon(ctx, b, sdf, lens, circle, halfFov, heave = null, teach = true) {
+    if (!b || b.state === 'out' || !b.at) return;
+    const { cx, cy, r } = circle, f = lens.fwd, u = lens.up;
+    const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+    let vx = b.at[0] - lens.pos[0], vy = b.at[1] - lens.pos[1], vz = b.at[2] - lens.pos[2];
+    const dist = Math.hypot(vx, vy, vz);
+    if (dist < 1) return;
+    const d = [vx / dist, vy / dist, vz / dist], here = [0, 0, 0], there = [0, 0, 0];
+    if (heave) { heaveAt(heave, ...lens.pos, here); heaveAt(heave, ...b.at, there); vx += there[0] - here[0]; vy += there[1] - here[1]; vz += there[2] - here[2]; }
+    const th = Math.acos(Math.max(-1, Math.min(1, (vx * f[0] + vy * f[1] + vz * f[2]) / Math.hypot(vx, vy, vz))));
+    if (th > halfFov) return;
+    const az = Math.atan2(vx * u[0] + vy * u[1] + vz * u[2], vx * right[0] + vy * right[1] + vz * right[2]), rho = (th / halfFov) * r;
+    const sx = cx + rho * Math.cos(az), sy = cy - rho * Math.sin(az);
+    const rad = Math.max(7, (Math.atan2(Math.max(b.mm, 2.5) / 2, dist) / halfFov) * r);
+    const hidden = sdf.raycast(lens.pos, d, dist) < dist - 1.5;
+    const colour = !teach || b.ml < 0.02 ? '#e8eaee' : b.stretch >= 0.5 ? '#ff6b5e' : b.hold >= 0.9 ? '#3fd0c9' : '#f2b84b';
+    ctx.save();
+    ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = 2.5; ctx.globalAlpha = hidden ? 0.6 : 0.95;
+    ctx.setLineDash(hidden ? [5, 4] : []);
+    ctx.beginPath(); ctx.arc(sx, sy, rad, 0, 2 * Math.PI); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, 2 * Math.PI); ctx.fill();
+    ctx.restore();
   }
 
   /**

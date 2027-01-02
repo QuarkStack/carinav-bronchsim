@@ -174,7 +174,7 @@ only what the team would, that the biopsies were taken.
 - **Four bleeding modes** (0.34.0), the Bleeding line on the start screen for this drill, or `&bleed=easy|average|higher|always` in the address (an address wins over the
   kept choice, an unknown name is Easy): Easy has no stubborn seed, as before; Average about 1 in 6; Higher risk about half; Always every seed. One value is drawn for each
   seed from a generator of its own and compared with the share, so a seed that never settles in Average never settles in Higher risk or in Always, and the segment and the
-  rate are the same in every mode. Easy is the default until the balloon is built. The choice is kept in this browser like Mode. 0.33.0's `&bleed=usual` and
+  rate are the same in every mode. Average is the default from 0.38.0 (the balloon is built); until then it was Easy, and a choice kept in this browser before stays as it was. The choice is kept in this browser like Mode. 0.33.0's `&bleed=usual` and
   `&bleed=stubborn` read as Easy and Higher risk, and a replay carries its own `bleedMode` (its 0.33.0 names too) and plays back the same.
 - **Controls of the bleeding run** (0.35.0). The lit line of the Instill Solution menu carries the cap of the control that gives it (the key or button set for Instill
   Solution, as the bottom legend draws it, none on touch). A click or tap on a line that is not lit only lights it; a second click or tap, on the lit line, gives the dose.
@@ -206,11 +206,34 @@ only what the team would, that the biopsies were taken.
   limit leave a bleed of about 0.1 mL/s when the wedge is eased (0.36.0: 0.01 mL/s, and it looked as if medicine alone had stopped it). While the wedge holds, the flow behind it is
   about 0.015 mL/s, as before. Ordinary bleeds are unchanged apart from where they come from.
 
+- **The balloon** (0.38.0, 02/01/2027; replay header `balloon: true`, written by the page for every new bleeding run; a run without it, such as every earlier replay, has no balloon and plays as it did).
+  One 4 Fr Fogarty catheter (1.33 mm; 9 mm across at 0.5 mL, its most) passed down the working channel, which has to be 2 mm or more: the standard (2.0 mm) and therapeutic (2.8 mm) scopes
+  pass it, the ultrathin (1.2 mm) refuses it, and says why. It can be passed only once the bleeding has begun and while the scope is wedged (the site's wedge at 0.5 or more), and it
+  then lies about 15 mm ahead of the lens along the airway. B, or Square on the controller (Name, which has nothing to name here; a button of its own can be set in Controls), or the Balloon button on touch
+  opens a card built as the Instill Solution card is (`ui/balloon-menu.js`): Up and Down (or the number keys, 1 to 4) light Pass the balloon, Inflate, Deflate or Remove, Left and Right set the volume
+  of Inflate (0.1 to 0.5 mL in steps of 0.1 mL, kept while the page is open), and only the control that opened the card gives the lit line; a click or tap on a line that is not lit only lights it.
+  The scope holds still while the card is open, with the suction on. The acts are `balloon:pass`, `balloon:0.3` (the volume, 0 to 0.5), `balloon:0` and `balloon:out`.
+  *What it does.* The balloon's diameter is 9 mm times the cube root of (mL / 0.5). Divided by the diameter of the airway the scope was wedged in when the balloon was passed (about 4.9 mm in the
+  standard scope; the airway the balloon itself lies in is narrower, about 3.7 mm across), it gives a seal (from 1.0 to 1.3 times), a grip (0.9 to 1.1 times) and an overstretch (1.5 to 1.8 times); the plug is
+  seal times grip. So 0.1 mL leaks (plug about 0.15), 0.2 and 0.3 mL seal, and 0.4 and 0.5 mL seal and are flagged as overstretched (0.74 and 1.0). The site reads the plug as it reads the
+  wedge (the larger of the two), and a stubborn site, which the wedge and the drugs hold at 0.78 at most, is lifted toward 1 by the plug: a sealed balloon stops one about 30 s after it is
+  inflated, where nothing else does. A stubborn site stopped by a balloon that lets go before 180 s of seal (`setsS`, an estimate, the plan's 3 minutes) opens again at once, and the results count it;
+  from 180 s on, cumulatively, it stays stopped when the balloon is let down. In the fluid the balloon is a plug in the link into its slice (`AirwayFluid.plugAt`): what is behind it stays there, what
+  is on the near side pools against it, and a balloon too small leaves a gap that seeps. With the catheter in the channel the suction is 0.3 of what it was (an estimate). The balloon
+  also blocks the other segments that lie beyond it (the results name them); a balloon in a trunk blocks the healthy segments with the bleeding one. The scope can be drawn back about 8 cm
+  (80 mm in a straight line) from the balloon, but no further: past that the catheter comes with it, emptied, and lies at the lens again (`dragged`); a lens that runs on 2 mm past
+  it pushes it out of place the same way (`pushed`).
+  *On screen*, a simple ring on the view where the balloon lies (teal sealed, amber leaking, red overstretched in practice; white in training; dashed when a wall hides it; drawn whatever aids are on),
+  and a status line in the panel and on the card ("Balloon: 0.3 mL, sealed, also blocks RB9"). Training says what it is doing and the volume, and leaves whether it holds to the bleeding. The practice
+  notes follow it (pass it, inflate it, keep it up for about 3 minutes then deflate and look, take it out), and the results have a Balloon row with each step and its time, and remarks on what it did.
+  *Not built*: what blocking healthy segments costs the patient's saturation (nothing published was found; parts 4 and 5), how the balloon looks and how it holds the view still (part 3), the wait and the look
+  scored (part 5), and a Remove that has to bring the catheter back through the hub (a remove is one act). The seal, grip, overstretch and timing figures are estimates: `docs/sources.md`, BALLOON.
+
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
 and whether it stayed, the blood lost and sucked back, the saturation, and what helped and what did not. Nothing is scored yet. The doses are published ones
 (`NOTICE.md`). How fast it bleeds (about 40 mL a minute, a fifth more or less from run to run), how long it takes to seal and how much each drug helps are
 estimates (`src/scope/brisk-bleed.js`, each with its basis; what each one means and where it comes from: `docs/sources.md`). The patient stays on their back;
-position, a balloon and calling for help in this drill are still to come.
+position and calling for help in this drill are still to come.
 
 **Dosing (0.32.2, 27/12/2026; the flush 0.32.3, 28/12/2026).** Each drug line carries a dose, set on one slider under the list (Left and Right, the
 D-pad, or dragging it) and kept as it was left for as long as the page is open. It opens at the bottom of its range: cold saline 1 to 20 mL in 1 mL
