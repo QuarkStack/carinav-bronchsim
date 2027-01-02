@@ -252,7 +252,7 @@ test('the control: B opens it, Name does on a controller that has no button for 
 test('Average is the default of the bleeding drill on the page, and a run without the balloon in its header has none and plays as before', () => {
   const main = fs.readFileSync(path.join(SIM, 'src/main.js'), 'utf8');
   assert.match(main, /drillType: 'segment-reach', balCase: BAL_IDS\[0\], bleedMode: 'average'/); assert.match(main, /bleedModeOf\(params\.get\('bleed'\) \|\| prefs\.bleed \|\| 'average'\)/);
-  assert.match(main, /bleedMode: app\.bleedMode, cues: true, bleedRev: 2, balloon: 2/, 'a new bleeding run from the page has the balloon');
+  assert.match(main, /bleedMode: app\.bleedMode, cues: true, bleedRev: 2, balloon: 3/, 'a new bleeding run from the page has the balloon');
   const [d, run] = biopsied('a', 'always', { balloon: false }); run(3);
   assert.equal(d.header.balloon, undefined); assert.equal(d.balloon, null); assert.equal(d.act('balloon:pass'), false); assert.equal(d.readout().balloon, null);
   assert.equal(d.care.plug, 0); assert.equal(d.care.suckLeft, 1); assert.equal(d.care.fluid.plugLink, -1);

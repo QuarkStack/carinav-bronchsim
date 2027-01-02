@@ -97,7 +97,7 @@ test('the words on the card and the HUD say so, and practice adds how much sucti
 
 test('the page gives a reason when a flush or the squirt is tried with the catheter in, starts runs with revision 2, and the help says so', () => {
   const main = fs.readFileSync(path.join(SIM, 'src/main.js'), 'utf8');
-  assert.match(main, /bleedMode: app\.bleedMode, cues: true, bleedRev: 2, balloon: 2/);
+  assert.match(main, /bleedMode: app\.bleedMode, cues: true, bleedRev: 2, balloon: 3/);
   assert.match(main, /function salinePressed\(d\) \{\s*if \(d\.channelFull\) \{ toast\(CHANNEL_FULL/); assert.match(main, /function pushSaline\(ml\) \{\s*if \(app\.drill\.channelFull\)/);
   assert.match(main, /sprayHeld && !pushes\.spray && d && app\.mode === 'live' && d\.channelFull/); assert.match(main, /const CHANNEL_FULL = 'The balloon catheter is in the working channel, so nothing can be instilled or sprayed/);
   assert.match(INDEX, /While the catheter is in the channel nothing can be instilled or sprayed/); assert.match(INDEX, /about 8% of the flow in the standard scope and 29% in the therapeutic one/);

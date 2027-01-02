@@ -13,6 +13,8 @@
 // field has no instance, so it plays as it did. `balloon: true` (0.38.0) is revision 1: the channel passes 30 % of the suction
 // and fluid can still be instilled. `balloon: 2` (0.38.1) is revision 2: the share of the suction comes from the channel and the
 // catheter (channelLeft), and nothing can be instilled while the catheter is in the channel (drill-reach.js act and tick).
+// `balloon: 3` (0.38.2) is revision 3: as revision 2, and the balloon is placed on the way to the wound, at least a cell short of
+// it (_anchor), so that the wound lies beyond it; the readout carries the path of the catheter and its direction there.
 // Acts: 'balloon:pass', 'balloon:0.3' (a volume, 0 to 0.5 in steps of 0.1), 'balloon:out'.
 
 import { smoothstep, clamp } from '../math.js';
@@ -36,6 +38,7 @@ export const BALLOON = {
   stretchTo: { value: 1.8, basis: 'estimate' },
   suckLeft: { value: 0.3, basis: 'estimate' },
   eccentric: { value: 2, basis: 'estimate' },
+  aimCos: { value: 0.5, basis: 'estimate' },
 };
 const v = (k) => BALLOON[k].value;
 export const STEP_ML = 0.1;
@@ -112,11 +115,12 @@ export function balloonWords(b, teach = true) {
 }
 
 export class Balloon {
-  /** care: the LensCare of the run (its fluid grid, its bleeding site); slotOf(i): the segment slice i lies in, or null; channelMm: the scope's working channel, mm; rev: 1 (0.38.0) or 2 (see the top). */
+  /** care: the LensCare of the run (its fluid grid, its bleeding site); slotOf(i): the segment slice i lies in, or null; channelMm: the scope's working channel, mm; rev: 1 (0.38.0), 2 or 3 (see the top). */
   constructor(care, slotOf, channelMm, rev = 1) {
     this.care = care; this.fluid = care.fluid; this.slotOf = slotOf; this.channelMm = channelMm;
-    this.rev = rev >= 2 ? 2 : 1;
-    this.left = this.rev === 2 ? channelLeft(channelMm) : v('suckLeft'); // share of the suction that gets through with the catheter in the channel
+    this.rev = rev >= 3 ? 3 : rev >= 2 ? 2 : 1;
+    this.path = []; this.dir = [0, 0, 1]; // centres of the cells from the slice the scope is wedged in to the balloon's, and the way the airway runs there
+    this.left = this.rev >= 2 ? channelLeft(channelMm) : v('suckLeft'); // share of the suction that gets through with the catheter in the channel
     this.state = 'out';
     this.target = 0; this.ml = 0;
     this.slice = -1; this.at = null; this.refMm = 0;
@@ -133,7 +137,7 @@ export class Balloon {
     if (this.state !== 'out') return 'already';
     if (!this.care.site) return 'site';
     if (!lens || this.care.slice < 0 || !(this.care.wedged >= 0.5)) return 'wedge';
-    if (this.rev === 2 && this.care.going) return 'fluid';
+    if (this.rev >= 2 && this.care.going) return 'fluid';
     return '';
   }
 
@@ -167,20 +171,32 @@ export class Balloon {
   }
 
   /** The slice n ahead of i, taking at each fork the branch that lies most along fwd. */
-  _walk(i, n, fwd) {
+  /**
+   * i: a cell; n: most steps; fwd: the way the lens points; site: the cell that bleeds, or -1. Returns the cell n steps on along the
+   * airway, taking at each fork the child that best matches fwd, or with a site the child that leads to it when it lies within
+   * aimCos of fwd. With a site it stops short of it: never on it or on its parent, except when it is the next cell or the one after (then one step on from i is the least). Fills this.path with the centres of the cells passed, i's first, and this.dir.
+   */
+  _walk(i, n, fwd, site = -1) {
     const { cells, links } = this.fluid.grid;
-    for (; n > 0; n--) {
-      let best = -1, at = -2;
+    const path = [cells[i].c.slice()]; let dir = null;
+    for (; n > 0 && i !== site; n--) {
+      let best = -1, at = -2, toSite = -1, siteAt = -2;
       for (const l of cells[i].links) {
         if (links[l].a !== i) continue;
         const b = links[l].b, c = cells[b].c, o = cells[i].c;
         const d = Math.sqrt((c[0] - o[0]) ** 2 + (c[1] - o[1]) ** 2 + (c[2] - o[2]) ** 2) || 1;
         const s = ((c[0] - o[0]) * fwd[0] + (c[1] - o[1]) * fwd[1] + (c[2] - o[2]) * fwd[2]) / d;
         if (s > at) { at = s; best = b; }
+        if (site >= 0 && s > siteAt && (b === site || this.fluid._beyond(b).includes(site))) { siteAt = s; toSite = b; }
       }
+      if (toSite >= 0 && siteAt >= v('aimCos')) best = toSite;
       if (best < 0) break;
-      i = best;
+      if (site >= 0 && path.length > 1 && (best === site || cells[best].links.some((l) => links[l].a === best && links[l].b === site))) break;
+      const o = cells[i].c, c = cells[best].c, d = Math.sqrt((c[0] - o[0]) ** 2 + (c[1] - o[1]) ** 2 + (c[2] - o[2]) ** 2) || 1;
+      dir = [(c[0] - o[0]) / d, (c[1] - o[1]) / d, (c[2] - o[2]) / d];
+      i = best; path.push(c.slice());
     }
+    this.path = path; this.dir = dir || [fwd[0], fwd[1], fwd[2]];
     return i;
   }
 
@@ -189,7 +205,7 @@ export class Balloon {
     const F = this.fluid, { cells } = F.grid, i = this.care.slice;
     if (i < 0) return false;
     const n = Math.max(1, Math.round(v('aheadMm') / (cells[i].h || 4)));
-    const b = this._walk(i, n, lens.fwd);
+    const b = this._walk(i, n, lens.fwd, this.rev >= 3 && this.care.site ? this.care.site.cell : -1);
     this.slice = b; this.at = cells[b].c.slice(); this.refMm = 2 * cells[i].r;
     // the segments that lie beyond it, and whether the bleeding one is among them
     const set = new Set(), own = this.slotOf(b);
@@ -268,7 +284,7 @@ export class Balloon {
     return {
       state: this.state, ml: this.ml, target: this.target, mm: this.mm, at: this.at, seal: this.seal, grip: this.grip, stretch: this.stretch,
       hold: this.hold, covers: this.covers, blocks: this.blocks, behindMm: this.behindMm, reachMm: v('reachMm'), refMm: this.refMm,
-      left: this.left, shut: this.rev === 2 && this.state !== 'out',
+      left: this.left, shut: this.rev >= 2 && this.state !== 'out', path: this.path, dir: this.dir,
     };
   }
 

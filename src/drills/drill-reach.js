@@ -35,7 +35,7 @@ import { Balloon, BALLOON_ACT } from '../scope/balloon.js';
 const TREAT_ACT = new RegExp(`^(${TREATS.join('|')})(?::(\\d+))?$`); // 'cold:10'; a bare 'cold' (0.32.0 and its replays) takes the dose of that version
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.38.1-m5';
+export const SIM_VERSION = '0.38.2-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];
@@ -107,7 +107,7 @@ export class ReachDrill {
    * @param o.bleedMode      the bleeding drill: 'easy' (default), 'average', 'higher' or 'always': how many seeds never seal (bleed-case.js); 'usual' and 'stubborn', from 0.33.0, read as 'easy' and 'higher'
    * @param o.bleedRev       2 (with cues): a stubborn bleed keeps bleeding whatever is given and does not fade, the beat no longer changes the rate of the bleeding but is drawn as a jet from the place the biopsy was taken (brisk-bleed.js, bleed-spot.js); recorded in the header as bleedRev, so a run without it plays as in 0.36.0
    * @param o.cues           the bleeding drill watches for the severity cues, a stubborn site bleeds with the heartbeat and blood sets off coughing (bleed-cues.js); recorded in the header, so a run without it plays as it always did
-   * @param o.balloon        the bleeding drill has the balloon blocker (balloon.js, acts 'balloon:pass', 'balloon:0.3', 'balloon:out'); recorded in the header, so a run without it plays as it did. true: 0.38.0 (the channel passes 30 % of the suction, fluid can still be instilled); 2: the share of the suction follows the channel and the catheter, and nothing is instilled while the catheter is in the channel
+   * @param o.balloon        the bleeding drill has the balloon blocker (balloon.js, acts 'balloon:pass', 'balloon:0.3', 'balloon:out'); recorded in the header, so a run without it plays as it did. true: 0.38.0 (the channel passes 30 % of the suction, fluid can still be instilled); 3 (0.38.2): as 2, and the balloon lies short of the wound, on the way to it (balloon.js _anchor); 2: the share of the suction follows the channel and the catheter, and nothing is instilled while the catheter is in the channel
    * @param o.lostStart      an airway id from LOST_STARTS: drive the scope there before the run (lost-scope start)
    * @param o.secretions     'none' (default), 'dilute', 'thin', 'thick' or 'mixed': what lies in the airways at the start (secretions.js)
    * @param o.coughs         'none' (default), 'usual' or 'brisk': how readily the patient coughs (patient.js)
@@ -143,7 +143,7 @@ export class ReachDrill {
     this.cues = this.drill === 'bleed' && !!o.cues;
     this.bleedRev = this.cues && o.bleedRev === 2 ? 2 : 1;
     this.balloonOn = this.drill === 'bleed' && !!o.balloon;
-    this.balloonRev = this.balloonOn && o.balloon === 2 ? 2 : 1;
+    this.balloonRev = this.balloonOn && o.balloon === 3 ? 3 : this.balloonOn && o.balloon === 2 ? 2 : 1;
     this.bleed = this.drill === 'bleed' ? new BleedRun(drawBleed(o.airway, seedNumber(o.seed), this.bleedMode), o.airway, this.cues, this.bleedRev) : null;
     this.secretions = !the && !this.bleed && SECRETIONS.includes(o.secretions) ? o.secretions : 'none';
     this.lignocaine = STRENGTHS.includes(o.lignocaine) ? o.lignocaine : STRENGTHS[0];
@@ -197,7 +197,7 @@ export class ReachDrill {
       ...(this.bleedMode !== 'easy' ? { bleedMode: this.bleedMode } : {}),
       ...(this.cues ? { cues: true } : {}),
       ...(this.bleedRev === 2 ? { bleedRev: 2 } : {}),
-      ...(this.balloonOn ? { balloon: this.balloonRev === 2 ? 2 : true } : {}),
+      ...(this.balloonOn ? { balloon: this.balloonRev >= 2 ? this.balloonRev : true } : {}),
       ...(this.start === 'mouth' ? { start: 'mouth' } : {}),
       ...(this.secretions !== 'none' ? { secretions: this.secretions } : {}),
       ...(this.patient.coughs !== 'none' ? { coughs: this.patient.coughs } : {}),
@@ -234,7 +234,7 @@ export class ReachDrill {
   }
 
   /** The balloon catheter lies in the working channel of a run of revision 2: nothing can go down the channel (saline, drugs, lignocaine) until it is out. */
-  get channelFull() { return this.balloonRev === 2 && !!this.balloon && this.balloon.state !== 'out'; }
+  get channelFull() { return this.balloonRev >= 2 && !!this.balloon && this.balloon.state !== 'out'; }
 
   /**
    * Lost-scope start: the autopilot drives the scope to `id`, stopping LOST_SHORT_MM before its end, then it holds
