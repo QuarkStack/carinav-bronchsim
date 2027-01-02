@@ -35,7 +35,7 @@ import { Balloon, BALLOON_ACT } from '../scope/balloon.js';
 const TREAT_ACT = new RegExp(`^(${TREATS.join('|')})(?::(\\d+))?$`); // 'cold:10'; a bare 'cold' (0.32.0 and its replays) takes the dose of that version
 import { UpperSteps } from './upper-steps.js';
 
-export const SIM_VERSION = '0.38.3-m5';
+export const SIM_VERSION = '0.38.4-m5';
 /** Tip trace for the results map: one point every PATH_EVERY ticks (10 per second at 120 Hz). */
 export const PATH_EVERY = 12;
 export const MODES = ['practice', 'training'];

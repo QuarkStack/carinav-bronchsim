@@ -511,10 +511,11 @@ export class Hud {
   /**
    * The balloon's marker over the view (the bleeding drill): a ring where the balloon lies, as large as it is seen from here, drawn
    * whatever aids are on; dashed while a wall hides it. Practice colours it by what it does (teal sealed, amber leaking, red
-   * overstretched); training leaves it white. b: the balloon's readout; the other arguments as drawOverlay.
+   * overstretched); training leaves it white. b: the balloon's readout; the other arguments as drawOverlay. drawn: the balloon itself is
+   * in the picture (balloon-view.js), so the ring is left to practice, and there only while a wall hides the balloon.
    */
-  drawBalloon(ctx, b, sdf, lens, circle, halfFov, heave = null, teach = true) {
-    if (!b || b.state === 'out' || !b.at) return;
+  drawBalloon(ctx, b, sdf, lens, circle, halfFov, heave = null, teach = true, drawn = false) {
+    if (!b || b.state === 'out' || !b.at || (drawn && !teach)) return;
     const { cx, cy, r } = circle, f = lens.fwd, u = lens.up;
     const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     let vx = b.at[0] - lens.pos[0], vy = b.at[1] - lens.pos[1], vz = b.at[2] - lens.pos[2];
@@ -528,6 +529,10 @@ export class Hud {
     const sx = cx + rho * Math.cos(az), sy = cy - rho * Math.sin(az);
     const rad = Math.max(7, (Math.atan2(Math.max(b.mm, 2.5) / 2, dist) / halfFov) * r);
     const hidden = sdf.raycast(lens.pos, d, dist) < dist - 1.5;
+    if (drawn) { // its near end, half its width in front of its centre, may be in sight while the centre is not
+      const e = b.at.map((c, k) => c - (b.mm / 2) * b.dir[k] - lens.pos[k]), mm = Math.hypot(...e);
+      if (!hidden || (mm > 0.5 && sdf.raycast(lens.pos, e.map((c) => c / mm), mm) >= mm - 1.5)) return;
+    }
     const colour = !teach || b.ml < 0.02 ? '#e8eaee' : b.stretch >= 0.5 ? '#ff6b5e' : b.hold >= 0.9 ? '#3fd0c9' : '#f2b84b';
     ctx.save();
     ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = 2.5; ctx.globalAlpha = hidden ? 0.6 : 0.95;

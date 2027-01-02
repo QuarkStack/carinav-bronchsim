@@ -20,6 +20,7 @@ import { BubbleView } from './bubble-view.js';
 import { Debris } from './debris.js';
 import { DrawUpView } from './draw-up-view.js';
 import { SpurtView } from './spurt-view.js';
+import { BalloonView } from './balloon-view.js';
 import { LensBlood } from './lens-blood.js';
 import { cloudy, glow, tinge, MILKY } from './cloud.js';
 import { cross, dot, norm, smoothstep } from '../math.js';
@@ -356,7 +357,8 @@ export class EndoscopeView {
     this.bled = new LensBlood(); this.film = true; // blood on the lens
     this.spurt = new SpurtView(this.material);   // where the biopsy was taken, and what comes out of it with each beat
     this.mucus = this.water.mucus;                // and the thick mucus
-    this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh, this.spurt.mesh]; // what lies in the airway
+    this.balloon = new BalloonView(this.material); // the balloon blocker and its catheter
+    this.inside = [this.mucus.mesh, this.water.mesh, this.froth.mesh, this.debris.mesh, this.drawn.mesh, this.spurt.mesh, ...this.balloon.meshes]; // what lies in the airway
     this.scene.add(...this.inside);
     this.bedside = new Bedside(this.scene, this.material.uniforms.uHalf, this.material.uniforms.uPx);
     this.mouth = false; // the airway drawn begins with the mouth
@@ -458,7 +460,7 @@ export class EndoscopeView {
     this.renderScale = sharp;
     this.samples = edges;
     this.postMat.uniforms.uGlare.value = glare ? 1 : 0;
-    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); this._define('DETAIL', detail, this.drawn.material); for (const m of this.mucus.materials) this._define('DETAIL', detail, m);
+    this._define('DETAIL', detail); this._define('DETAIL', detail, this.water.material); this._define('DETAIL', detail, this.drawn.material); for (const m of [...this.mucus.materials, ...this.balloon.materials]) this._define('DETAIL', detail, m);
     this.debris.setDetail(detail);
   }
 
@@ -511,6 +513,9 @@ export class EndoscopeView {
     w.uCloud.value.set(care.cloud, care.over, (MILKY * care.fluid.set.clouds) / FLUID.clouds.value, glow(care.cloud));
     w.uStain.value = care.stain; w.uTinge.value = care.tinge;
   }
+
+  /** The balloon blocker of a bleeding run: b, Balloon.readout(), or nothing without one. After setPose and setCare, each time the run has moved on. */
+  setBalloon(b) { this.balloon.set(this.care, b, this.pose.pos, this.water); }
 
   /** The upper airway drawn (upper.js): the laryngeal frame, for its regional colour and to place the cords in, and the cords' shape. */
   setLarynx(upper) {
@@ -591,7 +596,7 @@ export class EndoscopeView {
     this.bedside.draw(this.exposure, this.mouth);
     const ran = this._ran(dt);
     this.material.uniforms.uShown.value = this.exposure;
-    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); this._bled(); }
+    if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); this.balloon.update(this.care, this.pose); this._bled(); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
     r.render(this.scene, this.camera);
@@ -659,6 +664,7 @@ export class EndoscopeView {
           fwd[2] * c + (right[2] * Math.cos(phi) + up[2] * Math.sin(phi)) * s,
         ];
         let dist = sdf.raycast(pos, d, 120);
+        dist = this.balloon.reach(this.care, pos, d, dist); // (a balloon in the way)
         if (this.fold > 0) dist += (Math.min(dist, 2.5) - dist) * this.fold; // the wall folded in front of the lens
         const w = count === 1 ? 3 : 1;
         const [veil, left] = cloud.x + stain > 0 ? cloudy([cloud.x, cloud.y, stain], dist, -d[1] * dist, g, d0) : [0, 1];

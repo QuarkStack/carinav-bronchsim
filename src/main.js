@@ -1483,6 +1483,7 @@ function draw(dt) {
   scopeView.setPose(lens.pos, lens.fwd, lens.up, inside ? d.patient.look.jolt : undefined);
   scopeView.setPatient(d.patient);
   scopeView.setCare(d.care, gfx.drops); // the saline, the suction and what is on the lens
+  scopeView.setBalloon(ro.balloon); // the balloon blocker on its catheter
   scopeView.updateExposure(app.sdf, lens.pos, lens.fwd, lens.up, dt);
   scopeView.setMarkers(inside ? namingMarkers(d, dt) : [], settings.markers);
   scopeView.render({ cx: L.circle.cx * dpr, cy: L.circle.cy * dpr, r: L.circle.r * dpr }, dt);
@@ -1499,7 +1500,7 @@ function draw(dt) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (L.ov) drawOrientation(octx, { x: L.ov.x, y: L.H - L.ov.y - L.ov.h, w: L.ov.w, h: L.ov.h }, overview.angle, { size: 13 });
   if (inside) hud.drawOverlay(octx, app.airway, app.sdf, d.scorer, lens, L.circle, scopeView.halfFov, d.patient.heave);
-  if (inside && ro.balloon) hud.drawBalloon(octx, ro.balloon, app.sdf, lens, L.circle, scopeView.halfFov, d.patient.heave, d.mode !== 'training');
+  if (inside && ro.balloon) hud.drawBalloon(octx, ro.balloon, app.sdf, lens, L.circle, scopeView.halfFov, d.patient.heave, d.mode !== 'training', true);
   touch.setRescue({ jaw: d.jawMatters ? ro.jaw : null, help: d.spasm ? R.helpS !== null : null, oxygen: R.prongs, pot: potsOn(), balloon: !!d.balloon && app.mode === 'live' });
   const bed = app.mode === 'live' ? cardOf(d) : null, last = bed ? Math.max(...bed.lines.map((l) => l.n || 0)) : 0;
   care.show(bed, { pad: '↑ ↓ to choose, Cross to do it', keys: `1 to ${last}, or ↑ ↓ and Enter`, touch: '' }[app.inputKind]);

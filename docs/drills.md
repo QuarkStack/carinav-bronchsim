@@ -223,10 +223,10 @@ only what the team would, that the biopsies were taken.
   also blocks the other segments that lie beyond it (the results name them); a balloon in a trunk blocks the healthy segments with the bleeding one. The scope can be drawn back about 8 cm
   (80 mm in a straight line) from the balloon, but no further: past that the catheter comes with it, emptied, and lies at the lens again (`dragged`); a lens that runs on 2 mm past
   it pushes it out of place the same way (`pushed`).
-  *On screen*, a simple ring on the view where the balloon lies (teal sealed, amber leaking, red overstretched in practice; white in training; dashed when a wall hides it; drawn whatever aids are on),
+  *On screen*, from 0.38.4 the catheter and the balloon are drawn in the view itself (`render/balloon-view.js`, drawing only, no replay header field; the catheter leaves the channel at 3 o'clock and follows `readout().path`, the balloon lies on `readout().at` along `readout().dir`, fills and empties with `readout().ml`, and is coated in blood after it has been under it; walls and opaque blood hide it). The ring that was all there was before (teal sealed, amber leaking, red overstretched in practice; white in training) is now drawn only in practice and only while a wall hides the balloon, dashed,
   and a status line in the panel and on the card ("Balloon: 0.3 mL, sealed, also blocks RB9"). Training says what it is doing and the volume, and leaves whether it holds to the bleeding. The practice
   notes follow it (pass it, inflate it, keep it up for about 3 minutes then deflate and look, take it out), and the results have a Balloon row with each step and its time, and remarks on what it did.
-  *Not built*: what blocking healthy segments costs the patient's saturation (nothing published was found; parts 4 and 5), how the balloon looks and how it holds the view still (part 3), the wait and the look
+  *Not built*: what blocking healthy segments costs the patient's saturation (nothing published was found; parts 4 and 5), how the balloon holds the view still (part 3), the wait and the look
   scored (part 5), and a Remove that has to bring the catheter back through the hub (a remove is one act). The seal, grip, overstretch and timing figures are estimates: `docs/sources.md`, BALLOON.
 
 With an early wedge it is over in some 2 to 3 minutes. The results give when and for how long the scope was wedged, each treatment with the share of it that got there
