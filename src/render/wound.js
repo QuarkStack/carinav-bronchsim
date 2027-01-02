@@ -91,7 +91,7 @@ void spilled(inout Wall w, inout float rough, float open) {
     for (int t = 0; t < 2; t++) {
       float far = L * (t == 0 ? 1.0 : 0.40);
       vec2 p = vec2(x - (t == 0 ? 0.10 : -0.30), y - clamp(y, 0.0, far));
-      float s = length(vec3(p, beside)), f = s - (0.07 + 0.07 * k + 0.07 * smoothstep(far - 0.6, far, y)) - 0.05 * fray;
+      float s = length(vec3(p, beside)), f = s - (0.09 + 0.10 * k + 0.08 * smoothstep(far - 0.6, far, y)) - 0.05 * fray;
       float h = clamp(0.5 + 0.5 * (e - f) / 0.16, 0.0, 1.0); // (the two run together)
       e = mix(e, f, h) - 0.16 * h * (1.0 - h); ge = mix(ge, p / max(s, 1e-3), h);
     }

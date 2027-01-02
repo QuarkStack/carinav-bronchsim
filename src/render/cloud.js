@@ -41,7 +41,8 @@ const vec = (v) => `vec3(${v.map(f).join(', ')})`;
  * HIDES: how fast, for each mm of undiluted blood (98% by 0.2 mm; set by eye). solid(): how much of that is left when it is
  * diluted: next to nothing below a twentieth, where it is a red stain as before. BARE: the colour of a film of it too thin to
  * be dark, in the place of whatever it hides. evened(): the light on blood, held nearer to the middle of the picture's range,
- * so that it stays the same red from 3 mm to 12 mm off, and red rather than white close by.
+ * so that a pool stays the same red from 3 mm to 12 mm off, and red rather than white close by. lamped(): the same for blood
+ * in the air and in films: it falls off with the distance and out of the beam as the light on the wall does, and is only held back close by.
  */
 export const HIDES = 20;
 export const BARE = [0.50, 0.0125, 0.0120];
@@ -57,7 +58,8 @@ export const OPAQUE = /* glsl */ `
 #define BARE ${vec(BARE)}
 uniform float uShown; // the exposure of the picture
 float buried(float share, float mm) { return 1.0 - exp(-${f(HIDES)} * solid(share) * max(mm, 0.0)); }
-float evened(float fall) { float x = max(fall * uShown, 1e-5) / 0.55; return 0.55 * min(pow(max(x, 0.0), 0.4), 1.5) / max(uShown, 1e-3); }`;
+float evened(float fall) { float x = max(fall * uShown, 1e-5) / 0.55; return 0.55 * min(pow(max(x, 0.0), 0.4), 1.5) / max(uShown, 1e-3); }
+float lamped(float fall) { return 0.75 * fall / (1.0 + max(fall * uShown, 0.0) / 2.0); }`;
 /** Goes after the shader's own uLight, uBeam, uGain, uD0, uTime and uNoise. */
 export const CLOUD = /* glsl */ `${BLED}
 uniform float uStain; // the share of blood in the fluid round the lens

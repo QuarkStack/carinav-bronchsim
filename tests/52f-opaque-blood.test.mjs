@@ -35,3 +35,14 @@ test('a jet is followed along its path, stronger at the top of a beat, and there
   assert.equal(strong.joined, true, 'it leaves the wound');
   assert.equal(SPILLS, SPOT.jets.value + 1, 'a patch for each of the jets of a spot and one under the wound');
 });
+
+test('a free jet is followed out to its front and never doubles back, and blood in the air is lit as the wall is', async () => {
+  const J = { pts: [[0, 0, 0], [0.6, 0.1, 0], [1.2, 0.3, 0], [1.8, 0.6, 0]], hit: [2.4, 1, 0] };
+  const sdf = { phi: () => -5, grad: () => [0, -1, 0] }, care = { fluid: { sdf, over: () => -1, at: () => 0 } };
+  const out = flight(J, care, (t) => (t < 0.02 ? 1 : 0)), d = (p) => Math.hypot(p[0], p[1], p[2]);
+  assert.ok(out.pts.length > 3 && out.end === null && out.joined === true, `still in the air: ${out.pts.length} points`);
+  for (let i = 1; i < out.pts.length; i++) assert.ok(d(out.pts[i]) >= d(out.pts[i - 1]) - 1e-9, `point ${i} is no nearer the wound than the one before`);
+  const { OPAQUE } = await import('../src/render/cloud.js');
+  assert.match(OPAQUE, /float lamped\(float fall\)/, 'light on blood in the air and in films');
+  assert.match(OPAQUE, /float evened\(float fall\)/, 'light on a pool');
+});

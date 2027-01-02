@@ -781,7 +781,7 @@ void main() {
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT * (1.0 - w.coat)) + glint; // (wet, they shine like the rest)
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
-  vec3 lit = w.albedo * diff * mix(fall, evened(fall), hid) + vec3(1.0, 0.93, 0.9) * spec * gloss * fall;
+  vec3 lit = w.albedo * diff * mix(fall, mix(lamped(fall), evened(fall), sunk), hid) + vec3(1.0, 0.93, 0.9) * spec * gloss * fall;
   if (uFroth > 0.0) { // froth on its way to the channel
     float d = sqrt(d2), much = rises(vWorld);
     if (much > 0.01) {
