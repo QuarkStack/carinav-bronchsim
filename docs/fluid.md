@@ -46,7 +46,7 @@ What clears what:
 | Drops | Out-of-focus discs | The wipe, or a flush |
 | Fog | An even milky haze | The wipe, which warms the lens as well; or about 20 s of waiting. While the lens is cold a flush clears it only for a moment |
 | Thin mucus | A whitish, streaked film over one side | The wipe, or a flush with brief suction |
-| Fresh blood | A red film | A flush with brief suction. The wipe only spreads it |
+| Fresh blood | A red film | A flush with brief suction. A wipe takes it off only slowly (a third is left after 8 mm) |
 | Thick mucus, clot | The same, and part of it stays | Halves with each flush and suction |
 | Anything, after two or three tries | | Gauze: take the scope right out and keep withdrawing for a moment. The clock runs on |
 
@@ -246,7 +246,7 @@ where it lies differs from run to run and a replay repeats it.
 - **Clotting**: blood that stands still, less than about three times diluted, clots after 5 minutes (whole blood in a glass tube takes 2 to 15, by method). Stirring puts it off.
   Clot sticks to the wall harder than thick mucus, washes away more slowly and gives its blood back to the saline as it goes. It
   comes up in lumps, half as easily as mucus, and blocks the channel in the same way: flush.
-- **The lens** gets a film of blood where it dips in blood. A flush with brief suction clears it; a wipe only spreads it. From 0.37.3 the picture also draws a thin red film over the whole lens (`render/lens-blood.js`) when the lens is under blood or a jet strikes it; it is drawn from the lens care and the jet and changes neither. A wipe takes it down as slowly as it takes the measure (`LensCare.blood`): a third is left after 8 mm on a clean wall (0.37.4). One gap is left: a jet that strikes the lens draws a film that stays until it is cleaned while the measure stays at zero, so the panel can say clear. See `docs/limits.md`.
+- **The lens** gets a film of blood where it dips in blood. A flush with brief suction clears it; a wipe takes it off only slowly (a third is left after 8 mm on a clean wall). From 0.37.3 the picture also draws a thin red film over the whole lens (`render/lens-blood.js`) when the lens is under blood or a jet strikes it; it is drawn from the lens care and the jet and changes neither. The drawn film goes as slowly as the measure (`LensCare.blood`) does (0.37.4), and stays longer on a wall that is bloody itself. One gap is left: a jet that strikes the lens draws a film that stays until it is cleaned while the measure stays at zero, so the panel can say clear. See `docs/limits.md`.
 - Suction held on the wall until it bleeds now also leaves a trace of blood in the airway, at most 0.1 mL.
 
 **How fast the segment bleeds, how soon it stops, how long wedging takes to stop it, and how clot washes and comes up are estimates**, and there
