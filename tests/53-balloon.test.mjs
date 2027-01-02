@@ -183,7 +183,7 @@ test('in a trunk it also blocks the healthy segments beyond it, which the card a
   // from further up the bronchus the balloon is in a trunk that leads to other segments too
   let i = wedge, found = false;
   for (let k = 0; k < 60 && !found; k++) {
-    B.state = 'out'; d.care.slice = i; assert.ok(B._anchor(d.lens));
+    B.state = 'out'; d.care.slice = i; assert.equal(B._anchor(d.lens), '');
     if (B.routes.length >= 2) found = true; else { const up = cells[i].links.map((l) => links[l]).find((L) => L.b === i); if (!up) break; i = up.a; }
   }
   d.care.slice = wedge; assert.ok(found, 'a slice that leads to more than one segment lies above the wedge');

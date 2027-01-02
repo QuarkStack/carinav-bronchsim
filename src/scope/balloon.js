@@ -13,8 +13,10 @@
 // field has no instance, so it plays as it did. `balloon: true` (0.38.0) is revision 1: the channel passes 30 % of the suction
 // and fluid can still be instilled. `balloon: 2` (0.38.1) is revision 2: the share of the suction comes from the channel and the
 // catheter (channelLeft), and nothing can be instilled while the catheter is in the channel (drill-reach.js act and tick).
-// `balloon: 3` (0.38.2) is revision 3: as revision 2, and the balloon is placed on the way to the wound, at least a cell short of
-// it (_anchor), so that the wound lies beyond it; the readout carries the path of the catheter and its direction there.
+// `balloon: 3` (0.38.2, placed as below from 0.38.3) is revision 3: as revision 2, and the balloon is placed on the way to the wound (_anchor), level with it or
+// as far along as aheadMm, so that the wound lies in its cell or beyond it; it is refused (reason 'level') when the wound lies in the
+// scope's own cell or behind it, or the balloon would lie less than minAheadMm from the lens; it covers the wound only when the wound
+// lies in its cell or beyond it; the readout carries the path of the catheter and its direction there.
 // Acts: 'balloon:pass', 'balloon:0.3' (a volume, 0 to 0.5 in steps of 0.1), 'balloon:out'.
 
 import { smoothstep, clamp } from '../math.js';
@@ -39,6 +41,7 @@ export const BALLOON = {
   suckLeft: { value: 0.3, basis: 'estimate' },
   eccentric: { value: 2, basis: 'estimate' },
   aimCos: { value: 0.5, basis: 'estimate' },
+  minAheadMm: { value: 4, basis: 'estimate' },
 };
 const v = (k) => BALLOON[k].value;
 export const STEP_ML = 0.1;
@@ -89,6 +92,7 @@ export function whyNot(code, channelMm = 0) {
     gone: 'There is no balloon in the channel.',
     same: 'The balloon is at that volume already.',
     place: 'The scope is not in an airway the balloon can be passed into.',
+    level: 'The bleeding site is level with the tip of the scope, behind it or too close to it for the balloon. Draw the scope back a little, then pass the catheter again.',
   }[code] || '';
 }
 
@@ -105,7 +109,7 @@ export function balloonWords(b, teach = true) {
     if (teach) {
       bits.push(b.hold >= 0.9 ? 'sealed' : b.grip < 0.5 ? 'too small to hold' : 'leaking');
       if (b.stretch >= 0.5) bits.push('overstretched');
-      if (b.hold >= 0.9 && !b.covers) bits.push('not in the bleeding segment');
+      if (b.hold >= 0.9 && !b.covers) bits.push(b.rev >= 3 ? 'the bleeding site is not beyond it' : 'not in the bleeding segment');
     }
   }
   if (teach && b.blocks.length) bits.push(`also blocks ${b.blocks.join(', ')}`);
@@ -126,6 +130,7 @@ export class Balloon {
     this.slice = -1; this.at = null; this.refMm = 0;
     this.seal = 0; this.grip = 0; this.stretch = 0; this.hold = 0; this.plug = 0; this.mm = 0;
     this.covers = false; this.blocks = []; this.routes = []; this.everBlocked = new Set();
+    this.woundAhead = false; // revision 3: the bleeding cell is the balloon's own or lies beyond it
     this.behindMm = 0; this.aheadAxisMm = 0;
     this.events = [];   // { at: s after the bleeding began, kind, ml }
     this.log = { passes: 0, inflations: 0, deflations: 0, removals: 0, dragged: 0, pushed: 0, maxMl: 0, heldS: 0, sealedS: 0, overS: 0 };
@@ -149,7 +154,8 @@ export class Balloon {
     if (cmd === 'pass') {
       const why = this.canPass(lens);
       if (why) return why;
-      if (!this._anchor(lens)) return 'place';
+      const no = this._anchor(lens);
+      if (no) return no;
       this._range(lens);
       this.state = 'in'; this.target = 0; this.ml = 0; this.log.passes++;
       this._note('pass');
@@ -170,11 +176,11 @@ export class Balloon {
     return '';
   }
 
-  /** The slice n ahead of i, taking at each fork the branch that lies most along fwd. */
   /**
    * i: a cell; n: most steps; fwd: the way the lens points; site: the cell that bleeds, or -1. Returns the cell n steps on along the
    * airway, taking at each fork the child that best matches fwd, or with a site the child that leads to it when it lies within
-   * aimCos of fwd. With a site it stops short of it: never on it or on its parent, except when it is the next cell or the one after (then one step on from i is the least). Fills this.path with the centres of the cells passed, i's first, and this.dir.
+   * aimCos of fwd; with a site it stops on it. Fills this.path with the centres of the cells passed, i's first, and this.dir with
+   * the way the last step ran (fwd when there was none).
    */
   _walk(i, n, fwd, site = -1) {
     const { cells, links } = this.fluid.grid;
@@ -191,7 +197,6 @@ export class Balloon {
       }
       if (toSite >= 0 && siteAt >= v('aimCos')) best = toSite;
       if (best < 0) break;
-      if (site >= 0 && path.length > 1 && (best === site || cells[best].links.some((l) => links[l].a === best && links[l].b === site))) break;
       const o = cells[i].c, c = cells[best].c, d = Math.sqrt((c[0] - o[0]) ** 2 + (c[1] - o[1]) ** 2 + (c[2] - o[2]) ** 2) || 1;
       dir = [(c[0] - o[0]) / d, (c[1] - o[1]) / d, (c[2] - o[2]) / d];
       i = best; path.push(c.slice());
@@ -200,25 +205,41 @@ export class Balloon {
     return i;
   }
 
-  /** Fix the balloon aheadMm in front of the lens, along the airway. Returns false when there is no airway there. */
-  _anchor(lens) {
-    const F = this.fluid, { cells } = F.grid, i = this.care.slice;
-    if (i < 0) return false;
-    const n = Math.max(1, Math.round(v('aheadMm') / (cells[i].h || 4)));
-    const b = this._walk(i, n, lens.fwd, this.rev >= 3 && this.care.site ? this.care.site.cell : -1);
+  /**
+   * Fix the balloon in the airway in front of the lens. Revisions 1 and 2: aheadMm along the branch best matching the lens. Revision 3:
+   * on the way to the wound, level with it (its cell) or aheadMm along if that is nearer. force: as revisions 1 and 2 when the wound
+   * is in the scope's cell or behind it, and no refusals (the catheter that the scope pushes on is put in front of the lens again).
+   * Returns '' when it lies, or the reason code: 'place' (no airway there, or it would lie behind the lens) or 'level' (revision 3:
+   * the wound is in the scope's cell or behind it, or the balloon would lie less than minAheadMm from the lens).
+   */
+  _anchor(lens, force = false) {
+    const F = this.fluid, { cells } = F.grid, i = this.care.slice, rev3 = this.rev >= 3;
+    if (i < 0) return 'place';
+    const bleed = rev3 && this.care.site ? this.care.site.cell : -1;
+    const here = bleed >= 0 && (i === bleed || F._beyond(bleed).includes(i)); // the wound is in the scope's cell, or the scope is past it
+    if (here && !force) return 'level';
+    const site = here ? -1 : bleed, n = Math.max(1, Math.round(v('aheadMm') / (cells[i].h || 4)));
+    const b = this._walk(i, n, lens.fwd, site);
+    if (rev3 && !force) {
+      const c = cells[b].c, d = [c[0] - lens.pos[0], c[1] - lens.pos[1], c[2] - lens.pos[2]];
+      const away = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), along = d[0] * lens.fwd[0] + d[1] * lens.fwd[1] + d[2] * lens.fwd[2];
+      if (away < v('minAheadMm')) return bleed >= 0 ? 'level' : 'place';
+      if (along < 0) return 'place';
+    }
     this.slice = b; this.at = cells[b].c.slice(); this.refMm = 2 * cells[i].r;
+    this.woundAhead = bleed >= 0 && (b === bleed || F._beyond(b).includes(bleed));
     // the segments that lie beyond it, and whether the bleeding one is among them
     const set = new Set(), own = this.slotOf(b);
     if (own) set.add(own);
     for (const j of F._beyond(b)) if (cells[j].store >= 0) { const s = this.slotOf(j); if (s) set.add(s); }
     this.routes = [...set];
     this._sortOut();
-    return true;
+    return '';
   }
 
   _sortOut() {
     const slot = this.care.site ? this.care.site.slot : null;
-    this.covers = slot !== null && this.routes.includes(slot);
+    this.covers = slot !== null && this.routes.includes(slot) && (this.rev < 3 || this.woundAhead);
     this.blocks = this.routes.filter((s) => s !== slot);
   }
 
@@ -232,7 +253,7 @@ export class Balloon {
     this.fluid.plugAt(-1);
     this.care.plug = 0; this.care.suckLeft = 1;
     this.seal = this.grip = this.stretch = this.hold = this.plug = 0; this.mm = 0;
-    this.slice = -1; this.at = null; this.covers = false; this.blocks = []; this.routes = [];
+    this.slice = -1; this.at = null; this.covers = false; this.blocks = []; this.routes = []; this.woundAhead = false;
   }
 
   /** The catheter comes back with the scope, or is shoved on by it: it is out of place, empty, and at the lens again. */
@@ -240,7 +261,7 @@ export class Balloon {
     this.log[kind === 'dragged' ? 'dragged' : 'pushed']++;
     this._note(kind);
     this.ml = 0; this.target = 0; this.state = 'in';
-    if (!this._anchor(lens)) { this.state = 'out'; this._off(); } else this._range(lens);
+    if (this._anchor(lens, true)) { this.state = 'out'; this._off(); } else this._range(lens);
   }
 
   /** Sets behindMm (straight line from the lens to the balloon) and aheadAxisMm (how far ahead of the lens it lies along the way the lens points). */
@@ -284,7 +305,7 @@ export class Balloon {
     return {
       state: this.state, ml: this.ml, target: this.target, mm: this.mm, at: this.at, seal: this.seal, grip: this.grip, stretch: this.stretch,
       hold: this.hold, covers: this.covers, blocks: this.blocks, behindMm: this.behindMm, reachMm: v('reachMm'), refMm: this.refMm,
-      left: this.left, shut: this.rev >= 2 && this.state !== 'out', path: this.path, dir: this.dir,
+      left: this.left, shut: this.rev >= 2 && this.state !== 'out', path: this.path, dir: this.dir, rev: this.rev,
     };
   }
 
