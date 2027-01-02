@@ -34,7 +34,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import { WAVES } from './waves.js';
 import { FROTH } from './froth.js';
-import { CLOUD, MILKY } from './cloud.js';
+import { CLOUD, OPAQUE, MILKY } from './cloud.js';
+import { WOUND_GLSL, woundUniforms } from './wound.js';
 import { FILLET, FOLD_GLSL, FOLD_TISSUE } from '../anatomy/folds.js';
 import { FALL_GLSL } from '../anatomy/upper.js';
 import { HEAVE } from '../anatomy/heave.js';
@@ -261,10 +262,16 @@ vec3 Q;       // and the place what lies on it goes by: the same, without the wa
 float bends;  // and how much light they bend onto it (1 as it was)
 float film;   // 1 where a wall that is wet is wet all round, 0 where fluid runs, or ran, down one side of it
 float depthPx; // how much the depth of fluid changes from one point to the next (mm)
+float hid;    // how much of the wall blood hides here, 0..1: nothing of it shows through (cloud.js)
+float sunk;   // and how much of that is a pool, which is level
+float flows;  // and how much is a pool or a stream, not just a stain: a wound under it cannot be seen
+float raw;    // 1 in a wound
+vec3 lean;    // and which way the surface of the blood slopes
 float webPx; // how much the place across a carina's web changes from one point to the next (main)
 
 ${NOISE}
 ${CLOUD}
+${OPAQUE}
 ${FROTH}
 uniform float uFroth;  // 0: none anywhere
 uniform float uFrothB; // the share of blood in it
@@ -480,17 +487,22 @@ void coatTilt(inout Wall w, float v, float way, float runs) {
 // wall. What it leaves behind stays wet for a while. glint: light on it that no relief here is fine enough to give.
 void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, float d) {
   float depth = vPool.x, cover = vPool.y, pool = vFluid.x;
-  float ink = clamp(1.0 - exp(-uCloud.z * vFluid.y * (max(depth, 0.0) + 0.5)), 0.0, 1.0) * (1.0 - uUnder), red = vFluid.z * (1.0 - uUnder); // (under it, clouded() sees to it)
+  float ink = clamp(1.0 - exp(-uCloud.z * vFluid.y * (max(depth, 0.0) + 0.5)), 0.0, 1.0) * (1.0 - uUnder), red = vFluid.z * max(1.0 - uUnder, solid(clamp(vFluid.z, 0.0, 1.0)) * smoothstep(0.05, -0.05, uCloud.y)); // (under it, clouded() sees to it; with the lens still just over it, blood hides as much as it ever does)
+  hid = sunk = flows = buried(red, depth) * smoothstep(0.55, 0.95, pool);
   vec3 dye = vec3(0.84, 0.66, 0.44);
   if (pool > 0.98 && depth > 0.6 + 1.6 * depthPx) { // well under a pool: its colour is all there is to see
     w.wet = 1.0; w.slope = vec3(0.0); rough = 0.4;
     w.albedo = mix(w.albedo * vec3(1.0, 0.80, 0.74), dye, ink * 0.95);
-    if (red > 0.0) w.albedo = bled(w.albedo, red, depth);
+    if (red > 0.0) w.albedo = bled(mix(w.albedo, BARE, hid), red, depth);
     return;
   }
   float n0 = vnoise(Q * 0.36);
   float trail = max(vPool.w * smoothstep(-1.2, 0.2, depth + 1.0 * (n0 - 0.5)), vGore.z); // where fluid ran, or a jet splashed it
-  if (vGore.y > 0.001) w.albedo = bled(w.albedo, vGore.y, 0.09 * trail * smoothstep(0.25, 0.75, vnoise(Q * 1.3 + 77.0) + 0.6 * trail - 0.3)); // a smear of the blood that ran here
+  if (vGore.y > 0.001) { // a smear of the blood that ran here: a stain with no edge if it was thin, patches of it if it was whole
+    float whole = vGore.y * vGore.y, mm = 0.09 * trail * smoothstep(mix(0.25, 0.45, whole), mix(0.75, 0.55, whole), vnoise(Q * 1.3 + 77.0) + 0.6 * trail - 0.3);
+    whole *= buried(vGore.y, mm); hid = max(hid, whole);
+    w.albedo = bled(mix(w.albedo, BARE, whole), vGore.y, mm);
+  }
   float left = mix(0.85 * trail, smoothstep(0.0, 0.6, trail), film); // the coat that leaves
   if (cover < 0.02) { // only wet from what ran here before
     w.wet = mix(w.wet, 1.0, 0.85 * trail);
@@ -504,7 +516,7 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   // the stream's edge is frayed by a pattern that lies still
   float n1 = vnoise(Q * 0.9 + 21.0);
   float lie = depth + (1.0 - pool) * (1.1 * (n0 - 0.5) + 0.7 * (n1 - 0.5) - 0.9 * (1.0 - cover));
-  float on = smoothstep(-0.25, 0.35, lie) * smoothstep(0.02, 0.2, cover);
+  float soft = mix(0.30, 0.07, red), on = smoothstep(0.05 - soft, 0.05 + soft, lie) * smoothstep(0.02, 0.2, cover); // (blood ends in a plain edge, where it stops hiding the wall)
   float under = on * pool * smoothstep(0.0, 0.5, depth), runs = on * (1.0 - under);
   w.wet = mix(w.wet, 1.0, max(on, 0.85 * trail));
   w.slope *= 1.0 - max(on, 0.85 * trail);
@@ -512,7 +524,11 @@ void wetWall(inout Wall w, inout float glint, inout float rough, float mmPerPx, 
   w.albedo *= mix(vec3(1.0), vec3(0.94, 0.84, 0.80), 0.6 * runs + 0.25 * trail);
   w.albedo *= mix(vec3(1.0), vec3(1.0, 0.80, 0.74), under);
   w.albedo = mix(w.albedo, dye, on * ink * (0.45 + 0.5 * smoothstep(0.0, 1.2, lie)));
-  if (red > 0.0) w.albedo = bled(w.albedo, red, on * (0.20 + 0.55 * max(lie, 0.0)) * (0.7 + 0.6 * n1));
+  if (red > 0.0) {
+    float mm = on * (0.20 + 0.55 * max(lie, 0.0)) * (0.7 + 0.6 * n1);
+    flows = max(flows, buried(red, mm)); hid = max(hid, flows);
+    w.albedo = bled(mix(w.albedo, BARE, flows), red, mm);
+  }
   // It is seen by what its surface mirrors, so only that surface is worked out here: it stands in low, smooth swells drawn
   // out along the airway, with finer ones that travel with it where it runs, and rounds off at its edge
   float lip = clamp((lie + 0.25) / 0.6, 0.0, 1.0);
@@ -539,6 +555,8 @@ void coated(inout Wall w, float mmPerPx) {
   w.albedo = mix(w.albedo, mix(vec3(0.58, 0.47, 0.33), vec3(0.15, 0.007, 0.006), vGore.x) * (0.8 + 0.4 * n1), on);
   w.wet = mix(w.wet, 1.0, on);
 }
+
+${WOUND_GLSL}
 
 #if UPPER > 0
 ${FALL_GLSL}
@@ -654,7 +672,7 @@ Wall foldWall(float mmPerPx, out float ribbon) {
 void main() {
   if (length(gl_FragCoord.xy * uPx - 1.0) > 1.0) discard; // the corners of the square, outside the round image
   float mmPerPx = length(fwidth(vWorld));
-  P = vWorld - vMoved; bends = 1.0;
+  P = vWorld - vMoved; bends = 1.0; hid = sunk = flows = raw = 0.0; lean = vec3(0.0);
 #if UPPER > 0
   if (uFall > 0.0 && vTis > 0.99 && vTis < 4.5 && vBranch > -1.5) P -= uLarynxBack * (uFall * sag(dot(vWorld - uGlottis, uLarynxUp))); // the pattern goes with what has fallen back
 #endif
@@ -699,6 +717,12 @@ void main() {
   float glint = 0.0, rough = 1.0; // rough: how plain the relief is (scaling the height itself would draw a step at the water's edge)
   if (uGel > 0.0 && vCoat > 0.05) coated(w, mmPerPx);
   if (uWet > 0.0 && ((vPool.x > -2.5 && vPool.y + vPool.w > 0.01) || vGore.z > 0.01)) wetWall(w, glint, rough, mmPerPx, sqrt(d2));
+  if (uWound.w > 0.0) {
+    float open = (1.0 - flows) * (1.0 - vFluid.x * smoothstep(-0.05, 0.10, vPool.x));
+    wounded(w, rough, open, mmPerPx);
+    if (uSpillN > 0 && distance(Q, uSpillAt.xyz) < uSpillAt.w) spilled(w, rough, open);
+  }
+  rough *= 1.0 - sunk; w.slope *= 1.0 - sunk;
 #if UPPER > 0
   if (vTis > 4.5) w.tilt = mat3(uLarynxBack, cross(uLarynxBack, uLarynxUp) * sign(vAround.w), uLarynxUp) * w.tilt; // (on a cord that is worked out along it, out from its edge and up)
 #endif
@@ -712,21 +736,24 @@ void main() {
   }
   // too near the lens to focus
   float close = 1.0 - smoothstep(1.4, 3.6, sqrt(d2));
-  w.albedo = mix(w.albedo, vec3(0.68, 0.19, 0.115), 0.8 * close);
+  w.albedo = mix(w.albedo, vec3(0.68, 0.19, 0.115), 0.8 * close * (1.0 - hid));
   w.height *= 1.0 - close; w.slope *= 1.0 - close;
   // under water nothing glints and the reds deepen; after a flush the wall stands wetter
   w.albedo *= mix(vec3(1.0), vec3(1.0, 0.80, 0.74), uUnder);
   w.wet = mix(w.wet, 1.0, 0.8 * uShine);
-  float gloss = (1.0 - close) * (1.0 - uUnder) * (1.0 + 0.8 * uShine) * (1.0 - 0.8 * clamp(uFold, 0.0, 1.0));
+  float gloss = (1.0 - sunk) * (1.0 - close) * (1.0 - uUnder) * (1.0 + 0.8 * uShine) * (1.0 - 0.8 * clamp(uFold, 0.0, 1.0));
   gloss *= 1.0 - film * vFluid.x * smoothstep(0.0, 0.6, vPool.x); // (in the throat a wall under a pool can face the light: no glint comes from there)
 #if DETAIL > 0
   vec3 n = perturb(vWorld, normalize(vNormal), w.height, 0.8, rough);
 #else
   vec3 n = normalize(vNormal);
 #endif
+  if (hid > 0.01) n = tilted(n, lean, 0.8);
 
   float ndl = dot(n, l);
   float diff = max((ndl + uWrap) / (1.0 + uWrap), 0.0) * bends;
+  diff = mix(mix(diff, 0.30 + 0.70 * diff, raw), 0.42 + 0.58 * max(ndl, 0.0), hid); // (raw tissue and blood let light a little way in, and have no black side)
+  diff = mix(diff, 0.35 + 0.65 * max(-l.y, 0.0), sunk); // (lit as the pool's own surface is, water-surface.js)
   // the light is at the eye, so the half vector is the light direction. Wet film: a sharp highlight that clips to
   // white and a softer sheen, stronger where the film is thicker; the smooth cords take a broader, pearly one
 #if DETAIL > 1
@@ -754,7 +781,7 @@ void main() {
   spec = mix(spec, pow(cl, 200.0) * 1.0 + pow(cl, 60.0) * 0.12, cordT * (1.0 - w.coat)) + glint; // (wet, they shine like the rest)
   float beam = mix(0.35, 1.0, smoothstep(0.35, 0.95, dot(-l, uBeam)));
   float fall = uGain * beam / (d2 + uD0 * uD0);
-  vec3 lit = (w.albedo * diff + vec3(1.0, 0.93, 0.9) * spec * gloss) * fall;
+  vec3 lit = w.albedo * diff * mix(fall, evened(fall), hid) + vec3(1.0, 0.93, 0.9) * spec * gloss * fall;
   if (uFroth > 0.0) { // froth on its way to the channel
     float d = sqrt(d2), much = rises(vWorld);
     if (much > 0.01) {
@@ -817,6 +844,7 @@ export function makeAirwayMaterial() {
       uFluid: { value: null }, uWet: { value: 0 }, uGel: { value: 0 }, uGore: { value: 0 }, uTime: { value: 0 }, uWave: { value: 0 }, uChurn: { value: new THREE.Vector4() }, // the fluid in the airways (water-surface.js)
       uFroth: { value: 0 }, uFrothB: { value: 0 }, uPort: { value: new THREE.Vector3() }, uRuns: { value: 0 }, uRise: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRiseK: { value: new THREE.Vector3() }, uRiseF: { value: new THREE.Vector3() }, // (froth.js)
       uFold: { value: 0 }, uFoldAt: { value: new THREE.Vector3() }, uFoldN: { value: new THREE.Vector3(1, 0, 0) }, uFoldReach: { value: new THREE.Vector2(6, 9) },
+      uShown: { value: 1 }, ...woundUniforms(), // (cloud.js, wound.js)
       uMarks: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uMarkK: { value: new Array(8).fill(0) }, uMarkN: { value: 0 },
     },
     side: THREE.DoubleSide,

@@ -22,7 +22,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { FISHEYE } from './airway-material.js';
 import { HEAVE } from '../anatomy/heave.js';
 import { WAVES, TURN, waveAt } from './waves.js';
-import { CLOUD } from './cloud.js';
+import { CLOUD, OPAQUE } from './cloud.js';
 import { upload } from './buffers.js';
 import { Mucus } from './mucus.js';
 import { clamp, smoothstep } from '../math.js';
@@ -103,6 +103,7 @@ varying vec4 vLast;   // where it ends
 varying vec3 vBefore; // the axis of the airway before it
 uniform vec3 uGlottis, uLarynxUp, uLarynxBack, uNotch; // the larynx, and how far up, back and to the side it reaches
 ${CLOUD}
+${OPAQUE}
 // smooth noise, 0..1, and its slope along x and y
 vec3 ripple(vec3 p) {
   vec3 i = floor(p), f = p - i, w = f * f * (3.0 - 2.0 * f);
@@ -200,11 +201,12 @@ void main() {
 #endif
   vec3 body = mix(vec3(0.50, 0.27, 0.21), cream, clamp(1.5 * ink, 0.0, 1.0));
   float mm = (vBody.w + 0.3) * (0.85 + 0.3 * s.x), gore = vBody.y > 0.0 ? 1.0 - exp(-2.1 * vBody.y * mm) : 0.0; // how far blood hides what is under it even from the red light
-  if (vBody.y > 0.0) body = bled(body, vBody.y, mm);
-  float thick = clamp(0.08 + 0.20 * deep + (0.9 * ink + 0.95 * gore) * (1.0 - uUnder), 0.0, 0.97);
+  float whole = vBody.y > 0.0 && !below ? buried(vBody.y, vBody.w) * max(1.0 - uUnder, smoothstep(0.05, -0.05, uCloud.y)) : 0.0; // how far blood hides everything under it (from inside it, clouded() sees to that)
+  if (vBody.y > 0.0) body = bled(mix(body, BARE, whole), vBody.y, mix(mm, vBody.w, whole)) * (1.0 + 0.35 * whole);
+  float thick = mix(clamp(0.08 + 0.20 * deep + (0.9 * ink + 0.95 * gore) * (1.0 - uUnder), 0.0, 0.97), 1.0, whole);
   seen *= mix(1.0, smoothstep(1.5, 9.0, d), 0.8 * gore); // (out of focus, over so dark a fluid, the bright wall in it would be a pale patch)
-  float sheet = smoothstep(0.0, 0.9, vFlow.w) * smoothstep(0.5, 3.0, d); // too close to the lens to be in focus
-  if (!face) sheet *= smoothstep(0.0, 0.45 + 1.3 * gore, vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge; blood, which would show that as a step, over a wider strip
+  float sheet = smoothstep(0.0, 0.9, vFlow.w) * mix(smoothstep(0.5, 3.0, d), 1.0, whole); // too close to the lens to be in focus: clear fluid is not seen there, blood still hides what is behind it
+  if (!face) sheet *= smoothstep(0.0, mix(0.45 + 1.3 * gore, 0.30, whole), vBody.w * (1.0 - vFlow.y * vFlow.y)); // it thins out to nothing at its edge; blood, which would show that as a step, over a wider strip, unless it is so thick that the wall under it looks the same
   float sharp = mix(0.10, 1.0, smoothstep(2.5, 9.5, d)); // next to the lens it is out of focus, and only a faint sheen
   vec3 shine = vec3(1.0, 0.95, 0.92) * glint * min(fall, 1.5) * (1.0 - uUnder) * sharp;
   if (face) {
@@ -217,6 +219,7 @@ void main() {
   }
   far = mix(far, d, 0.8 * gore); // (light goes no way into blood)
   float under = uGain * beam(l) / (far * far + uD0 * uD0);
+  under = mix(under, evened(under), whole);
   vec3 lit = (body * (0.35 + 0.65 * nl) * thick * (1.0 - fres) * under + seen + shine) * sheet;
   float hides = sheet * clamp(fres + (1.0 - fres) * thick, 0.0, 1.0);
   lit = clouded(lit, hides, vWorld, d, l);
@@ -230,7 +233,7 @@ export class WaterSurface {
     this.mucus = new Mucus(wall); // what sticks: this file brings it after the model with the rest
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { DETAIL: 2 },
-      uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uGlottis: u.uGlottis, uLarynxUp: u.uLarynxUp, uLarynxBack: u.uLarynxBack, uNotch: u.uNotch, uPlaces: { value: null } },
+      uniforms: { uHalf: u.uHalf, uHeave: u.uHeave, uHeaved: u.uHeaved, uLight: u.uLight, uBeam: u.uBeam, uGain: u.uGain, uD0: u.uD0, uNoise: u.uNoise, uTime: u.uTime, uWave: u.uWave, uChurn: u.uChurn, uUnder: u.uUnder, uCloud: u.uCloud, uStain: u.uStain, uShown: u.uShown, uGlottis: u.uGlottis, uLarynxUp: u.uLarynxUp, uLarynxBack: u.uLarynxBack, uNotch: u.uNotch, uPlaces: { value: null } },
       transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
@@ -280,21 +283,21 @@ export class WaterSurface {
     for (const { from, to } of this.parts.sort((a, b) => b.mm - a.mm)) { ix.set(was.subarray(from, to), n); n += to - from; }
   }
 
-  /** A new run's fluid: nothing drawn yet. */
+  /** A new run's fluid: drawn from the start as it lies there, without a lag. */
   _begin(fluid) {
     const n = fluid.v.length;
     this._of = fluid; this.damp = false;
-    this.v = new Float64Array(n);     // mm3 in each slice, as drawn
+    this.v = Float64Array.from(fluid.v); // mm3 in each slice, as drawn
     this.lv = new Float64Array(n);    // and the level that makes
     this.f = new Float64Array(n);     // 0 empty, 1 full
     this.speed = new Float64Array(n);
     this.trail = new Float64Array(n); // 0..1, how wet the wall was left
     this.pool = new Float64Array(n);  // 0 a film on the wall, 1 a pool with a surface of its own
     this.stir = new Float64Array(n);  // 0..1, how much it has been stirred
-    this.gel = new Float64Array(n);   // mm3 of thick mucus in each slice, as drawn
+    this.gel = Float64Array.from(fluid.gel); // mm3 of thick mucus in each slice, as drawn
     this.coat = new Float64Array(n);  // 0..1, how much of it sticks to the wall round about
     this.clot = new Float64Array(n);  // 0..1, how much of that is clot
-    this.stain = new Float64Array(n); // 0..1, the share of blood in what has been left on the wall
+    this.stain = Float64Array.from(fluid.v, (_, i) => fluid.blood(i)); // 0..1, the share of blood in what has been left on the wall
     this.splash = new Float64Array(n); // 0..1, how wet the wall is all round (the throat only)
     this.gelled = false; this.gore = 0;
     this.tug = 0;

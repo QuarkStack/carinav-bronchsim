@@ -1,6 +1,6 @@
 # Carinav
 
-Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.37.0-m5) has the
+Carinav (a working name) is a browser simulator of flexible bronchoscopy for practising airway navigation. This version (0.37.1-m5) has the
 scope mechanics, the controls (with adjustable key speeds), an airway built entirely from published data (segment
 sizes, and the directions of six healthy adults' bronchi) with two more model generations past the subsegments for
 the ultrathin scope, a stiffness for each scope that follows its diameter, a random anatomy option drawn from published variant
@@ -77,7 +77,7 @@ One file per subject, in `docs/`:
 - `src/main.js`: puts the page together: the frame loop, starting runs and replays, the menus. `src/ui` holds the pages it
   opens (start screen, results, Controls, Graphics, Sound, loading), the window's layout, the legend and the learning points
 - `src/render`: endoscope view, outside view, HUD and overlays, the graphics settings and speed test (`graphics.js`),
-  the results map (`results-map.js`, a 2D drawing of the tree with the tip's path, shown when a run finishes), and the wound and the jet of blood drawn with each heartbeat (`spurt-view.js`)
+  the results map (`results-map.js`, a 2D drawing of the tree with the tip's path, shown when a run finishes), and the wound and the jet of blood drawn with each heartbeat (`spurt-view.js` the jet and the bead on the wound, `wound.js` the wound and the blood on the wall, drawn by the wall's own shader)
 - `src/drills`: the drills and their scoring (`bal-cases.js` and `bal.js` the lavage, `bleed-case.js` and `bleed.js` the bleeding, `bleed-spot.js` the wall point of the biopsy and the paths of its jets), and the static reach check
 - `src/debug`: debug panel and replay format
 - `data`: anatomy table, scope presets and scoring thresholds, each value with its basis (published, model or estimate)

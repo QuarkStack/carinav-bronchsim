@@ -580,6 +580,7 @@ export class EndoscopeView {
     this._markerFrame(dt);
     this.bedside.draw(this.exposure, this.mouth);
     const ran = this._ran(dt);
+    this.material.uniforms.uShown.value = this.exposure;
     if (this.care) { this.water.update(this.care.fluid, ran, this.pose.pos, this.pose.fwd, this.care); this.froth.update(this.care.bubbles, this.pose, this.water, this.care.drawn.foam); this.drawn.update(this.care.drawn, ran, this.pose, this.care.port); this.debris.update(this.care, ran, this.pose, (2 * this.halfFov) / size); this.spurt.update(this.care, this.pose); }
     r.setRenderTarget(this.target); // the target's own viewport covers it whatever the pixel ratio
     r.setScissorTest(false);
